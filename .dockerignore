@@ -5,6 +5,9 @@ npm-debug.log*
 .env
 .env.*
 !.env.example
+.envrc
+.secrets/
+secrets/
 .agents
 .codex
 .aws
@@ -13,6 +16,10 @@ test-results
 playwright-report
 coverage
 *.log
+*.tmp
+*.temp
+tmp/
+.tmp/
 .DS_Store
 references
 server/cache/images
@@ -23,3 +30,35 @@ client/vendor
 client/player.html
 client/assets
 dist
+
+# Backups, checksums and credential material must never enter a Docker build
+# context.  The application consumes none of these files at image-build time.
+backups/
+*.dump
+*.dump.*
+*.backup
+*.bak
+*.sql.gz
+*.sha256
+.sha256
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+
+# Browser/integration tooling is deliberately opt-in and is not production
+# runtime code.  Excluding it here also keeps test-only credentials and stubs
+# out of every image layer.
+docker-compose.integration.yml
+docker-compose.playback-e2e.yml
+playwright.real.config.ts
+e2e-real/
+server/tests/
+test/
+server/cli/e2e-*
+server/cli/playback-e2e-session.sh
+server/cli/run-playback-browser-e2e.sh
+AUDIT_REPORT.md
+plan.md

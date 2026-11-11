@@ -1,9 +1,13 @@
 const OpenAI = require('openai');
 
-const client = new OpenAI({
-  apiKey: process.env.AI_API_KEY,
-  baseURL: process.env.AI_BASE_URL || 'https://api.openai.com/v1',
-});
+let client = null;
+function getClient() {
+  if (client) return client;
+  const apiKey = String(process.env.AI_API_KEY || '').trim();
+  if (!apiKey) throw new Error('AI recommendations are not configured (AI_API_KEY)');
+  client = new OpenAI({ apiKey, baseURL: process.env.AI_BASE_URL || 'https://api.openai.com/v1' });
+  return client;
+}
 
 const MODEL = process.env.AI_MODEL || 'gpt-4o';
 const TEMPERATURE = parseFloat(process.env.AI_TEMPERATURE) || 0.7;
@@ -77,7 +81,7 @@ ${queryPart}
 Проанализируй предпочтения и верни параметры для TMDB Discover API.`;
 
   try {
-    const response = await client.chat.completions.create({
+    const response = await getClient().chat.completions.create({
       model: MODEL,
       messages: [
         { role: 'system', content: systemPrompt },
@@ -111,7 +115,7 @@ ${queryPart}
     if (error instanceof SyntaxError) {
       // Невалидный JSON — пробуем ещё раз (одна попытка)
       console.log('Невалидный JSON от AI, повторная попытка...');
-      const retry = await client.chat.completions.create({
+      const retry = await getClient().chat.completions.create({
         model: MODEL,
         messages: [
           { role: 'system', content: systemPrompt },
@@ -141,7 +145,7 @@ async function generateReason(itemTitle, itemType, analysis, userQuery = null) {
   const queryPart = userQuery ? `\nПользователь также запросил: "${userQuery}"` : '';
   
   try {
-    const response = await client.chat.completions.create({
+    const response = await getClient().chat.completions.create({
       model: MODEL,
       messages: [
         { role: 'system', content: 'Ты — кинорекомендатель. Напиши короткую причину рекомендации (1-2 предложения на русском). Отвечай только текстом причины, без дополнительного форматирования.' },
@@ -190,7 +194,7 @@ async function summarizeReviews({ title, year, mediaType, reviews = [] }) {
 Отзывы зрителей:
 ${reviewText}`;
 
-  const response = await client.chat.completions.create({
+  const response = await getClient().chat.completions.create({
     model: MODEL,
     messages: [
       { role: 'system', content: systemPrompt },
@@ -207,4 +211,4 @@ ${reviewText}`;
   return { summary, sourceCount: sourceReviews.length };
 }
 
-module.exports = { analyzePreferences, generateReason, summarizeReviews };
+module.exports = { analyzePreferences, generateReason, summarizeReviews, getClient };

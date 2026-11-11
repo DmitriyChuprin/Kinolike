@@ -10,6 +10,7 @@ const { startImdbScheduler } = require('./services/imdbScheduler');
 const { startTmdbSyncScheduler } = require('./services/tmdbSyncScheduler');
 const { startPlaybackWatchdog } = require('./services/playbackLifecycle');
 const { startStreamingTrendingScheduler } = require('./services/streamingTrendingScheduler');
+const { assertJwtConfigured } = require('./middleware/auth');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -56,6 +57,11 @@ app.use('/api', (req, res, next) => {
 // Body parsing
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
+
+// A local liveness probe must not depend on TMDB, Jellyfin, or a browser
+// bundle: orchestration needs to distinguish a live server from an upstream
+// catalog outage.
+app.get('/health', (req, res) => res.json({ ok: true }));
 
 // Статика (frontend)
 const frontendDir = path.join(__dirname, '..', 'dist');
@@ -109,6 +115,7 @@ app.use((err, req, res, next) => {
 // Запуск: сначала инициализируем БД, потом слушаем порт
 async function start() {
   try {
+    assertJwtConfigured();
     await initSchema();
     startImdbScheduler();
     startTmdbSyncScheduler();

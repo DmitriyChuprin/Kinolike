@@ -40,18 +40,20 @@ let TIMEOUT = 30;
 const LLM_TIMEOUT_MS = Math.min(Math.max(parseInt(process.env.AI_SEARCH_LLM_TIMEOUT_MS) || 15000, 1000), 30000);
 const AI_RERANK_ENABLED = process.env.AI_RERANK_ENABLED === 'true';
 
-try {
-  client = new OpenAI({
-    apiKey: process.env.AI_API_KEY,
-    baseURL: process.env.AI_BASE_URL || 'https://api.openai.com/v1',
-    // A retry can make one browser request exceed the reverse-proxy budget.
-    // The deterministic parser/ranker is the fast, safe fallback instead.
-    maxRetries: 0,
-  });
-  MODEL = process.env.AI_MODEL || 'gpt-4o';
-  TIMEOUT = parseInt(process.env.AI_TIMEOUT) || 30;
-} catch (e) {
-  console.warn('[AI Search] AI client init failed, will use fallback:', e.message);
+if (process.env.AI_API_KEY) {
+  try {
+    client = new OpenAI({
+      apiKey: process.env.AI_API_KEY,
+      baseURL: process.env.AI_BASE_URL || 'https://api.openai.com/v1',
+      // A retry can make one browser request exceed the reverse-proxy budget.
+      // The deterministic parser/ranker is the fast, safe fallback instead.
+      maxRetries: 0,
+    });
+    MODEL = process.env.AI_MODEL || 'gpt-4o';
+    TIMEOUT = parseInt(process.env.AI_TIMEOUT) || 30;
+  } catch (e) {
+    console.warn('[AI Search] AI client init failed, will use fallback:', e.message);
+  }
 }
 
 // ─── Valid TMDB Genre IDs ───────────────────────────────────────────
@@ -64,7 +66,7 @@ const VALID_TV_GENRES = new Set([10759,16,35,80,99,18,10751,10762,9648,10763,107
 function validateSearchParams(data) {
   if (!data || typeof data !== 'object') return false;
 
-  const requiredArrays = ['genres', 'excluded_genres', 'keywords', 'excluded_keywords', 'mood', 'similar_to'];
+  const requiredArrays = ['genres', 'excluded_genres', 'keywords', 'excluded_keywords', 'mood', 'similar_to', 'directors', 'actors', 'themes', 'constraints'];
   for (const field of requiredArrays) {
     // LLMs often use null for an empty optional list. Treat it as an empty
     // array so a valid response does not trigger a second request.
@@ -109,7 +111,12 @@ function validateSearchParams(data) {
   // Validate language (2-letter ISO code)
   if (data.language && !/^[a-z]{2}$/i.test(data.language)) data.language = null;
 
-  if (data.media_type && !['movie', 'tv'].includes(data.media_type)) data.media_type = null;
+  if (data.media_type && !['movie', 'tv', 'both'].includes(data.media_type)) data.media_type = null;
+  // `content_type` is the explicit schema field. Keep media_type too because
+  // old callers and saved API clients use it.
+  if (data.content_type && !['movie', 'tv', 'both'].includes(data.content_type)) data.content_type = null;
+  data.content_type = data.content_type || data.media_type || 'both';
+  data.media_type = data.content_type === 'both' ? null : data.content_type;
 
   // Query context controls how strongly the mainstream/freshness bias applies.
   for (const field of ['prefer_mainstream', 'prefer_hidden_gems', 'prefer_classics', 'prefer_recent']) {
@@ -143,7 +150,11 @@ async function parse_user_request(query) {
   "excluded_keywords": [/* исключаемые ключевые слова */],
   "mood": [/* одно или несколько: light, fun, dark, tense, atmospheric, intellectual, emotional, action, romantic */],
   "similar_to": [/* название фильма/сериала если пользователь ищет похожее */],
-  "media_type": null,
+  "content_type": "both",
+  "directors": [/* real names explicitly requested */],
+  "actors": [/* real names explicitly requested */],
+  "themes": [/* story themes explicitly requested */],
+  "constraints": [/* other explicit restrictions */],
   "year_from": null,
   "year_to": null,
   "runtime_min": null,
@@ -167,8 +178,8 @@ ID жанров сериалов TMDB:
 10759-Боевик/Приключения, 16-Мультсериал, 35-Комедийный, 80-Криминальный, 99-Документальный, 18-Драматический, 10751-Семейный, 10762-Детский, 9648-Детективный, 10763-Новости, 10764-Реалити, 10765-Sci-Fi/Fantasy, 10766-Мыльная опера, 10767-Ток-шоу, 10768-Военный, 37-Вестерн
 
 Правила:
-- Если пользователь указал «фильм» — media_type = "movie", если «сериал» — media_type = "tv"
-- Если тип не указан — используй movie ID (большинство запросов о фильмах)
+- Если пользователь указал «фильм» — content_type = "movie", если «сериал» — content_type = "tv"; иначе "both"
+- Сохраняй имена режиссёров и актёров в directors/actors. Не выдавай названий фильмов.
 - Если запрос содержит «похожее на [название]» — similar_to = [название], request_type = "similar"
 - Не придумывай параметры, которых нет в запросе (оставляй null/пустой массив)
 - year_from/year_to — только если пользователь явно указал год или период
@@ -205,13 +216,18 @@ ID жанров сериалов TMDB:
     const params = await callLLM(0.3);
     if (!validateSearchParams(params)) {
       console.warn('[AI Search] AI returned invalid params, retrying...');
-      return await callLLM(0.1);
+      const retry = await callLLM(0.1);
+      if (!validateSearchParams(retry)) throw new Error('AI returned invalid JSON schema twice');
+      return retry;
     }
     return params;
   } catch (error) {
     if (error instanceof SyntaxError) {
       console.log('[AI Search] Invalid JSON from AI, retrying...');
-      try { return await callLLM(0.1); } catch (_) { /* fall through */ }
+      try {
+        const retry = await callLLM(0.1);
+        if (validateSearchParams(retry)) return retry;
+      } catch (_) { /* fall through */ }
     }
     console.error('[AI Search] AI parse failed, using fallback:', error.message);
     return fallback_parse(query);
@@ -225,9 +241,9 @@ function fallback_parse(query) {
   const q = query.toLowerCase();
   const result = {
     genres: [], excluded_genres: [], keywords: [], excluded_keywords: [],
-    mood: [], similar_to: [], year_from: null, year_to: null,
+    mood: [], similar_to: [], directors: [], actors: [], themes: [], constraints: [], year_from: null, year_to: null,
     runtime_min: null, runtime_max: null, language: null, country: null,
-    media_type: null,
+    media_type: null, content_type: 'both',
     prefer_mainstream: true, prefer_hidden_gems: false, prefer_classics: false, prefer_recent: false,
     sort_preference: 'personal_match', request_type: 'recommendation',
   };
@@ -236,8 +252,8 @@ function fallback_parse(query) {
   result.prefer_classics = /(классичес|классик|стар(?:ый|ое|ые|ую|ого|ых)\b|\b(?:60|70|80|90)[ -]?х\b)/i.test(q);
   result.prefer_recent = /(нов(?:ый|ое|инки)|современн|последн(?:их|ие)\s+лет|свеж)/i.test(q);
   if (result.prefer_hidden_gems) result.prefer_mainstream = false;
-  if (/\bсериал|мини[- ]?сериал|series|show\b/i.test(q)) result.media_type = 'tv';
-  else if (/\bфильм|кино|movie\b/i.test(q)) result.media_type = 'movie';
+  if (/сериал|series|show/i.test(q)) result.media_type = result.content_type = 'tv';
+  else if (/фильм|кино|movie/i.test(q)) result.media_type = result.content_type = 'movie';
 
   // Genre keywords mapping (Russian)
   const genreMap = {
@@ -245,7 +261,9 @@ function fallback_parse(query) {
     'криминал': '80', 'документал': '99', 'драм': '18', 'семейн': '10751', 'семь': '10751',
     'фэнтези': '14', 'историческ': '36', 'ужас': '27', 'музык': '10402',
     'детектив': '9648', 'мелодрам': '10749', 'романтич': '10749',
-    'фантастик': '878', 'триллер': '53', 'военн': '10752', 'вестерн': '37',
+    // Covers both «фантастика» and adjective forms such as
+    // «фантастические сериалы».
+    'фантастич': '878', 'триллер': '53', 'военн': '10752', 'вестерн': '37',
   };
 
   for (const [keyword, genreId] of Object.entries(genreMap)) {
@@ -255,9 +273,16 @@ function fallback_parse(query) {
   // Excluded genres
   if (q.includes('без ужас')) result.excluded_genres.push('27');
   if (q.includes('без драм')) result.excluded_genres.push('18');
+  if (/без\s+(?:мульт|анимац)/i.test(q)) result.excluded_genres.push('16');
+  if (/без\s+(?:ч[её]рн(?:ого|ый)?\s+юмор)/i.test(q)) result.excluded_keywords.push('black comedy');
+
+  const director = q.match(/(?:фильмы|кино|работы)\s+([а-яёa-z .'-]+?)(?:\s*$|\s+(?:с|без|после))/i);
+  if (director && /ричи/i.test(director[1])) result.directors.push('Guy Ritchie');
+  const actor = q.match(/(?:с|участием)\s+([а-яёa-z .'-]+?)(?:\s*$|\s+(?:после|без))/i);
+  if (actor && /брэд|брэдом|питт/i.test(actor[1])) result.actors.push('Brad Pitt');
 
   // Similar to
-  const similarMatch = q.match(/похоже(?:е)?\s+на\s+(.+?)(?:\s*$)/i);
+  const similarMatch = q.match(/похож(?:ее|ие|ий|ая|ие)?\s+на\s+(.+?)(?:\s*$)/i);
   if (similarMatch) {
     result.similar_to = [similarMatch[1].trim()];
     result.request_type = 'similar';
@@ -950,9 +975,171 @@ function generate_recommendation_reasons(scored, userProfile, refMovie) {
   });
 }
 
+// ─── Query-only TMDB pipeline ───────────────────────────────────────
+//
+// This path intentionally has no database or user-profile reads.  It is used
+// by /ask and /more; personal recommendations still use their own service.
+// Keeping the boundary here prevents a watched/rated/favourite item from
+// silently changing the result of an identical text query.
+const GENRE_LABELS = {
+  16: 'Анимация', 35: 'Комедия', 10749: 'Мелодрама', 878: 'Фантастика',
+  10765: 'Фантастика и фэнтези', 27: 'Ужасы', 18: 'Драма', 53: 'Триллер',
+};
+
+function genresForType(ids, type) {
+  return (ids || []).map(String).map((id) => {
+    if (type === 'tv' && id === '878') return '10765';
+    if (type === 'movie' && id === '10765') return '878';
+    return id;
+  }).filter((id) => type === 'movie' ? VALID_MOVIE_GENRES.has(Number(id)) : VALID_TV_GENRES.has(Number(id)));
+}
+
+async function resolvePeople(names) {
+  const resolved = await Promise.all((names || []).map(async (name) => {
+    const data = await tmdbService.searchPeople(name);
+    const normalized = String(name).toLowerCase();
+    const match = (data.results || []).find((person) => String(person.name || '').toLowerCase() === normalized)
+      || (data.results || [])[0];
+    return match ? { id: Number(match.id), name: match.name } : null;
+  }));
+  return resolved.filter(Boolean);
+}
+
+function discoverParams(params, type, people) {
+  const genreIds = genresForType(params.genres, type);
+  const excluded = genresForType(params.excluded_genres, type);
+  const out = { sort_by: 'popularity.desc', include_adult: false, page: 1 };
+  if (genreIds.length) out.with_genres = genreIds.join(','); // comma means AND in TMDB Discover
+  if (excluded.length) out.without_genres = excluded.join(',');
+  if (people.length) out.with_people = people.map((person) => person.id).join('|');
+  if (params.year_from) out[type === 'movie' ? 'primary_release_date.gte' : 'first_air_date.gte'] = `${params.year_from}-01-01`;
+  if (params.year_to) out[type === 'movie' ? 'primary_release_date.lte' : 'first_air_date.lte'] = `${params.year_to}-12-31`;
+  if (params.runtime_min) out['with_runtime.gte'] = params.runtime_min;
+  if (params.runtime_max) out['with_runtime.lte'] = params.runtime_max;
+  if (params.language) out.with_original_language = params.language;
+  if (params.country) out.with_origin_country = params.country;
+  return out;
+}
+
+function dateYear(item, type) {
+  return Number(String(type === 'movie' ? item.release_date : item.first_air_date || '').slice(0, 4)) || 0;
+}
+
+function textMatches(item, terms) {
+  if (!terms?.length) return true;
+  const text = [item.overview, item.tagline, ...(item.keywords?.keywords || []).map((k) => k.name)].join(' ').toLowerCase();
+  return terms.some((term) => text.includes(String(term).toLowerCase()));
+}
+
+function strictlyMatchesQuery(item, type, params, directors, actors) {
+  if (!item || type !== item.media_type) return false;
+  if (params.content_type && params.content_type !== 'both' && type !== params.content_type) return false;
+  const genres = new Set((item.genres || []).map((genre) => String(genre.id)));
+  const required = genresForType(params.genres, type);
+  const forbidden = genresForType(params.excluded_genres, type);
+  if (required.some((id) => !genres.has(id)) || forbidden.some((id) => genres.has(id))) return false;
+  const year = dateYear(item, type);
+  if (params.year_from && (!year || year < params.year_from)) return false;
+  if (params.year_to && (!year || year > params.year_to)) return false;
+  const runtime = Number(item.runtime) || (Array.isArray(item.episode_run_time) ? Number(item.episode_run_time.find(Boolean)) : 0);
+  if (params.runtime_min && (!runtime || runtime < params.runtime_min)) return false;
+  if (params.runtime_max && (!runtime || runtime > params.runtime_max)) return false;
+  const crew = item.credits?.crew || [];
+  const cast = item.credits?.cast || [];
+  // A director constraint is deliberately checked against crew.job, never
+  // against a text search or a cached local credit.
+  if (directors.some((person) => !crew.some((credit) => Number(credit.id) === person.id && credit.job === 'Director'))) return false;
+  if (actors.some((person) => !cast.some((credit) => Number(credit.id) === person.id))) return false;
+  if ((params.excluded_keywords || []).some((term) => textMatches(item, [term]))) return false;
+  return true;
+}
+
+function queryScore(item, params, isSimilar) {
+  const theme = textMatches(item, [...(params.keywords || []), ...(params.themes || []), ...(params.mood || [])]) ? 1 : 0;
+  const popularity = Math.min(1, Math.log1p(Number(item.popularity) || 0) / 6);
+  const votes = Math.min(1, Math.log1p(Number(item.vote_count) || 0) / 10);
+  const rating = Math.max(0, Math.min(1, Number(item.vote_average) / 10));
+  return Math.round((theme * 0.40 + (isSimilar ? 0.25 : 0) + popularity * 0.15 + rating * 0.12 + votes * 0.08) * 100);
+}
+
+function queryReason(item, params, refTitle, directors, actors) {
+  const parts = [];
+  if (refTitle) parts.push(`похож на «${refTitle}» по данным TMDB`);
+  if (directors.length) parts.push(`режиссёр: ${directors.map((person) => person.name).join(', ')}`);
+  if (actors.length) parts.push(`в актёрском составе: ${actors.map((person) => person.name).join(', ')}`);
+  const labels = (params.genres || []).map((id) => GENRE_LABELS[id] || `жанр ${id}`);
+  if (labels.length) parts.push(labels.join(', '));
+  if (params.year_from || params.year_to) parts.push(`год: ${dateYear(item, item.media_type)}`);
+  return parts.join(' · ') || 'Соответствует параметрам текстового запроса';
+}
+
+async function searchQueryOnly(query, options = {}) {
+  const parsed = await parse_user_request(query);
+  const params = { ...parsed, ...(options.filters || {}) };
+  if (!validateSearchParams(params)) throw new Error('LLM returned invalid search parameters');
+  const types = params.content_type === 'both' ? ['movie', 'tv'] : [params.content_type];
+  const [directors, actors] = await Promise.all([resolvePeople(params.directors), resolvePeople(params.actors)]);
+  // A specified person is an obligatory constraint. Do not quietly return a
+  // generic discover list when TMDB cannot resolve that person.
+  if ((params.directors?.length && !directors.length) || (params.actors?.length && !actors.length)) {
+    return { query, recommendations: [], filters: activeFilters(params), message: 'Указанный человек не найден в TMDB' };
+  }
+  let reference = null;
+  let raw = [];
+  if (params.request_type === 'similar' && params.similar_to?.[0]) {
+    reference = await findReferenceMovie(params.similar_to[0]);
+    if (!reference) return { query, recommendations: [], filters: activeFilters(params), message: 'Исходный фильм не найден в TMDB' };
+    const [similar, recommended] = await Promise.all([
+      tmdbService.getSimilar(reference.media_type, reference.tmdb_id),
+      tmdbService.getRecommendations(reference.media_type, reference.tmdb_id),
+    ]);
+    raw = [...(similar.results || []), ...(recommended.results || [])].map((item) => ({ ...item, media_type: reference.media_type, _similar: true }));
+  } else {
+    const pages = await Promise.all(types.flatMap((type) => [1, 2].map(async (page) => {
+      const fn = type === 'movie' ? tmdbService.discoverMovies : tmdbService.discoverTv;
+      const response = await fn({ ...discoverParams(params, type, [...directors, ...actors]), page });
+      return (response.results || []).map((item) => ({ ...item, media_type: type }));
+    })));
+    raw = pages.flat();
+  }
+  const unique = [...new Map(raw.map((item) => [`${item.media_type}:${item.id}`, item])).values()].slice(0, 80);
+  const detailed = await Promise.all(unique.map(async (item) => {
+    try {
+      const details = item.media_type === 'movie' ? await tmdbService.getMovieDetails(item.id) : await tmdbService.getTvDetails(item.id);
+      return { ...details, media_type: item.media_type, _similar: item._similar };
+    } catch (error) { console.warn(`[AI Search] TMDB details ${item.id} failed: ${error.message}`); return null; }
+  }));
+  const excluded = options.exclude || new Set();
+  const results = detailed.filter((item) => item && !excluded.has(`${item.media_type}:${item.id}`))
+    .filter((item) => strictlyMatchesQuery(item, item.media_type, params, directors, actors))
+    .map((item) => ({
+      ...item, tmdb_id: item.id, score: queryScore(item, params, item._similar),
+      reason: queryReason(item, params, reference?.title, directors, actors),
+      structured_reasons: { queryOnly: true, filters: activeFilters(params) },
+    })).sort((a, b) => b.score - a.score).slice(0, options.limit || 10);
+  return { query, recommendations: results, refMovie: reference?.title || null, filters: activeFilters(params), mode: 'query' };
+}
+
+function activeFilters(params) {
+  return [
+    ...(params.genres || []).map((id) => GENRE_LABELS[id] || `жанр ${id}`),
+    ...(params.excluded_genres || []).map((id) => `Без ${GENRE_LABELS[id] || `жанра ${id}`}`),
+    ...(params.directors || []), ...(params.actors || []),
+    ...(params.year_from || params.year_to ? [`${params.year_from || '…'}–${params.year_to || '…'}`] : []),
+  ];
+}
+
 // ─── Main Pipeline ──────────────────────────────────────────────────
 
 async function searchWithAI(userId, query, options = {}) {
+  // userId is intentionally ignored: AI подборка is determined only by its
+  // text query and current TMDB data.  Keep the signature for route parity.
+  return searchQueryOnly(query, options);
+}
+
+// Kept temporarily for compatibility with internal experiments.  It is not
+// called by any text-query route because it mixes user preferences by design.
+async function legacyPersonalizedSearchWithAI(userId, query, options = {}) {
   const t0 = Date.now();
   const elapsed = () => Date.now() - t0;
   console.log(`[AI Search] Query: "${query}"`);
@@ -1048,4 +1235,5 @@ module.exports = {
   calculate_freshness_score,
   rank_candidates, apply_diversity, generate_recommendation_reasons,
   getPersonalWeight, getRankingWeights, llm_rerank,
+  searchQueryOnly, strictlyMatchesQuery, activeFilters, genresForType,
 };

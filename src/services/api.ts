@@ -1,6 +1,19 @@
 import type { ExtendedStatistics, ListStatus, MediaType, Movie, PersonWork, User, WrappedStatistics } from '../types';
 
 type Json = Record<string, any>;
+export class ApiRequestError extends Error {
+  status: number;
+  payload: unknown;
+  cause: unknown;
+
+  constructor(message: string, status: number, payload: unknown, cause: unknown = undefined) {
+    super(message);
+    this.name = 'ApiRequestError';
+    this.status = status;
+    this.payload = payload;
+    this.cause = cause;
+  }
+}
 export type TmdbItem = Json & { id: number; media_type?: MediaType | 'person'; title?: string; name?: string; release_date?: string; first_air_date?: string; profile_path?: string; known_for_department?: string; genre_ids?: number[] };
 type ListItem = Json & { id: number; tmdb_id: number; media_type: MediaType; status: ListStatus; details?: Json | null };
 export type JellyfinEpisode = { id: string; name: string; season: number; episode: number; seasonId?: string };
@@ -30,20 +43,35 @@ export type JellyfinLifecycleEvent = {
   duration: number;
   isPaused?: boolean;
   reason?: string;
+  eventSequence?: number;
+  eventId?: string;
 };
+export type JellyfinProgressIdentity = { tmdbId: number; mediaType: MediaType; season?: number; episode?: number };
 export type PhantomVoice = { id: string; name: string; quality?: string };
 export type PhantomEpisode = { id: string; season: number; episode: number; name: string; voice?: string };
-export type PhantomCheck = { available: boolean; unavailable?: boolean; source: 'phantom' | 'videohub'; type?: 'movie' | 'series'; voices?: PhantomVoice[]; seasons?: number[] };
-export type PhantomPlayback = { url: string; type: 'm3u8'; source?: 'phantom' | 'videohub'; season?: number | null; episode?: number | null; translation?: string | null };
-export type PhantomWatchPosition = { position: number; duration: number; updatedAt: string | null; revision: number; completed: boolean; translationId: string | null };
+export type PhantomCheck = { available: boolean; unavailable?: boolean; source: 'phantom' | 'videohub' | 'rezka'; type?: 'movie' | 'series'; voices?: PhantomVoice[]; seasons?: number[] };
+export type PhantomPlayback = { url: string; type: 'm3u8'; source?: 'phantom' | 'videohub' | 'rezka'; quality?: '720p'; season?: number | null; episode?: number | null; translation?: string | null; subtitle?: { available: boolean; url?: string; source?: 'provider' | 'opensubtitles' } };
+export type PhantomWatchPosition = { position: number; duration: number; updatedAt: string | null; revision: number; completed: boolean; translationId: string | null; activeSessionId?: string | null };
+export function phantomProgressFromConflict(error: unknown): PhantomWatchPosition | null {
+  if (!(error instanceof ApiRequestError) || error.status !== 409 || !error.payload || typeof error.payload !== 'object') return null;
+  const progress = (error.payload as { progress?: unknown }).progress;
+  if (!progress || typeof progress !== 'object') return null;
+  const value = progress as Partial<PhantomWatchPosition>;
+  return Number.isSafeInteger(value.revision) && typeof value.position === 'number' && typeof value.duration === 'number'
+    ? value as PhantomWatchPosition
+    : null;
+}
 export type StreamingSegment = { start: number; end: number };
 export type StreamingSegments = { intro: StreamingSegment | null; credits: StreamingSegment | null; source: string };
-export type PhantomContinuePosition = { tmdbId: number; mediaType: MediaType; season: number | null; episode: number | null; position: number; duration: number; translationId: string | null; updatedAt: string };
+export type PhantomContinuePosition = { tmdbId: number; mediaType: MediaType; season: number | null; episode: number | null; position: number; duration: number; translationId: string | null; updatedAt: string; source: 'phantom' | 'jellyfin' };
 export type ReviewSummary = { summary: string | null; sourceCount: number; language?: string; cached?: boolean; generatedAt?: string };
 export type Trailer = { source: 'youtube' | 'vk' | 'rutube' | 'vimeo'; videoId?: string | null; url: string; embedUrl?: string | null; language?: string | null; type?: string | null; official: boolean; title?: string | null; score: number };
 export type RecommendationItem = Json & { tmdb_id: number; media_type: MediaType; recommendation_id?: number; structured_reasons?: Json };
 export type StreamingTrendingItem = { position: number; tmdbId: number; mediaType: MediaType };
 export type StreamingTrending = { service: 'kion' | 'wink' | 'premier'; updatedAt: string | null; items: StreamingTrendingItem[]; unavailable?: boolean };
+export type TorrentRelease = { resolution: string | null; source: string | null; videoCodec: string | null; hdr: string | null; audio: { languages: string[]; studios: string[]; type: string | null; codec: string | null; channels: string | null }; subtitles: { present: boolean; languages: string[]; kind: string | null }; confidence: 'title' | 'none' };
+export type TorrentResult = Json & { title: string; magnetUri: string; link: string; size: number; seeders: number; leechers: number; indexer: string; release: TorrentRelease };
+export type TorrentSearchInput = { title: string; originalTitle?: string; year?: number; season?: number; type: MediaType; filters?: { resolution?: string; hdr?: boolean; russianAudio?: boolean; subtitles?: boolean }; sort?: 'best' | 'quality' | 'seeders' | 'size' };
 
 export const imageUrl = (path: unknown, size = 'w342') =>
   typeof path === 'string' && path ? `/api/tmdb/image?path=${encodeURIComponent(path)}&size=${size}` : '';
@@ -72,6 +100,8 @@ export function toMovie(raw: Json | null | undefined, mediaType?: MediaType): Mo
     imdbRating: item.imdb_rating === null || item.imdb_rating === undefined ? undefined : Number(item.imdb_rating),
     imdbVotes: item.imdb_votes === null || item.imdb_votes === undefined ? undefined : Number(item.imdb_votes),
     imdbUpdatedAt: item.imdb_updated_at ? String(item.imdb_updated_at) : undefined,
+    kinopoiskRating: item.kinopoisk_rating === null || item.kinopoisk_rating === undefined ? undefined : Number(item.kinopoisk_rating),
+    kinopoiskVotes: item.kinopoisk_votes === null || item.kinopoisk_votes === undefined ? undefined : Number(item.kinopoisk_votes),
   };
 }
 
@@ -87,21 +117,32 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   if (options.body !== undefined) headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', `Bearer ${token}`);
-  const response = await fetch(url, { credentials: 'include', ...options, headers });
+  const controller = options.keepalive ? null : new AbortController();
+  const timeout = controller ? window.setTimeout(() => controller.abort(), 20_000) : null;
+  let response: Response;
+  try {
+    response = await fetch(url, { credentials: 'include', ...options, headers, signal: options.signal || controller?.signal });
+  } catch (error) {
+    if (controller?.signal.aborted) throw new ApiRequestError('Сервис слишком долго не отвечает. Попробуйте ещё раз.', 408, null, error);
+    throw error;
+  } finally {
+    if (timeout !== null) window.clearTimeout(timeout);
+  }
   const contentType = response.headers.get('content-type') || '';
   const text = await response.text();
   if (!response.ok) {
     if (response.status === 401 && text.includes('INVALID_TOKEN')) window.localStorage.removeItem('authToken');
     let message = response.status === 401 ? 'Требуется авторизация' : response.status === 403 ? 'Недостаточно прав для этого действия' : response.status === 404 ? 'Запрошенные данные не найдены' : response.status >= 500 ? 'Сервис временно недоступен. Попробуйте ещё раз.' : 'Не удалось выполнить запрос';
+    let payload: unknown = null;
     try {
-      const payload: unknown = text ? JSON.parse(text) : null;
+      payload = text ? JSON.parse(text) : null;
       if (payload && typeof payload === 'object') {
         const error = 'error' in payload ? payload.error : undefined;
         if (typeof error === 'string' && error.length <= 240) message = error;
         else if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' && error.message.length <= 240) message = error.message;
       }
     } catch { /* Non-JSON error bodies are intentionally not exposed to users. */ }
-    throw new Error(message);
+    throw new ApiRequestError(message, response.status, payload);
   }
   if (!contentType.includes('application/json')) {
     throw new Error('Сервис вернул некорректный ответ. Попробуйте ещё раз.');
@@ -118,6 +159,7 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
 
 export const api = {
   home: {
+    featured: () => request<{ results: TmdbItem[]; generatedAt?: string; unavailable?: boolean }>('/api/home/featured'),
     russianNew: () => request<{ results: TmdbItem[]; generatedAt?: string; unavailable?: boolean }>('/api/home/russian-new'),
   },
   trending: {
@@ -128,7 +170,7 @@ export const api = {
     login: (email: string, password: string) => request<{ user: User }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
     register: (username: string, email: string, password: string) => request<{ user: User }>('/api/auth/register', { method: 'POST', body: JSON.stringify({ username, email, password }) }),
     logout: () => request<{ message: string }>('/api/auth/logout', { method: 'POST' }),
-    updateProfile: (data: Partial<Pick<User, 'username' | 'email' | 'avatar_url' | 'preferred_streaming_source'>>) => request<{ user: User }>('/api/auth/profile', { method: 'PUT', body: JSON.stringify(data) }),
+    updateProfile: (data: Partial<Pick<User, 'username' | 'email' | 'avatar_url' | 'preferred_streaming_source' | 'english_subtitles_enabled'>>) => request<{ user: User }>('/api/auth/profile', { method: 'PUT', body: JSON.stringify(data) }),
     changePassword: (currentPassword: string, newPassword: string) => request<{ message: string }>('/api/auth/password', { method: 'PUT', body: JSON.stringify({ currentPassword, newPassword }) }),
   },
   admin: {
@@ -186,15 +228,15 @@ export const api = {
     favoriteGenre: () => request<{ collection: { title: string; media_type: MediaType; items: TmdbItem[] } | null }>('/api/recommendations/favorite-genre'),
     discover: (params: Record<string, string | number | undefined>) => request<{ items: TmdbItem[]; total_results: number; total_pages: number }>(`/api/recommendations/discover${queryString(params)}`),
     clearCache: () => request<{ message: string }>('/api/recommendations/cache', { method: 'DELETE' }),
-    ask: (query: string) => request<{ query: string; recommendations: RecommendationItem[] }>('/api/recommendations/ask', { method: 'POST', body: JSON.stringify({ query }) }),
-    more: (query: string, exclude: { tmdb_id: number; media_type: MediaType }[]) => request<{ query: string; recommendations: RecommendationItem[] }>('/api/recommendations/more', { method: 'POST', body: JSON.stringify({ query, exclude }) }),
+    ask: (query: string) => request<{ query: string; recommendations: RecommendationItem[]; filters?: string[] }>('/api/recommendations/ask', { method: 'POST', body: JSON.stringify({ query }) }),
+    more: (query: string, exclude: { tmdb_id: number; media_type: MediaType }[]) => request<{ query: string; recommendations: RecommendationItem[]; filters?: string[] }>('/api/recommendations/more', { method: 'POST', body: JSON.stringify({ query, exclude }) }),
     feedback: (data: { tmdb_id: number; media_type: MediaType; recommendation_id?: number; action: string; reason?: string }) => request<Json>('/api/recommendations/feedback', { method: 'POST', body: JSON.stringify(data) }),
     collections: () => request<{ collections: { key: string; title: string; items: RecommendationItem[] }[] }>('/api/recommendations/collections'),
     history: () => request<{ items: Json[] }>('/api/recommendations/history'),
   },
   streaming: {
-    search: (query: string, type: MediaType) => request<{ results: Json[] }>('/api/streaming/search', { method: 'POST', body: JSON.stringify({ query, type }) }),
-    play: (magnet: string, title: string, poster: string, tmdbId: number, mediaType: MediaType, fileIndex = 0) => request<Json>('/api/streaming/play', { method: 'POST', body: JSON.stringify({ magnet, title, poster, tmdbId, mediaType, fileIndex }) }),
+    search: (input: TorrentSearchInput) => request<{ results: TorrentResult[]; searchTerms: string[] }>('/api/streaming/search', { method: 'POST', body: JSON.stringify(input) }),
+    play: (magnet: string, title: string, poster: string, tmdbId: number, mediaType: MediaType, torrent?: Pick<TorrentResult, 'title' | 'indexer' | 'release'>, fileIndex?: number) => request<Json>('/api/streaming/play', { method: 'POST', body: JSON.stringify({ magnet, title, poster, tmdbId, mediaType, fileIndex, torrentTitle: torrent?.title, torrentIndexer: torrent?.indexer, torrentRelease: torrent?.release }) }),
     files: (hash: string) => request<{ files: { id: number; name: string; size: number }[] }>('/api/streaming/files', { method: 'POST', body: JSON.stringify({ hash }) }),
     saveSeries: (data: { hash: string; title: string; season?: number; files: { id: number; name: string }[]; tmdbId: number }) => request<Json>('/api/streaming/save-series', { method: 'POST', body: JSON.stringify(data) }),
     info: (hash: string) => request<Json>('/api/streaming/info', { method: 'POST', body: JSON.stringify({ hash }) }),
@@ -211,12 +253,12 @@ export const api = {
     startJellyfinPlayback: (data: JellyfinLifecycleEvent) => request<{ ok: boolean; state: string }>('/api/streaming/jellyfin/session/start', { method: 'POST', body: JSON.stringify(data) }),
     progressJellyfinPlayback: (data: JellyfinLifecycleEvent, keepalive = false) => request<{ ok: boolean; state: string }>('/api/streaming/jellyfin/session/progress', { method: 'POST', body: JSON.stringify(data), keepalive }),
     stopJellyfinPlayback: (data: JellyfinLifecycleEvent, keepalive = false) => request<{ ok: boolean; stopped: boolean; alreadyStopped: boolean }>('/api/streaming/jellyfin/session/stop', { method: 'POST', body: JSON.stringify(data), keepalive }),
-    jellyfinProgress: (itemId: string) => request<JellyfinWatchPosition>(`/api/streaming/jellyfin/progress/${encodeURIComponent(itemId)}`),
+    jellyfinProgress: (itemId: string, identity?: JellyfinProgressIdentity) => request<JellyfinWatchPosition>(`/api/streaming/jellyfin/progress/${encodeURIComponent(itemId)}${identity ? queryString({ tmdb_id: identity.tmdbId, media_type: identity.mediaType, season: identity.season, episode: identity.episode }) : ''}`),
     segments: (data: { tmdbId: number; imdbId?: string; mediaType: MediaType; season?: number; episode?: number; duration: number }) => request<StreamingSegments>('/api/streaming/segments' + queryString({ tmdb_id: data.tmdbId, imdb_id: data.imdbId, media_type: data.mediaType, season: data.season, episode: data.episode, duration: data.duration })),
     phantomCheck: (data: { tmdbId: number; mediaType: MediaType; title: string; originalTitle?: string; imdbId?: string; kinopoiskId?: string; year?: number; originalLanguage?: string }) => request<PhantomCheck>('/api/streaming/phantom/check' + queryString({ tmdb_id: data.tmdbId, media_type: data.mediaType, title: data.title, original_title: data.originalTitle, imdb_id: data.imdbId, kinopoisk_id: data.kinopoiskId, year: data.year, original_language: data.originalLanguage })),
-    phantomVoices: (data: { tmdbId: number; title: string; originalTitle?: string; imdbId?: string; kinopoiskId?: string; year?: number; season: number; source?: 'phantom' | 'videohub' }) => request<{ available: boolean; source: 'phantom' | 'videohub'; voices: PhantomVoice[] }>('/api/streaming/phantom/voices' + queryString({ tmdb_id: data.tmdbId, media_type: 'tv', title: data.title, original_title: data.originalTitle, imdb_id: data.imdbId, kinopoisk_id: data.kinopoiskId, year: data.year, season: data.season, source: data.source })),
-    phantomEpisodes: (data: { tmdbId: number; title: string; originalTitle?: string; imdbId?: string; kinopoiskId?: string; year?: number; season: number; translationId: string; source?: 'phantom' | 'videohub' }) => request<{ available: boolean; source: 'phantom' | 'videohub'; episodes: PhantomEpisode[] }>('/api/streaming/phantom/episodes' + queryString({ tmdb_id: data.tmdbId, media_type: 'tv', title: data.title, original_title: data.originalTitle, imdb_id: data.imdbId, kinopoisk_id: data.kinopoiskId, year: data.year, season: data.season, translation_id: data.translationId, source: data.source })),
-    phantomPlayback: (data: Json & { tmdb_id: number; media_type: MediaType; title: string; season?: number; translation_id?: string; episode?: number }) => request<PhantomPlayback>('/api/streaming/phantom/playback', { method: 'POST', body: JSON.stringify({
+    phantomVoices: (data: { tmdbId: number; title: string; originalTitle?: string; imdbId?: string; kinopoiskId?: string; year?: number; season: number; source?: 'phantom' | 'videohub' | 'rezka' }) => request<{ available: boolean; source: 'phantom' | 'videohub' | 'rezka'; voices: PhantomVoice[] }>('/api/streaming/phantom/voices' + queryString({ tmdb_id: data.tmdbId, media_type: 'tv', title: data.title, original_title: data.originalTitle, imdb_id: data.imdbId, kinopoisk_id: data.kinopoiskId, year: data.year, season: data.season, source: data.source })),
+    phantomEpisodes: (data: { tmdbId: number; title: string; originalTitle?: string; imdbId?: string; kinopoiskId?: string; year?: number; season: number; translationId: string; source?: 'phantom' | 'videohub' | 'rezka' }) => request<{ available: boolean; source: 'phantom' | 'videohub' | 'rezka'; episodes: PhantomEpisode[] }>('/api/streaming/phantom/episodes' + queryString({ tmdb_id: data.tmdbId, media_type: 'tv', title: data.title, original_title: data.originalTitle, imdb_id: data.imdbId, kinopoisk_id: data.kinopoiskId, year: data.year, season: data.season, translation_id: data.translationId, source: data.source })),
+    phantomPlayback: (data: Json & { tmdb_id: number; media_type: MediaType; title: string; season?: number; translation_id?: string; episode?: number; episode_title?: string }) => request<PhantomPlayback>('/api/streaming/phantom/playback', { method: 'POST', body: JSON.stringify({
       ...data,
       // The streaming backend contract is snake_case.  Metadata originates
       // from the React model, where these fields are camelCase.
@@ -226,9 +268,10 @@ export const api = {
       original_language: data.original_language ?? data.originalLanguage,
     }) }),
     phantomProgress: (data: { tmdbId: number; mediaType: MediaType; season?: number; episode?: number }) => request<PhantomWatchPosition>('/api/streaming/progress' + queryString(data)),
+    claimPhantomProgress: (data: { tmdbId: number; mediaType: MediaType; season?: number; episode?: number; sessionId: string; requestId: string }) => request<{ claimToken: string; ownershipRevision: number }>('/api/streaming/progress/claim', { method: 'POST', body: JSON.stringify(data) }),
     phantomContinue: () => request<{ items: PhantomContinuePosition[] }>('/api/streaming/progress/continue'),
     removePhantomProgress: (data: { tmdbId: number; mediaType: MediaType; season?: number; episode?: number }) => request<{ ok: boolean }>('/api/streaming/progress' + queryString(data), { method: 'DELETE' }),
-    savePhantomProgress: (data: { tmdbId: number; mediaType: MediaType; season?: number; episode?: number; position: number; duration: number; baseRevision: number; translationId?: string }, keepalive = false) => request<PhantomWatchPosition>('/api/streaming/progress', { method: 'PUT', body: JSON.stringify(data), keepalive }),
+    savePhantomProgress: (data: { tmdbId: number; mediaType: MediaType; season?: number; episode?: number; position: number; duration: number; baseRevision: number; translationId?: string; sessionId: string; claimToken: string; eventSequence: number; eventId: string; eventKind?: 'claim' | 'progress' | 'pause' | 'seek' | 'ended' | 'stop' }, keepalive = false) => request<PhantomWatchPosition>('/api/streaming/progress', { method: 'PUT', body: JSON.stringify(data), keepalive }),
   },
 };
 

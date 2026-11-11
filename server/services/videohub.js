@@ -57,10 +57,14 @@ function lampacStreamUrl(stream) {
   return url.origin === base.origin ? url : new URL(`${url.pathname}${url.search}`, base);
 }
 
-const references = new Map(); const REF_TTL_MS = 30 * 60 * 1000;
+const references = new Map(); const REF_TTL_MS = 6 * 60 * 60 * 1000;
 function createReference(userId, url) {
   const now = Date.now();
   for (const [key, value] of references) if (value.expiresAt < now) references.delete(key);
+  if (references.size > 10000) {
+    const oldest = [...references.entries()].sort((a, b) => a[1].expiresAt - b[1].expiresAt).slice(0, 1000);
+    oldest.forEach(([key]) => references.delete(key));
+  }
   const id = crypto.randomBytes(24).toString('base64url');
   references.set(id, { userId: Number(userId), url: lampacStreamUrl(url).toString(), expiresAt: now + REF_TTL_MS });
   return id;

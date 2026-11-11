@@ -1,191 +1,56 @@
-// Jackett API — поиск торрентов (с fallback через http модуль)
+// Jackett API — поиск и нормализация метаданных релиза.
 const http = require('http');
 const dns = require('dns');
 const JACKETT_URL = process.env.TORRENT_PARSER_URL || '';
 const JACKETT_API_KEY = process.env.TORRENT_PARSER_API_KEY || '';
 
-/**
- * HTTP GET через нативный модуль (обходит проблемы DNS в Docker)
- */
-function httpGet(url) {
-  return new Promise((resolve, reject) => {
-    const req = http.get(url, { timeout: 15000 }, (res) => {
-      let data = '';
-      res.on('data', chunk => data += chunk);
-      res.on('end', () => {
-        if (res.statusCode !== 200) {
-          reject(new Error(`HTTP ${res.statusCode}`));
-        } else {
-          try { resolve(JSON.parse(data)); }
-          catch (e) { reject(new Error('Invalid JSON')); }
-        }
-      });
-    });
-    req.on('error', reject);
-    req.on('timeout', () => { req.destroy(); reject(new Error('Timeout')); });
-  });
+function httpGet(url) { return new Promise((resolve, reject) => { const req = http.get(url, { timeout: 15000 }, (res) => { let data = ''; res.on('data', (chunk) => { data += chunk; }); res.on('end', () => { if (res.statusCode !== 200) return reject(new Error(`HTTP ${res.statusCode}`)); try { resolve(JSON.parse(data)); } catch { reject(new Error('Invalid JSON')); } }); }); req.on('error', reject); req.on('timeout', () => { req.destroy(); reject(new Error('Timeout')); }); }); }
+function resolveDns(hostname) { return new Promise((resolve, reject) => dns.lookup(hostname, (err, address) => err ? reject(err) : resolve(address))); }
+const unique = (items) => [...new Set(items.filter(Boolean))];
+const token = (value) => new RegExp(`(?:^|[. _\\-\\[\\]()])(?:${value})(?=$|[. _\\-\\[\\]()])`, 'i');
+
+const AUDIO_STUDIOS = [
+  ['LostFilm', /lost[ ._-]?film/i], ['NewStudio', /new[ ._-]?studio/i], ['HDRezka', /hd[ ._-]?rezka/i], ['Кубик в Кубе', /кубик[ ._-]*в[ ._-]*кубе|kubik/i], ['Jaskier', /jaskier/i], ['TVShows', /tvshows/i], ['Baibako', /baibako/i], ['Amedia', /amedia/i], ['ColdFilm', /cold[ ._-]?film/i], ['AlexFilm', /alex[ ._-]?film/i], ['LE-Production', /le[ ._-]?production/i], ['Red Head Sound', /red[ ._-]?head/i], ['StudioBand', /studio[ ._-]?band/i], ['AniLibria', /ani[ ._-]?libria/i], ['AniDUB', /ani[ ._-]?dub/i], ['DubLik.TV', /dublik/i], ['Укр. дубляж', /ukr[ ._-]?(?:dub|дубляж)/i],
+];
+
+function parseLanguages(value) {
+  const t = String(value || '').toLowerCase(); const result = [];
+  if (/(?:\brus(?:sian)?\b|\brussian\b|\bru\b|рус(?:ский)?)/i.test(t)) result.push('ru');
+  if (/(?:\beng(?:lish)?\b|\ben\b|англ(?:ийский)?)/i.test(t)) result.push('en');
+  if (/(?:\bukr(?:ainian)?\b|\bua\b|укр(?:аинский)?)/i.test(t)) result.push('uk');
+  if (/(?:\bger(?:man)?\b|\bde\b|нем(?:ецкий)?)/i.test(t)) result.push('de');
+  if (/(?:\bfre(?:nch)?\b|\bfr\b|франц(?:узский)?)/i.test(t)) result.push('fr');
+  return unique(result);
 }
 
-/**
- * Разрешить DNS и вернуть IP
- */
-function resolveDns(hostname) {
-  return new Promise((resolve, reject) => {
-    dns.lookup(hostname, (err, address) => {
-      if (err) reject(err);
-      else resolve(address);
-    });
-  });
+function parseRelease(title) {
+  const raw = String(title || ''); const t = raw.toLowerCase();
+  const resolution = /(?:2160p|\b4k\b|\buhd\b)/i.test(raw) ? '2160p' : /1440p/i.test(raw) ? '1440p' : /1080[pi]/i.test(raw) ? '1080p' : /720p/i.test(raw) ? '720p' : /576p/i.test(raw) ? '576p' : /480p/i.test(raw) ? '480p' : /360p/i.test(raw) ? '360p' : null;
+  const source = /bdremux|blu[ .-]?ray[ .-]?remux/i.test(raw) ? 'BDRemux' : /blu[ .-]?ray|\bbdrip\b/i.test(raw) ? 'BluRay' : /web[ .-]?dl/i.test(raw) ? 'WEB-DL' : /web[ .-]?rip/i.test(raw) ? 'WEBRip' : /\bhdtv\b/i.test(raw) ? 'HDTV' : /\bdvdrip\b/i.test(raw) ? 'DVDRip' : /\b(?:cam|ts|telesync)\b/i.test(raw) ? 'CAM/TS' : null;
+  const videoCodec = /(?:hevc|h[ .-]?265|x265)/i.test(raw) ? 'HEVC' : /(?:avc|h[ .-]?264|x264)/i.test(raw) ? 'H.264' : /av1/i.test(raw) ? 'AV1' : null;
+  const hdr = /dolby[ .-]?vision|\bdv\b/i.test(raw) ? 'Dolby Vision' : /hdr10\+?/i.test(raw) ? (t.includes('hdr10+') ? 'HDR10+' : 'HDR10') : /\bhdr\b/i.test(raw) ? 'HDR' : null;
+  const studios = AUDIO_STUDIOS.filter(([, pattern]) => pattern.test(raw)).map(([name]) => name);
+  const audioType = token('dub|dubbed|дубляж|дублированный').test(raw) ? 'Дубляж' : token('pvo|professional|профессиональный').test(raw) ? 'Проф. многоголосый' : token('mvo|многоголосый').test(raw) ? 'Многоголосый' : token('dvo|двухголосый').test(raw) ? 'Двухголосый' : token('vo|одноголосый|авторский').test(raw) ? 'Одноголосый' : null;
+  const audioCodec = /truehd/i.test(raw) ? 'TrueHD' : /atmos/i.test(raw) ? 'Atmos' : /dts(?:-hd)?/i.test(raw) ? 'DTS' : /(?:ddp|eac3|e-ac-3)/i.test(raw) ? 'DD+' : /\bac-?3\b/i.test(raw) ? 'AC-3' : /\baac\b/i.test(raw) ? 'AAC' : null;
+  const channels = /(?:^|[^0-9])(7[ .]?1|5[ .]?1|2[ .]?0)(?![0-9])/.exec(raw)?.[1]?.replace(/\s/, '.') || null;
+  const subtitleMention = /(?:\bsubs?\b|subtitles?|субтитр)/i.test(raw); const subtitleLanguages = subtitleMention ? parseLanguages(raw) : [];
+  return { resolution, source, videoCodec, hdr, audio: { languages: parseLanguages(raw), studios: unique(studios), type: audioType, codec: audioCodec, channels }, subtitles: subtitleMention ? { present: true, languages: subtitleLanguages, kind: /forced|форсир/i.test(raw) ? 'forced' : /sdh|cc/i.test(raw) ? 'sdh' : 'full' } : { present: false, languages: [], kind: null }, confidence: resolution || source || studios.length || subtitleMention ? 'title' : 'none' };
 }
 
-/**
- * Поиск фильмов/сериалов через Jackett
- */
-async function search(query, type = 'movie') {
-  if (!JACKETT_URL || !JACKETT_API_KEY) {
-    throw new Error('Jackett не настроен');
-  }
+function releaseScore(item, sort = 'best') {
+  const r = item.release; const resolution = { '2160p': 70, '1440p': 58, '1080p': 45, '720p': 25, '576p': 12, '480p': 8, '360p': 2 }[r.resolution] || 0; const source = { BDRemux: 25, BluRay: 20, 'WEB-DL': 16, WEBRip: 11, HDTV: 6, DVDRip: 3, 'CAM/TS': -60 }[r.source] || 0; const premium = r.hdr ? 8 : 0;
+  if (sort === 'seeders') return Number(item.seeders) * 1000 + resolution;
+  if (sort === 'quality') return (resolution + source + premium) * 1000 + Math.min(Number(item.seeders), 999);
+  if (sort === 'size') return Number(item.size || 0);
+  return resolution + source + premium + Math.min(Number(item.seeders || 0), 80) / 4 - Math.min(Number(item.leechers || 0), 40) / 20;
+}
+function matchesFilters(item, filters = {}) { const r = item.release; if (filters.resolution && r.resolution !== filters.resolution) return false; if (filters.hdr === true && !r.hdr) return false; if (filters.russianAudio === true && !r.audio.languages.includes('ru') && !r.audio.studios.length) return false; if (filters.subtitles === true && !r.subtitles.present) return false; return true; }
+function formatResults(data, options = {}) { if (!data.Results || !Array.isArray(data.Results)) return []; return data.Results.map((r) => { const release = parseRelease(r.Title); return { title: r.Title || '', link: r.Link || '', magnetUri: r.MagnetUri || '', size: Number(r.Size) || 0, seeders: Number(r.Seeders) || 0, leechers: Number(r.Leechers) || 0, indexer: r.Indexer || '', category: r.Category || [], publishDate: r.PublishDate || '', details: r.Details || '', release, quality: release.resolution || '', voiceover: [...release.audio.studios, release.audio.type].filter(Boolean).join(', '), subtitles: release.subtitles }; }).filter((item) => matchesFilters(item, options.filters)).sort((a, b) => releaseScore(b, options.sort) - releaseScore(a, options.sort)); }
 
-  const categories = type === 'tv' ? '5000' : '2000';
-  const baseUrl = JACKETT_URL.startsWith('http') ? JACKETT_URL : `http://${JACKETT_URL}`;
-  
-  // Извлекаем hostname из URL
-  const parsedUrl = new URL(baseUrl);
-  const hostname = parsedUrl.hostname;
-
-  // Строим query string
-  const qs = new URLSearchParams({
-    apikey: JACKETT_API_KEY,
-    Query: query,
-    'Category[]': categories,
-    Sort: 'seeders',
-    Order: 'desc',
-  });
-
-  // Retry до 3 раз
-  let lastError;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      // Пробуем сначала через fetch
-      const fetchUrl = `${baseUrl}/api/v2.0/indexers/all/results?${qs}`;
-      const response = await fetch(fetchUrl, { signal: AbortSignal.timeout(15000) });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const data = await response.json();
-      return formatResults(data);
-    } catch (fetchErr) {
-      lastError = fetchErr;
-      console.error(`[Jackett] Fetch attempt ${attempt}/3 failed: ${fetchErr.message}`);
-      
-      // Fallback: через нативный http модуль с DNS resolution
-      try {
-        const ip = await resolveDns(hostname);
-        const httpUrl = `http://${ip}${parsedUrl.pathname}/api/v2.0/indexers/all/results?${qs}`;
-        console.log(`[Jackett] Trying native http to ${ip}`);
-        const data = await httpGet(httpUrl);
-        return formatResults(data);
-      } catch (httpErr) {
-        console.error(`[Jackett] Native http attempt ${attempt}/3 failed: ${httpErr.message}`);
-        lastError = httpErr;
-      }
-      
-      if (attempt < 3) {
-        await new Promise(r => setTimeout(r, 1000 * attempt));
-      }
-    }
-  }
-  
+async function search(query, type = 'movie', options = {}) {
+  if (!JACKETT_URL || !JACKETT_API_KEY) throw new Error('Jackett не настроен');
+  const categories = type === 'tv' ? '5000' : '2000'; const baseUrl = JACKETT_URL.startsWith('http') ? JACKETT_URL : `http://${JACKETT_URL}`; const parsedUrl = new URL(baseUrl); const qs = new URLSearchParams({ apikey: JACKETT_API_KEY, Query: query, 'Category[]': categories, Sort: 'seeders', Order: 'desc' }); let lastError;
+  for (let attempt = 1; attempt <= 3; attempt++) { try { const response = await fetch(`${baseUrl}/api/v2.0/indexers/all/results?${qs}`, { signal: AbortSignal.timeout(15000) }); if (!response.ok) throw new Error(`HTTP ${response.status}`); return formatResults(await response.json(), options); } catch (fetchErr) { lastError = fetchErr; console.error(`[Jackett] Fetch attempt ${attempt}/3 failed: ${fetchErr.message}`); try { const ip = await resolveDns(parsedUrl.hostname); return formatResults(await httpGet(`http://${ip}${parsedUrl.pathname}/api/v2.0/indexers/all/results?${qs}`), options); } catch (httpErr) { lastError = httpErr; console.error(`[Jackett] Native http attempt ${attempt}/3 failed: ${httpErr.message}`); } if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 1000 * attempt)); } }
   throw lastError;
 }
-
-/**
- * Форматировать результаты из Jackett
- */
-function formatResults(data) {
-  if (!data.Results || !Array.isArray(data.Results)) return [];
-  
-  return data.Results
-    .map(r => ({
-      title: r.Title || '',
-      link: r.Link || '',
-      magnetUri: r.MagnetUri || '',
-      size: r.Size || 0,
-      seeders: r.Seeders || 0,
-      leechers: r.Leechers || 0,
-      indexer: r.Indexer || '',
-      category: r.Category || [],
-      publishDate: r.PublishDate || '',
-      details: r.Details || '',
-      quality: extractQuality(r.Title),
-      isMp4: isMp4(r.Title, r.Category),
-      voiceover: extractVoiceover(r.Title),
-    }))
-    .sort((a, b) => {
-      // Сначала сортируем по качеству: 720p → 1080p → 4K
-      const qualityOrder = { '720p': 1, '1080p': 2, '4K': 3, '480p': 4, '': 5 };
-      const aQuality = qualityOrder[a.quality] || 5;
-      const bQuality = qualityOrder[b.quality] || 5;
-      
-      if (aQuality !== bQuality) {
-        return aQuality - bQuality;
-      }
-      
-      // Внутри одного качества — по seeders (больше = лучше)
-      return b.seeders - a.seeders;
-    });
-}
-
-function extractQuality(title) {
-  const t = title.toLowerCase();
-  if (t.includes('2160p') || t.includes('4k') || t.includes('uhd')) return '4K';
-  if (t.includes('1080p')) return '1080p';
-  if (t.includes('720p')) return '720p';
-  if (t.includes('480p')) return '480p';
-  return '';
-}
-
-function isMp4(title, categories) {
-  const t = title.toLowerCase();
-  return t.includes('.mp4') || 
-         t.includes('h264') || 
-         t.includes('h.264') || 
-         t.includes('x264') ||
-         t.includes('avc');
-}
-
-function extractVoiceover(title) {
-  const t = title.toLowerCase();
-  
-  // Студии озвучки (по убыванию специфичности)
-  const studios = [
-    { pattern: 'lostfilm', name: 'LostFilm' },
-    { pattern: 'newstudio', name: 'NewStudio' },
-    { pattern: 'hdrezka', name: 'HDRezka' },
-    { pattern: 'кубик в кубе', name: 'Кубик в Кубе' },
-    { pattern: 'baibako', name: 'Baibako' },
-    { pattern: 'octopus', name: 'Octopus' },
-    { pattern: 'amedia', name: 'Amedia' },
-    { pattern: 'coldfilm', name: 'Coldfilm' },
-    { pattern: 'sunstudio', name: 'SunStudio' },
-    { pattern: 'viruse', name: 'ViruseProject' },
-    { pattern: 'gears media', name: 'Gears Media' },
-    { pattern: 'parovoz', name: 'Parovoz' },
-    { pattern: 'red head', name: 'Red Head Sound' },
-    { pattern: 'ozz', name: 'Ozz' },
-    { pattern: 'laci', name: 'Laci' },
-  ];
-  
-  for (const studio of studios) {
-    if (t.includes(studio.pattern)) return studio.name;
-  }
-  
-  // Типы озвучки (если студия не найдена)
-  if (t.includes('dub') || t.includes('дубляж')) return 'Дубляж';
-  if (t.includes('pvo') || t.includes('professional')) return 'Проф. многоголосый';
-  if (t.includes('mvo') || t.includes('multi voice')) return 'Многоголосый';
-  if (t.includes('dvo') || t.includes('two voice')) return 'Двухголосый';
-  if (t.includes('sub') || t.includes('субтитр')) return 'Субтитры';
-  
-  return '';
-}
-
-module.exports = { search };
+module.exports = { search, parseRelease, formatResults, matchesFilters };

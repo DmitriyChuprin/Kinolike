@@ -6,9 +6,45 @@ const tmdbService = require('../services/tmdb');
 const { summarizeReviews } = require('../services/ai');
 const reviewSummaryModel = require('../models/reviewSummary');
 const catalogService = require('../services/catalog').createCatalogService(tmdbService.tmdbRequest);
-const { optionalAuth } = require('../middleware/auth');
+const { authMiddleware, optionalAuth } = require('../middleware/auth');
+const { requireAdmin } = require('../middleware/access');
 const { SocksProxyAgent } = require('socks-proxy-agent');
 const fetch = require('node-fetch');
+const kinoapi = require('../services/kinoapi');
+const { normalizeTmdbImageRequest, cacheFilePath } = require('../utils/tmdbImage');
+
+// A manual catalog sync can run for minutes.  Keep duplicate button presses or
+// requests from starting a second local run while the first one is active.
+let manualSyncRunning = false;
+
+// Kino API is deliberately an optional enrichment: TMDB remains authoritative
+// for the catalog and this function never turns an upstream failure into a 5xx.
+async function enrichWithKinoApi(details, mediaType, tmdbId) {
+  const [title, next] = await Promise.all([
+    kinoapi.titleByTmdb(tmdbId, mediaType),
+    mediaType === 'tv' ? kinoapi.nextEpisode(tmdbId) : Promise.resolve(null),
+  ]);
+  const data = title?.data;
+  if (!data && !next?.data) return details;
+  const ratings = data?.ratings || {};
+  return {
+    ...details,
+    kinoapi: data ? {
+      id: data.id || null,
+      ratings: {
+        kinopoisk: ratings.kinopoisk || null,
+        imdb: ratings.imdb || null,
+        tmdb: ratings.tmdb || null,
+      },
+    } : undefined,
+    // Do not overwrite locally imported IMDb ratings; only fill a gap.
+    imdb_rating: details.imdb_rating ?? ratings.imdb?.value ?? null,
+    imdb_votes: details.imdb_votes ?? ratings.imdb?.votes ?? null,
+    kinopoisk_rating: ratings.kinopoisk?.value ?? null,
+    kinopoisk_votes: ratings.kinopoisk?.votes ?? null,
+    kinoapi_next_episode: next?.data || null,
+  };
+}
 
 // Директория кэша изображений
 const IMAGE_CACHE_DIR = path.join(__dirname, '..', 'cache', 'images');
@@ -18,11 +54,6 @@ fs.mkdirSync(IMAGE_CACHE_DIR, { recursive: true });
  * Ключ кэша: размер + имя файла из TMDB-пути
  * /abc123.jpg → w342_abc123.jpg
  */
-function cacheKey(imgSize, tmdbPath) {
-  const filename = tmdbPath.replace(/^\//, ''); // убираем начальный /
-  return `${imgSize}_${filename}`;
-}
-
 // Настройка прокси для изображений
 let imageAgent = null;
 if (process.env.TMDB_PROXY_ENABLED === 'true') {
@@ -41,11 +72,11 @@ if (process.env.TMDB_PROXY_ENABLED === 'true') {
 // Прокси изображений TMDB с кэшированием на диск
 router.get('/image', async (req, res) => {
   try {
-    const { path: tmdbPath, size } = req.query;
-    if (!tmdbPath) return res.status(400).json({ error: 'path обязателен' });
-    const imgSize = size || 'w342';
-    const key = cacheKey(imgSize, tmdbPath);
-    const filePath = path.join(IMAGE_CACHE_DIR, key);
+    const image = normalizeTmdbImageRequest(String(req.query.size || 'w342'), req.query.path);
+    if (!image) return res.status(400).json({ error: 'Некорректный путь или размер изображения' });
+    const { size: imgSize, tmdbPath } = image;
+    const filePath = cacheFilePath(IMAGE_CACHE_DIR, image);
+    if (!filePath) return res.status(400).json({ error: 'Некорректный путь изображения' });
 
     // 1. Если файл уже в кэше — отдаём сразу
     if (fs.existsSync(filePath)) {
@@ -56,7 +87,7 @@ router.get('/image', async (req, res) => {
 
     // 2. Кэша нет — качаем из TMDB с retry
     const url = `https://image.tmdb.org/t/p/${imgSize}${tmdbPath}`;
-    const options = {};
+    const options = { timeout: Math.max(1_000, Number(process.env.TMDB_IMAGE_TIMEOUT_MS) || 15_000) };
     if (imageAgent) options.agent = imageAgent;
     
     const maxRetries = 3;
@@ -229,7 +260,7 @@ router.get('/tv/top_rated', async (req, res) => {
 router.get('/movie/:id', async (req, res) => {
   try {
     const result = await tmdbService.getMovieDetails(req.params.id);
-    res.json(result);
+    res.json(await enrichWithKinoApi(result, 'movie', req.params.id));
   } catch (err) {
     console.error('Ошибка TMDB:', err);
     res.status(502).json({ error: 'Ошибка TMDB API' });
@@ -341,11 +372,21 @@ router.get('/tv/on_the_air', async (req, res) => {
 router.get('/tv/:id', async (req, res) => {
   try {
     const result = await tmdbService.getTvDetails(req.params.id);
-    res.json(result);
+    res.json(await enrichWithKinoApi(result, 'tv', req.params.id));
   } catch (err) {
     console.error('Ошибка TMDB:', err);
     res.status(502).json({ error: 'Ошибка TMDB API' });
   }
+});
+
+// Supplemental episode metadata is kept separate from playback providers.
+// It is useful to existing clients without changing their episode-selection
+// contract, and degrades to an empty list when Kino API is unavailable.
+router.get('/tv/:id/season/:season/kino-episodes', async (req, res) => {
+  const id = Number(req.params.id); const season = Number(req.params.season);
+  if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(season) || season < 0) return res.status(400).json({ error: 'Некорректный сериал или сезон' });
+  const result = await kinoapi.episodes(id, season);
+  res.json({ episodes: Array.isArray(result?.data) ? result.data : [] });
 });
 
 // Кредиты сериала
@@ -418,6 +459,27 @@ router.get('/genres', async (req, res) => {
 
 // ===== Актёр =====
 // Детали актёра + фильмы + сериалы за один запрос
+function fallbackPersonFilmography(movieCredits, tvCredits) {
+  const works = [
+    ...(Array.isArray(movieCredits?.cast) ? movieCredits.cast.map((credit) => ({ credit, media_type: 'movie' })) : []),
+    ...(Array.isArray(tvCredits?.cast) ? tvCredits.cast.map((credit) => ({ credit, media_type: 'tv' })) : []),
+  ].map(({ credit, media_type }) => ({
+    tmdb_id: Number(credit.id),
+    media_type,
+    title: credit.title || credit.name || credit.original_title || credit.original_name || 'Без названия',
+    original_title: credit.original_title || credit.original_name || null,
+    year: Number.parseInt(String(media_type === 'movie' ? credit.release_date : credit.first_air_date || '').slice(0, 4), 10) || null,
+    poster_path: credit.poster_path || null,
+    character: credit.character || null,
+    imdb_rating: null,
+    imdb_votes: 0,
+    work_score: Number(credit.popularity) || 0,
+    can_add: Number.isInteger(Number(credit.id)) && Number(credit.id) > 0,
+    source: 'tmdb',
+  }));
+  return works.sort((left, right) => right.work_score - left.work_score);
+}
+
 router.get('/person/:id', optionalAuth, async (req, res) => {
   try {
     const [person, movieCredits, tvCredits] = await Promise.all([
@@ -425,15 +487,21 @@ router.get('/person/:id', optionalAuth, async (req, res) => {
       tmdbService.getPersonMovieCredits(req.params.id),
       tmdbService.getPersonTvCredits(req.params.id),
     ]);
-    const imdbService = require('../services/imdb');
     const movieCast = movieCredits.cast || [];
     const tvCast = tvCredits.cast || [];
-    const imdb = await imdbService.getPersonFilmography(
-      person,
-      movieCast,
-      tvCast,
-      req.user?.id || null,
-    );
+    let imdb = {
+      imdb_id: person.external_ids?.imdb_id || null,
+      known_works: [],
+      filmography: fallbackPersonFilmography(movieCredits, tvCredits),
+    };
+    // IMDb supplements ratings and local-list statuses, but it must never
+    // make an otherwise valid TMDB actor page unavailable.
+    try {
+      const imdbService = require('../services/imdb');
+      imdb = await imdbService.getPersonFilmography(person, movieCast, tvCast, req.user?.id || null);
+    } catch (imdbError) {
+      console.warn(`[TMDB person] IMDb enrichment skipped for ${req.params.id}:`, imdbError.message);
+    }
     res.json({
       ...person,
       movie_credits: movieCredits,
@@ -449,7 +517,7 @@ router.get('/person/:id', optionalAuth, async (req, res) => {
 });
 
 // Обновить метаданные фильма/сериала (удалить кэш и перезапросить)
-router.delete('/metadata/:type/:id', async (req, res) => {
+router.delete('/metadata/:type/:id', authMiddleware, requireAdmin, async (req, res) => {
   try {
     const { type, id } = req.params;
     if (!['movie', 'tv'].includes(type)) {
@@ -488,7 +556,9 @@ router.get('/sync/status', async (req, res) => {
 });
 
 // POST /api/tmdb/sync/run — manual trigger
-router.post('/sync/run', async (req, res) => {
+router.post('/sync/run', authMiddleware, requireAdmin, async (req, res) => {
+  if (manualSyncRunning) return res.status(409).json({ error: 'Синхронизация TMDB уже выполняется' });
+  manualSyncRunning = true;
   try {
     console.log('[TMDB Sync] Manual sync triggered');
     const stats = await runSync();
@@ -496,6 +566,8 @@ router.post('/sync/run', async (req, res) => {
   } catch (err) {
     console.error('[TMDB Sync] Manual sync error:', err);
     res.status(500).json({ error: 'Ошибка синхронизации: ' + err.message });
+  } finally {
+    manualSyncRunning = false;
   }
 });
 

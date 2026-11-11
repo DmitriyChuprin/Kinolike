@@ -198,6 +198,25 @@ function ratedMovie(overrides = {}) {
   console.log('✓ API response format: backward compatible');
 }
 
+// ── 10a. TMDB ids are unique only together with their media type ──────
+{
+  const watched = [
+    ratedMovie({ id: 1, rating: 10, genres: [{ id: 35, name: 'Комедия' }] }),
+    ratedMovie({ id: 2, rating: 9, genres: [{ id: 35, name: 'Комедия' }] }),
+  ];
+  const movie = makeMovie({ id: 777, genres: [{ id: 35, name: 'Комедия' }] });
+  const show = makeMovie({ id: 777, genres: [{ id: 35, name: 'Комедия' }] });
+  show.media_type = 'tv';
+  show.details.name = 'Test Show';
+  delete show.details.title;
+  show.details.first_air_date = '2022-01-01';
+  delete show.details.release_date;
+  const { recommendations } = generate_recommendations({ watched, candidates: [movie, show] });
+  assert.strictEqual(recommendations.filter(item => item.tmdb_id === 777).length, 2, 'movie and tv with the same TMDB id must both remain');
+  assert.deepStrictEqual(new Set(recommendations.map(item => item.media_type)), new Set(['movie', 'tv']));
+  console.log('✓ generate_recommendations: deduplicates by media_type + tmdb_id');
+}
+
 // ── 11. reason_for mentions keywords, not just genres ────────────────
 {
   const watched = [

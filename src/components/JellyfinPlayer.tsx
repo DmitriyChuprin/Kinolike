@@ -32,7 +32,8 @@ type Props = {
 };
 
 type NextPrompt = { episode: JellyfinEpisode; countdown: number; timed: boolean };
-type StopReason = 'player-close' | 'page-leave' | 'episode-change' | 'movie-change' | 'track-change' | 'ended' | 'component-unmount' | 'error';
+type EpisodeIdentity = { season?: number; episode?: number };
+type StopReason = 'player-close' | 'page-leave' | 'episode-change' | 'movie-change' | 'track-change' | 'ended' | 'component-unmount' | 'screen-unlock' | 'error';
 type ActivePlaybackSession = {
   playback: JellyfinPlayback;
   itemId: string;
@@ -47,6 +48,7 @@ type ActivePlaybackSession = {
   // Jellyfin HLS is not consistent across stream modes: its media timeline
   // can either retain the item timeline or start from zero at StartTimeTicks.
   timeline: 'unknown' | 'absolute' | 'relative';
+  eventSequence: number;
 };
 
 function getAbsolutePlaybackPosition(session: ActivePlaybackSession) {
@@ -70,6 +72,13 @@ function getAbsolutePlaybackPosition(session: ActivePlaybackSession) {
   return Math.max(0, position);
 }
 
+export function jellyfinPlaybackEpisodeParams(mediaType: MediaType, activeEpisode: EpisodeIdentity): { season: number; episode: number } | Record<string, never> | null {
+  if (mediaType !== 'tv') return {};
+  if (!Number.isInteger(activeEpisode.season) || !Number.isInteger(activeEpisode.episode)
+    || Number(activeEpisode.season) <= 0 || Number(activeEpisode.episode) <= 0) return null;
+  return { season: Number(activeEpisode.season), episode: Number(activeEpisode.episode) };
+}
+
 export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, title, seriesTitle, itemId, seriesId, poster, onEpisodeChange, onClose }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const artRef = useRef<Artplayer | null>(null);
@@ -78,8 +87,13 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
   // A source that WebKit has explicitly discarded is negotiated again, but
   // never autoplayed: the next play must remain the user's gesture.
   const requiresUserPlayRef = useRef(false);
+  // A manually paused HLS stream may keep its src after a device lock, while
+  // the browser has already discarded its decoder/connection. In that state
+  // `currentSrc` is misleading and pressing Play does nothing.
+  const wasPausedBeforeBackgroundRef = useRef(false);
   const sessionGenerationRef = useRef(0);
   const clientSessionIdRef = useRef(`kinolike-view-${crypto.randomUUID?.() || Math.random().toString(36).slice(2)}`);
+  const playbackIntentRef = useRef<{ id: string; sequence: number; mediaKey: string } | null>(null);
   const resumeTimeRef = useRef(0);
   const nextEpisodeTimerRef = useRef<number | null>(null);
   const isSwitchingEpisodeRef = useRef(false);
@@ -133,12 +147,14 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
     // Initiate the Jellyfin STOP while the final position is still intact.
     // The promise is intentionally retained to make explicit teardown and
     // component-unmount STOP idempotent for this exact PlaySessionId.
+    const eventSequence = ++session.eventSequence;
     const stopPromise = api.streaming.stopJellyfinPlayback({
       playSessionId: session.playback.playSessionId,
       clientSessionId: clientSessionIdRef.current,
       position,
       duration,
       reason,
+      eventSequence, eventId: `${session.playback.playSessionId}:${eventSequence}`,
     }, keepalive).then(() => {
       console.info('[Playback]\nJellyfin stop sent\nSession closed');
     }).catch((error) => {
@@ -176,12 +192,14 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
     if (!session || session.stopping) return;
     const position = getAbsolutePlaybackPosition(session);
     session.lastKnownPosition = position;
+    const eventSequence = ++session.eventSequence;
     void api.streaming.progressJellyfinPlayback({
       playSessionId: session.playback.playSessionId,
       clientSessionId: clientSessionIdRef.current,
       position,
       duration: Number.isFinite(session.art.duration) ? session.art.duration : 0,
       isPaused: session.art.video.paused,
+      eventSequence, eventId: `${session.playback.playSessionId}:${eventSequence}`,
     }, keepalive).catch((reason) => console.warn('[PlayerLifecycle] progress flush failed:', reason));
   }, []);
 
@@ -193,15 +211,18 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
     resumeTimeRef.current = getAbsolutePlaybackPosition(session);
     requiresUserPlayRef.current = true;
     console.warn(`[PlayerLifecycle] restoring discarded media source (${reason}) at ${resumeTimeRef.current.toFixed(1)}s`);
-    void stopPlayback('error').finally(() => {
+    void stopPlayback(reason === 'paused-screen-unlock' ? 'screen-unlock' : 'error').finally(() => {
       setPlayback(null);
       setPlaybackAttempt((attempt) => attempt + 1);
     });
   }, [stopPlayback]);
 
-  const closePlayer = useCallback(() => {
+  const closePlayer = useCallback(async () => {
     clearNextEpisodeTimer();
-    void stopPlayback('player-close');
+    // Do not unmount the player until the final STOP request has been handed
+    // to the backend. A navigation/reload immediately after clicking close
+    // otherwise aborts the request and loses the latest resume position.
+    await stopPlayback('player-close');
     onClose();
   }, [clearNextEpisodeTimer, onClose, stopPlayback]);
 
@@ -231,7 +252,7 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
 
   useEffect(() => {
     let active = true;
-    Promise.all([detectBrowserCapabilities(), api.streaming.jellyfinProgress(activeItemId).catch(() => ({ position: 0, duration: 0 }))])
+    Promise.all([detectBrowserCapabilities(), api.streaming.jellyfinProgress(activeItemId, { tmdbId, mediaType, season: activeEpisode.season, episode: activeEpisode.episode }).catch(() => ({ position: 0, duration: 0 }))])
       .then(([detected, savedPosition]) => {
         if (!active) return;
         setCapabilities(detected);
@@ -241,10 +262,17 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
       .catch((reason) => active && setError(reason instanceof Error ? reason.message : 'Не удалось открыть Jellyfin'))
       .finally(() => active && setLoading(false));
     return () => { active = false; };
-  }, [activeItemId]);
+  }, [activeItemId, activeEpisode.episode, activeEpisode.season, mediaType, tmdbId]);
 
   useEffect(() => {
     if (!activeItemId || !profile || !capabilities) return;
+    const episodeParams = jellyfinPlaybackEpisodeParams(mediaType, activeEpisode);
+    if (episodeParams === null) {
+      setError('Для запуска серии не определены сезон или номер серии');
+      setLoading(false);
+      isSwitchingEpisodeRef.current = false;
+      return;
+    }
     let active = true;
     setLoading(true);
     setError('');
@@ -255,10 +283,22 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
     if (startTimeTicks > 0) {
       console.info(`[Playback]\nResume:\nJellyfin ticks: ${startTimeTicks}\nSeconds: ${resumeTimeRef.current}\nRequested start: ${formatPlaybackTime(resumeTimeRef.current)}`);
     }
+    // A series episode is a distinct user playback intent and must receive a
+    // new ownership generation. Retries and track changes keep the same
+    // mediaKey, allowing the server to rebind a replacement PlaySessionId.
+    const intentMediaKey = `${mediaType}:${tmdbId}:${activeItemId}:${activeEpisode.season || 0}:${activeEpisode.episode || 0}`;
+    if (playbackIntentRef.current?.mediaKey !== intentMediaKey) {
+      const key = `kinolike.playback-intent.${getDeviceId()}`;
+      const sequence = Number(localStorage.getItem(key) || '0') + 1;
+      localStorage.setItem(key, String(sequence));
+      playbackIntentRef.current = { id: `intent-${crypto.randomUUID?.() || Math.random().toString(36).slice(2)}`, sequence, mediaKey: intentMediaKey };
+    }
+    const playbackIntent = playbackIntentRef.current;
     api.streaming.jellyfinPlayback(activeItemId, {
       deviceId: getDeviceId(), clientSessionId: clientSessionIdRef.current,
+      playbackIntentId: playbackIntent.id, playbackIntentSequence: playbackIntent.sequence,
       deviceProfile: profile, browser: capabilities.name, itemName: activeTitle,
-      tmdbId, mediaType, mediaSourceId, audioStreamIndex, subtitleStreamIndex, startTimeTicks,
+      tmdbId, mediaType, mediaSourceId, audioStreamIndex, subtitleStreamIndex, startTimeTicks, ...episodeParams,
     }).then((result) => {
       if (!active) {
         void api.streaming.stopJellyfinPlayback({
@@ -279,7 +319,7 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
       isSwitchingEpisodeRef.current = false;
     }).finally(() => active && setLoading(false));
     return () => { active = false; };
-  }, [activeItemId, profile, capabilities, activeTitle, tmdbId, mediaType, audioStreamIndex, subtitleStreamIndex, playbackAttempt]);
+  }, [activeItemId, profile, capabilities, activeTitle, activeEpisode.episode, activeEpisode.season, tmdbId, mediaType, audioStreamIndex, subtitleStreamIndex, playbackAttempt]);
 
   const startEpisode = useCallback(async (episode: JellyfinEpisode) => {
     if (isSwitchingEpisodeRef.current || episode.id === activeItemId) return;
@@ -426,7 +466,7 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
       // If media fails before its first timestamp, preserve the negotiated
       // resume point instead of reporting a destructive zero-position STOP.
       lastKnownPosition: playback.startSeconds,
-      timeline: 'unknown',
+      timeline: 'unknown', eventSequence: 0,
       generation: ++sessionGenerationRef.current,
     };
     activeSessionRef.current = session;
@@ -456,8 +496,9 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
     const reportProgress = () => {
       if (session.stopping || activeSessionRef.current !== session) return;
       const data = lifecycleData();
+      const eventSequence = ++session.eventSequence;
       console.info(`[Playback Progress]\nItemId: ${playbackItemId}\nPlaySessionId: ${playback.playSessionId}\nCurrentTime: ${data.position.toFixed(1)}\nPositionTicks: ${Math.round(data.position * 10_000_000)}\nIsPaused: ${data.isPaused}`);
-      void api.streaming.progressJellyfinPlayback(data)
+      void api.streaming.progressJellyfinPlayback({ ...data, eventSequence, eventId: `${playback.playSessionId}:${eventSequence}` })
         .catch((reason) => console.warn('[Playback] Не удалось отправить heartbeat:', reason));
     };
     const lifecycleSnapshot = (event: string) => ({
@@ -486,7 +527,8 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
       if (session.started || session.stopping) return;
       session.started = true;
       console.info(`[Playback]\nItemId: ${playbackItemId}\nMediaSourceId: ${playback.mediaSourceId}\nPlaySessionId: ${playback.playSessionId}\nMode: ${playback.type === 'm3u8' ? 'HLS' : 'Direct Play'}\nStartTimeTicks: ${Math.round(playback.startSeconds * 10_000_000)}\nStartSeconds: ${playback.startSeconds}\nHLS URL: ${playback.type === 'm3u8' ? 'configured (proxy URL hidden)' : 'n/a'}\nSession generation: ${session.generation}\nSTART`);
-      void api.streaming.startJellyfinPlayback(lifecycleData(true))
+      const eventSequence = ++session.eventSequence;
+      void api.streaming.startJellyfinPlayback({ ...lifecycleData(true), eventSequence, eventId: `${playback.playSessionId}:${eventSequence}` })
         .catch((reason) => console.warn('[Playback] Не удалось отправить START:', reason));
       session.progressTimer = window.setInterval(reportProgress, 10_000);
     };
@@ -534,7 +576,7 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
   }, [playback, activeItemId, activeEpisode, poster, tmdbId, imdbId, mediaType, seriesId, offerNextEpisode, stopPlayback, recoverDiscardedMedia]);
 
   useEffect(() => {
-    const keydown = (event: KeyboardEvent) => { if (event.key === 'Escape') closePlayer(); };
+    const keydown = (event: KeyboardEvent) => { if (event.key === 'Escape') void closePlayer(); };
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
   }, [closePlayer]);
@@ -555,13 +597,28 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
       }
     };
     const visibilitychange = () => {
-      if (document.hidden) flushProgress(true);
-      else inspectReturnedMedia('visibilitychange');
+      if (document.hidden) {
+        wasPausedBeforeBackgroundRef.current = Boolean(activeSessionRef.current?.art.video.paused);
+        flushProgress(true);
+        return;
+      }
+      const wasPausedBeforeBackground = wasPausedBeforeBackgroundRef.current;
+      wasPausedBeforeBackgroundRef.current = false;
+      inspectReturnedMedia('visibilitychange');
+      // Safari/iOS and some Android WebViews preserve currentSrc after a
+      // screen lock even though that HLS source can no longer play. Recreate
+      // only streams that were already manually paused: this is the broken
+      // path, and the new source intentionally remains paused for one user
+      // Play click.
+      if (wasPausedBeforeBackground) recoverDiscardedMedia('paused-screen-unlock');
     };
     // iOS Safari can dispatch pagehide when the device locks. It is not a
     // component unmount, so stopping here used to remove src/destroy Artplayer
     // while the modal stayed mounted.
-    const pagehide = () => { flushProgress(true); };
+    const pagehide = () => {
+      wasPausedBeforeBackgroundRef.current = Boolean(activeSessionRef.current?.art.video.paused);
+      flushProgress(true);
+    };
     const pageshow = (event: PageTransitionEvent) => {
       inspectReturnedMedia('pageshow', event.persisted);
     };
@@ -583,11 +640,11 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
     setNextPlaybackFailed(false); setError(''); setPlaybackAttempt((attempt) => attempt + 1);
   };
 
-  return <div className="modal-backdrop jellyfin-player-backdrop" onMouseDown={(event) => event.target === event.currentTarget && closePlayer()}>
+  return <div className="modal-backdrop jellyfin-player-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) void closePlayer(); }}>
     <div className="jellyfin-player-dialog glass-panel" role="dialog" aria-modal="true" aria-label={`Просмотр: ${seriesTitle}`}>
       <button className="modal-close jellyfin-player-close" onClick={closePlayer} aria-label="Закрыть">×</button>
       <div className="jellyfin-player-heading">
-        <div><p className="eyebrow">JELLYFIN · {capabilities?.name || 'определяем браузер'}</p><h2>{seriesTitle}</h2>{mediaType === 'tv' && <p className="jellyfin-current-episode">{activeTitle}</p>}</div>
+        <div><p className="eyebrow">JELLYFIN · {capabilities?.name || 'определяем браузер'}</p><h2 className="jellyfin-player-title">{seriesTitle}{mediaType === 'tv' && activeEpisode.season && activeEpisode.episode ? ` — Сезон ${activeEpisode.season}, серия ${activeEpisode.episode}` : ''}</h2></div>
         {mediaType === 'tv' && <label className="jellyfin-autoplay-toggle"><input type="checkbox" checked={autoplayNext} onChange={(event) => setAutoplayNext(event.target.checked)} /><span>Автовоспроизведение следующей серии</span><strong>{autoplayNext ? 'Включено' : 'Выключено'}</strong></label>}
       </div>
       <div className="jellyfin-player-stage">

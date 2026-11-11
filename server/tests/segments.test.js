@@ -7,6 +7,7 @@ assert.match(segments.introDbUrl(input), /season=1/);
 assert.deepStrictEqual(segments.validSegment({ start_ms: 61000, end_ms: 91000 }, 100), { start: 61, end: 91 });
 assert.strictEqual(segments.validSegment({ start_ms: 1000, end_ms: 1000 }, 100), null);
 assert.strictEqual(segments.validSegment({ start_ms: 120000, end_ms: 130000 }, 100), null);
+assert.strictEqual(segments.validSegment({ start: null, end: 90 }, 100), null);
 
 async function run() {
   const introResponse = { intro: null, outro: { start_sec: 3431, end_sec: 3500 } };

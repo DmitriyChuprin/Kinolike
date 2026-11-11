@@ -204,7 +204,10 @@ function lampacStreamUrl(stream) {
 // Short-lived opaque references prevent the browser from learning Lampac URLs
 // and mean this cannot be used as an arbitrary-url SSRF endpoint.
 const references = new Map();
-const REF_TTL_MS = 30 * 60 * 1000;
+// A VOD manifest may contain references for a whole feature-length movie.
+// Keep them valid for a realistic uninterrupted session; lock/unlock recovery
+// still obtains a fresh stream instead of relying on an unbounded capability.
+const REF_TTL_MS = 6 * 60 * 60 * 1000;
 function createReference(userId, url) {
   const now = Date.now();
   for (const [key, value] of references) if (value.expiresAt < now) references.delete(key);

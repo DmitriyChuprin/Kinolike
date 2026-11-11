@@ -106,10 +106,18 @@ router.get('/', async (req, res) => {
     }
 
     const cached = await RecommendationModel.getCached(userId);
-    // Из кэша отдаём только фильмы (сериалы — в жанровых подборках)
-    const movieItems = cached.filter(i => i.media_type === 'movie');
-    if (movieItems.length > 0) {
-      const recommendations = movieItems.map(item => ({ movie_id: item.tmdb_id, tmdb_id: item.tmdb_id, media_type: item.media_type, title: item.details?.title || item.details?.name || `TMDB #${item.tmdb_id}`, score: Number(item.score), reason: item.reason, matched_movies: item.matched_movies || [], structured_reasons: item.structured_reasons || {}, poster_path: item.details?.poster_path || null, overview: item.details?.overview || '', imdb_id: item.imdb_id || null, imdb_rating: item.imdb_rating == null ? null : Number(item.imdb_rating), imdb_votes: item.imdb_votes == null ? null : Number(item.imdb_votes) }));
+    // A TMDB id is unique only within a media type.  Keep both films and TV
+    // shows in the default feed, and guard the response against stale cache
+    // rows that predate the database uniqueness constraint.
+    const seen = new Set();
+    const cachedItems = cached.filter(item => {
+      const key = `${item.media_type}:${item.tmdb_id}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (cachedItems.length > 0) {
+      const recommendations = cachedItems.map(item => ({ movie_id: item.tmdb_id, tmdb_id: item.tmdb_id, media_type: item.media_type, title: item.details?.title || item.details?.name || `TMDB #${item.tmdb_id}`, score: Number(item.score), reason: item.reason, matched_movies: item.matched_movies || [], structured_reasons: item.structured_reasons || {}, poster_path: item.details?.poster_path || null, overview: item.details?.overview || '', imdb_id: item.imdb_id || null, imdb_rating: item.imdb_rating == null ? null : Number(item.imdb_rating), imdb_votes: item.imdb_votes == null ? null : Number(item.imdb_votes) }));
       await history.recordImpressions(userId, recommendations, { algorithm: 'personal_v2' });
       return res.json({ items: recommendations, recommendations, fromCache: true });
     }

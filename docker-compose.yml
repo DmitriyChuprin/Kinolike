@@ -4,7 +4,10 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-kinolike}
       POSTGRES_USER: ${POSTGRES_USER:-kinolike}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kinolike_secret}
+      # Older KinoLike installations have only PGPASSWORD in .env. Reuse it
+      # during migration so rebuilding does not silently create a new database
+      # credential; new installations should set POSTGRES_PASSWORD explicitly.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-${PGPASSWORD:?Set POSTGRES_PASSWORD or PGPASSWORD in .env}}
     volumes:
       - pg-data:/var/lib/postgresql/data
     restart: unless-stopped
@@ -21,6 +24,8 @@ services:
     ports:
       - "${KINOLIKE_PORT:-3001}:3000"
     volumes:
+      # The host media directories must be writable by uid 1000 (the `node`
+      # user inside the image). They are intentionally never chowned by init.
       - /mnt/server/movies:/mnt/server/movies
       - /mnt/server/serials:/mnt/server/serials
       - image-cache:/app/server/cache/images
@@ -33,7 +38,7 @@ services:
       PGPORT: 5432
       PGDATABASE: ${POSTGRES_DB:-kinolike}
       PGUSER: ${POSTGRES_USER:-kinolike}
-      PGPASSWORD: ${POSTGRES_PASSWORD:-kinolike_secret}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-${PGPASSWORD:?Set POSTGRES_PASSWORD or PGPASSWORD in .env}}
       TMDB_SYNC_ENABLED: ${TMDB_SYNC_ENABLED:-true}
       TMDB_SYNC_INTERVAL_HOURS: ${TMDB_SYNC_INTERVAL_HOURS:-168}
       TMDB_SYNC_INITIAL_DELAY_MINUTES: ${TMDB_SYNC_INITIAL_DELAY_MINUTES:-30}
@@ -48,6 +53,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
 
 volumes:

@@ -383,10 +383,16 @@ function apply_diversity(scored, limit = config.RESULT_LIMIT, context = {}) {
 function generate_recommendations({ watched, candidates, limit = config.RESULT_LIMIT, context = {} }) {
   const profile = build_user_profile(watched);
   if (!profile.isSufficient) return { profile, recommendations: [] };
-  const seen = new Set(watched.map(item => Number(item.tmdb_id || item.details?.id)));
+  // TMDB ids may overlap between movie and tv namespaces.
+  const seen = new Set(watched.map(item => `${item.media_type || 'movie'}:${Number(item.tmdb_id || item.details?.id)}`));
   const scored = candidates.map(normalizeCandidate).filter(candidate => candidate.movie_id && candidate.genres.size && candidate_passes_thresholds(candidate, context) && matches_manual_preferences(candidate, context.preferences))
     .filter(candidate => !context.feedbackSignals?.blockedIds?.has(`${candidate.media_type}:${candidate.movie_id}`))
-    .filter(candidate => !seen.has(candidate.movie_id) && seen.add(candidate.movie_id))
+    .filter(candidate => {
+      const key = `${candidate.media_type || 'movie'}:${candidate.movie_id}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
     .map(candidate => ({ ...calculate_movie_score(candidate, profile, context), ...reason_for(candidate, profile) }));
   const recommendations = apply_diversity(scored, limit, context).map(item => ({
     tmdb_id: item.candidate.movie_id,

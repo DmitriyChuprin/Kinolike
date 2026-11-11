@@ -15,6 +15,8 @@ export interface Movie {
   imdbRating?: number;
   imdbVotes?: number;
   imdbUpdatedAt?: string;
+  kinopoiskRating?: number;
+  kinopoiskVotes?: number;
   genres: string[];
   poster: string;
   posterPath?: string;
@@ -82,7 +84,8 @@ export interface User {
   avatar_url?: string;
   is_admin: boolean;
   jellyfin_enabled: boolean;
-  preferred_streaming_source: 'phantom' | 'videohub';
+  preferred_streaming_source: 'phantom' | 'videohub' | 'rezka';
+  english_subtitles_enabled: boolean;
 }
 
 export interface TVShow extends Movie { mediaType: 'tv'; seasons?: number; }
@@ -119,7 +122,7 @@ export interface WatchProgress {
 }
 
 export interface StreamingSource {
-  id: 'jellyfin' | 'phantom' | 'videohub';
+  id: 'jellyfin' | 'phantom' | 'videohub' | 'rezka';
   available: boolean;
   title?: string;
   url?: string;

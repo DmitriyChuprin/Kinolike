@@ -1,0 +1,160 @@
+name: kinolike-playback-e2e
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: kinolike_playback_e2e
+      POSTGRES_USER: kinolike_e2e
+      POSTGRES_PASSWORD: kinolike_e2e_only
+    ports:
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - playback-e2e-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kinolike_e2e -d kinolike_playback_e2e"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  media-fixture:
+    image: jrottenberg/ffmpeg:6.1-alpine
+    entrypoint: ["/bin/sh", "/fixture/e2e-media-fixture.sh"]
+    volumes:
+      - playback-e2e-media:/media
+      - ./server/cli/e2e-media-fixture.sh:/fixture/e2e-media-fixture.sh:ro
+    restart: "no"
+
+  jellyfin:
+    image: jellyfin/jellyfin:10.10.7
+    environment:
+      JELLYFIN_PublishedServerUrl: http://jellyfin:8096
+    ports:
+      - "127.0.0.1:58096:8096"
+    volumes:
+      - playback-e2e-jellyfin-config:/config
+      - playback-e2e-jellyfin-cache:/cache
+      - playback-e2e-media:/media:ro
+    depends_on:
+      media-fixture:
+        condition: service_completed_successfully
+
+  jellyfin-bootstrap:
+    image: node:20-alpine
+    working_dir: /bootstrap
+    command: ["node", "e2e-jellyfin-bootstrap.js"]
+    environment:
+      JELLYFIN_URL: http://jellyfin:8096
+      E2E_JELLYFIN_USERNAME: kinolike-e2e
+      E2E_JELLYFIN_PASSWORD: kinolike-e2e-password
+    volumes:
+      - ./server/cli/e2e-jellyfin-bootstrap.js:/bootstrap/e2e-jellyfin-bootstrap.js:ro
+      - playback-e2e-runtime:/runtime
+    depends_on:
+      jellyfin:
+        condition: service_started
+    restart: "no"
+
+  # Test-only replacement for Lampac. It exposes no external upstream and
+  # serves the legal HLS fixture volume only inside this Compose network.
+  lampac:
+    image: node:20-alpine
+    working_dir: /fixture
+    command: ["node", "e2e-lampac-stub.js"]
+    volumes:
+      - ./server/cli/e2e-lampac-stub.js:/fixture/e2e-lampac-stub.js:ro
+      - playback-e2e-media:/media:ro
+    depends_on:
+      media-fixture:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9118/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    entrypoint: ["/bin/sh", "/app/server/cli/e2e-app-entrypoint.sh"]
+    command: ["node", "server/index.js"]
+    environment:
+      # HTTP localhost is used by Playwright; production's Secure cookie would
+      # intentionally be rejected there. This affects only the isolated test
+      # service, not the built frontend or playback backend.
+      NODE_ENV: test
+      PORT: 3000
+      PGHOST: postgres
+      PGPORT: 5432
+      PGDATABASE: kinolike_playback_e2e
+      PGUSER: kinolike_e2e
+      PGPASSWORD: kinolike_e2e_only
+      JWT_SECRET: kinolike-e2e-only-jwt-secret-with-at-least-32-characters
+      TMDB_SYNC_ENABLED: "false"
+      IMDB_SCHEDULER_ENABLED: "false"
+      STREAMING_TRENDING_ENABLED: "false"
+      KINOLIKE_API_ENABLED: "false"
+      E2E_JELLYFIN_ENV: /runtime/jellyfin.env
+      LAMPAC_URL: http://lampac:9118
+      PHANTOM_TIMEOUT_MS: "3000"
+      VIDEOHUB_TIMEOUT_MS: "3000"
+    ports:
+      - "127.0.0.1:53001:3000"
+    networks:
+      default:
+        aliases:
+          # A dotted private DNS name avoids Chromium's HTTPS-first behaviour
+          # for a bare internal host name; it resolves only inside this
+          # isolated Compose network.
+          - app.test
+    volumes:
+      - playback-e2e-runtime:/runtime:ro
+      - playback-e2e-media:/mnt/e2e-media:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      jellyfin-bootstrap:
+        condition: service_completed_successfully
+      lampac:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: "no"
+
+  # Deliberately opt-in (`--profile browser-e2e-runner`).  It runs the real
+  # browser test in a Docker-managed process, so a short-lived interactive
+  # command runner cannot terminate Chromium or lose Playwright's exit code.
+  browser-e2e-runner:
+    image: mcr.microsoft.com/playwright:v1.64.0-noble
+    profiles: ["browser-e2e-runner"]
+    working_dir: /workspace
+    user: "1000:1000"
+    init: true
+    shm_size: 1gb
+    environment:
+      PGHOST: postgres
+      PGPORT: 5432
+      PGDATABASE: kinolike_playback_e2e
+      PGUSER: kinolike_e2e
+      PGPASSWORD: kinolike_e2e_only
+      KINOLIKE_REAL_BROWSER_URL: http://app.test:3000
+      E2E_BROWSER_TIMEOUT_SECONDS: "120"
+    volumes:
+      - .:/workspace
+    depends_on:
+      app:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/workspace/server/cli/run-playback-browser-e2e.sh"]
+    restart: "no"
+
+volumes:
+  playback-e2e-postgres:
+  playback-e2e-media:
+  playback-e2e-jellyfin-config:
+  playback-e2e-jellyfin-cache:
+  playback-e2e-runtime:

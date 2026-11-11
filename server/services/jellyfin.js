@@ -10,6 +10,7 @@ const JELLYFIN_USER_TOKEN = process.env.JELLYFIN_USER_TOKEN || '';
 let cachedUserId = null;
 const lookupCache = new Map();
 const LOOKUP_CACHE_TTL_MS = 60 * 1000;
+const JELLYFIN_TIMEOUT_MS = Math.max(1_000, Number(process.env.JELLYFIN_TIMEOUT_MS) || 15_000);
 
 function getBaseUrl() {
   if (!JELLYFIN_URL) throw new Error('Jellyfin не настроен (JELLYFIN_URL)');
@@ -59,7 +60,19 @@ async function jellyfinFetch(pathOrUrl, options = {}) {
   // Старые версии Jellyfin иногда возвращают api_key в TranscodingUrl. Ключ
   // никогда не должен покидать backend, поэтому авторизуемся только заголовком.
   removeApiKeyParameters(url);
-  return fetch(url, { ...options, headers: jellyfinHeaders(options.headers) });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), JELLYFIN_TIMEOUT_MS);
+  const signal = options.signal && typeof AbortSignal.any === 'function'
+    ? AbortSignal.any([options.signal, controller.signal])
+    : (options.signal || controller.signal);
+  try {
+    return await fetch(url, { ...options, signal, headers: jellyfinHeaders(options.headers) });
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error('Jellyfin request timed out');
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function getUserId() {

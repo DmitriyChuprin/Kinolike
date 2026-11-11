@@ -8,7 +8,7 @@ const {
   calculate_query_match, calculate_personal_match, calculate_positive_similarity,
   calculate_negative_similarity, calculate_quality_score,
   calculate_mainstream_score, calculate_vote_confidence, calculate_freshness_score,
-  rank_candidates, apply_diversity, getPersonalWeight,
+  rank_candidates, apply_diversity, getPersonalWeight, strictlyMatchesQuery, activeFilters, searchWithAI, searchQueryOnly,
 } = require('../services/aiSearch');
 const config = require('../services/recommendationConfig');
 
@@ -103,6 +103,77 @@ test('Russian word duration and five-year TV miniseries are parsed', () => {
 
 test('family viewing is mapped to the family genre', () => {
   assert(fallback_parse('Что посмотреть с семьёй?').genres.includes('10751'));
+});
+
+// ─── Strict query-only constraints ──────────────────────────────────
+console.log('\n=== query-only strict filters ===');
+
+const queryMovie = ({ genres = [35, 10749], year = 2022, crew = [], cast = [], overview = 'Light romantic story' } = {}) => ({
+  id: 1, media_type: 'movie', release_date: `${year}-01-01`, genres: genres.map(id => ({ id })), overview,
+  credits: { crew, cast }, keywords: { keywords: [] },
+});
+
+test('light romantic comedy excludes animation', () => {
+  const params = { genres: ['35', '10749'], excluded_genres: ['16'], excluded_keywords: [] };
+  assert(strictlyMatchesQuery(queryMovie(), 'movie', params, [], []));
+  assert(!strictlyMatchesQuery(queryMovie({ genres: [16, 35, 10749] }), 'movie', params, [], []));
+});
+
+test('Guy Ritchie requires a confirmed Director credit', () => {
+  const params = { genres: [], excluded_genres: [], excluded_keywords: [] };
+  const guy = [{ id: 956, name: 'Guy Ritchie' }];
+  assert(strictlyMatchesQuery(queryMovie({ crew: [{ id: 956, job: 'Director' }] }), 'movie', params, guy, []));
+  assert(!strictlyMatchesQuery(queryMovie({ crew: [{ id: 956, job: 'Writer' }] }), 'movie', params, guy, []));
+});
+
+test('Brad Pitt requires a cast credit', () => {
+  const params = { genres: [], excluded_genres: [], excluded_keywords: [] };
+  const brad = [{ id: 287, name: 'Brad Pitt' }];
+  assert(strictlyMatchesQuery(queryMovie({ cast: [{ id: 287 }] }), 'movie', params, [], brad));
+  assert(!strictlyMatchesQuery(queryMovie(), 'movie', params, [], brad));
+});
+
+test('sci-fi series after 2020 cannot return a movie or an older show', () => {
+  const params = { genres: ['878'], excluded_genres: [], excluded_keywords: [], year_from: 2021 };
+  const show = { ...queryMovie({ genres: [10765], year: 2021 }), media_type: 'tv', first_air_date: '2021-01-01' };
+  assert(strictlyMatchesQuery(show, 'tv', params, [], []));
+  assert(!strictlyMatchesQuery({ ...show, media_type: 'movie' }, 'movie', params, [], []));
+  assert(!strictlyMatchesQuery({ ...show, first_air_date: '2020-01-01' }, 'tv', params, [], []));
+
+  assert(!strictlyMatchesQuery(queryMovie(), 'movie', { ...params, content_type: 'tv' }, [], []), 'similar candidates must still obey a requested TV type');
+  assert(!strictlyMatchesQuery(queryMovie({ runtime: 140 }), 'movie', { ...params, runtime_max: 120 }, [], []), 'runtime maximum must be enforced after TMDB detail lookup');
+});
+
+test('black-comedy keyword is excluded and filters are shown', () => {
+  const params = { genres: ['35'], excluded_genres: [], excluded_keywords: ['black comedy'] };
+  assert(!strictlyMatchesQuery(queryMovie({ overview: 'A black comedy about crime' }), 'movie', params, [], []));
+  assert(activeFilters({ genres: ['35'], excluded_genres: ['16'] }).includes('Без Анимация'));
+});
+
+test('requested examples are parsed without inventing titles', () => {
+  const richie = fallback_parse('Фильмы Гая Ричи');
+  const pitt = fallback_parse('Фильмы с Брэдом Питтом');
+  const sciFi = fallback_parse('Фантастические сериалы после 2020 года');
+  const detective = fallback_parse('Посоветуй хороший детективный сериал');
+  const romanticComedy = fallback_parse('Лёгкая романтическая комедия');
+  const blackHumour = fallback_parse('Комедии без чёрного юмора');
+  const gentlemen = fallback_parse('Фильмы похожие на Джентльменов');
+  assert(richie.directors.includes('Guy Ritchie'));
+  assert(pitt.actors.includes('Brad Pitt'));
+  assertEq(sciFi.content_type, 'tv');
+  assert(sciFi.genres.includes('878') && sciFi.year_from >= 2020);
+  assertEq(detective.content_type, 'tv');
+  assert(detective.genres.includes('9648'));
+  assertEq(romanticComedy.content_type, 'both');
+  assert(romanticComedy.genres.includes('35') && romanticComedy.genres.includes('10749'));
+  assert(blackHumour.genres.includes('35') && blackHumour.excluded_keywords.includes('black comedy'));
+  assertEq(gentlemen.request_type, 'similar');
+  assert(gentlemen.similar_to[0].includes('джентльмен'));
+});
+
+test('AI подборка pipeline has no personal-history input', () => {
+  assert(!searchQueryOnly.toString().includes('build_user_profile_data'));
+  assert(searchWithAI.toString().includes('searchQueryOnly'));
 });
 
 // ─── keywordRelevance ───────────────────────────────────────────────

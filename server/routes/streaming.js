@@ -9,7 +9,10 @@ const torrserver = require('../services/torrserver');
 const jellyfin = require('../services/jellyfin');
 const phantom = require('../services/phantom');
 const videohub = require('../services/videohub');
+const rezka = require('../services/rezka');
+const subtitles = require('../services/subtitles');
 const playbackLifecycle = require('../services/playbackLifecycle');
+const progressStore = require('../services/progressStore');
 const segmentProviders = require('../services/segments');
 const db = require('../db/database');
 const { authMiddleware } = require('../middleware/auth');
@@ -52,7 +55,11 @@ router.get('/segments', async (req, res) => {
       `SELECT * FROM streaming_segments WHERE tmdb_id = $1 AND media_type = $2 AND season = $3 AND episode = $4 AND duration_seconds = $5`,
       [input.tmdbId, input.mediaType, input.season, input.episode, input.duration]
     );
-    if (cached.rows[0]) {
+    // Negative answers must be retried: a marker can be added upstream after
+    // the first play.  In particular Kino API maps by TMDB ID and does not
+    // require IMDb, so a previous "none" row must not disable skips forever.
+    const negativeCacheExpired = cached.rows[0]?.source === 'none';
+    if (cached.rows[0] && !negativeCacheExpired) {
       const response = segmentResponse(cached.rows[0]);
       console.info(`[Segments] cache hit ${label}; source=${response.source}; intro=${response.intro ? `${response.intro.start}-${response.intro.end}` : 'none'}; credits=${response.credits ? `${response.credits.start}-${response.credits.end}` : 'none'}`);
       return res.json(response);
@@ -65,9 +72,9 @@ router.get('/segments', async (req, res) => {
       const candidate = String(metadata.rows[0]?.imdb_id || '');
       if (/^tt\d+$/i.test(candidate)) input.imdbId = candidate;
     }
-    const result = input.imdbId
-      ? await segmentProviders.fetchSegments(input)
-      : { intro: null, credits: null, source: 'none' };
+    // Kino API uses the TMDB ID and works even where TMDB has no IMDb link.
+    // IntroDB/SkipDB remain internal fallbacks when an IMDb ID is available.
+    const result = await segmentProviders.fetchSegments(input);
     const stored = await db.query(
       `INSERT INTO streaming_segments (tmdb_id, imdb_id, media_type, season, episode, duration_seconds, intro_start, intro_end, credits_start, credits_end, source, updated_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,CURRENT_TIMESTAMP)
@@ -222,10 +229,12 @@ async function syncWithJellyfin(title, mediaType) {
   return jellyfinResult?.jellyfinUrl || null;
 }
 
-function getPrimaryFileId(files, requestedIndex = 0) {
-  if (!files.length) return requestedIndex;
+function getPrimaryFileId(files, requestedIndex) {
+  if (!files.length) return requestedIndex ?? 0;
   const requested = files.find((file) => Number(file.Id) === Number(requestedIndex));
-  return requested ? requested.Id : (files[0].Id ?? requestedIndex);
+  if (requested) return requested.Id;
+  // Samples and trailers frequently precede the feature in a torrent.
+  return [...files].sort((a, b) => Number(b.Length || 0) - Number(a.Length || 0))[0].Id ?? 0;
 }
 
 function getPlayableFiles(files) {
@@ -381,29 +390,26 @@ function saveStrmFilesForSeries({ title, hash, files, seasonNumber = 0, baseUrl 
  */
 router.post('/search', async (req, res) => {
   try {
-    const { query, type = 'movie' } = req.body;
-
-    if (typeof query !== 'string' || !query.trim() || query.length > 300) {
-      return res.status(400).json({ error: 'query обязателен' });
+    const { query, title, originalTitle, year, season, type = 'movie', filters = {}, sort = 'best' } = req.body;
+    const primaryTitle = String(title || query || '').trim().slice(0, 300);
+    const alternateTitle = String(originalTitle || '').trim().slice(0, 300);
+    const releaseYear = Number(year); const seasonNumber = Number(season);
+    if (!primaryTitle || !['movie', 'tv'].includes(type)) return res.status(400).json({ error: 'Некорректные параметры поиска' });
+    if (!['best', 'quality', 'seeders', 'size'].includes(sort)) return res.status(400).json({ error: 'Некорректная сортировка' });
+    const normalizedFilters = { resolution: ['2160p', '1440p', '1080p', '720p', '576p', '480p', '360p'].includes(filters.resolution) ? filters.resolution : undefined, hdr: filters.hdr === true, russianAudio: filters.russianAudio === true, subtitles: filters.subtitles === true };
+    const yearSuffix = Number.isInteger(releaseYear) && releaseYear > 1880 && releaseYear < 2200 ? ` ${releaseYear}` : '';
+    const seasonSuffix = type === 'tv' && Number.isInteger(seasonNumber) && seasonNumber > 0 && seasonNumber < 100 ? ` S${String(seasonNumber).padStart(2, '0')}` : '';
+    const terms = [...new Set([`${primaryTitle}${yearSuffix}${seasonSuffix}`, `${primaryTitle}${yearSuffix}`, alternateTitle && `${alternateTitle}${yearSuffix}${seasonSuffix}`, alternateTitle && `${alternateTitle}${yearSuffix}`].filter(Boolean))];
+    let results = [];
+    for (const term of terms) { results = await jackett.search(term, type, { filters: normalizedFilters, sort }); if (results.length) break; }
+    if (type === 'tv' && Number.isInteger(seasonNumber) && seasonNumber > 0) {
+      const seasonPattern = new RegExp(`(?:\\bs${String(seasonNumber).padStart(2, '0')}\\b|(?:season|сезон|сез)\\s*[.:_-]*0?${seasonNumber}\\b|\\b0?${seasonNumber}\\s*(?:сезон|season)\\b)`, 'i');
+      const explicit = results.filter((item) => seasonPattern.test(item.title));
+      results = [...explicit, ...results.filter((item) => !explicit.includes(item))];
     }
-
-    let results = await jackett.search(query, type);
-
-    if (results.length === 0) {
-      const cleaned = query.replace(/\s*\(\d{4}\)\s*$/, '').trim();
-      if (cleaned !== query) {
-        results = await jackett.search(cleaned, type);
-      }
-    }
-
-    if (results.length === 0) {
-      const short = query.split(/[:\\/]/)[0].replace(/\s*\(\d{4}\)\s*$/, '').trim();
-      if (short !== query && short.length > 2) {
-        results = await jackett.search(short, type);
-      }
-    }
-
-    res.json({ results });
+    const seen = new Set();
+    results = results.filter((item) => { const key = item.magnetUri || item.link || item.title; if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 50);
+    res.json({ results, searchTerms: terms });
   } catch (err) {
     console.error('Ошибка поиска торрентов:', err.message);
     res.status(500).json({ error: err.message });
@@ -417,7 +423,7 @@ router.post('/search', async (req, res) => {
  */
 router.post('/play', async (req, res) => {
   try {
-    const { magnet, title, poster, tmdbId, mediaType, fileIndex = 0 } = req.body;
+    const { magnet, title, poster, tmdbId, mediaType, fileIndex, torrentTitle, torrentIndexer, torrentRelease } = req.body;
 
     if (typeof magnet !== 'string' || !magnet.startsWith('magnet:?xt=urn:btih:') || magnet.length > 4096) {
       return res.status(400).json({ error: 'magnet обязателен' });
@@ -472,11 +478,11 @@ router.post('/play', async (req, res) => {
     if (req.user && tmdbId && mediaType) {
       try {
         await db.query(
-          `INSERT INTO streaming_links (user_id, tmdb_id, media_type, title, poster, hash, stream_url, jellyfin_url)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          `INSERT INTO streaming_links (user_id, tmdb_id, media_type, title, poster, hash, stream_url, jellyfin_url, torrent_title, torrent_indexer, torrent_release)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
            ON CONFLICT (user_id, tmdb_id, media_type)
-           DO UPDATE SET title = $4, poster = $5, hash = $6, stream_url = $7, jellyfin_url = $8`,
-          [req.user.id, tmdbId, mediaType, title || '', poster || '', result.hash, streamUrl, jellyfinUrl]
+           DO UPDATE SET title = $4, poster = $5, hash = $6, stream_url = $7, jellyfin_url = $8, torrent_title = $9, torrent_indexer = $10, torrent_release = $11`,
+          [req.user.id, tmdbId, mediaType, title || '', poster || '', result.hash, streamUrl, jellyfinUrl, String(torrentTitle || '').slice(0, 1000), String(torrentIndexer || '').slice(0, 200), torrentRelease && typeof torrentRelease === 'object' ? torrentRelease : {}]
         );
       } catch (dbErr) {
         console.error('[Streaming] Ошибка сохранения в БД:', dbErr.message);
@@ -633,16 +639,21 @@ function phantomInput(req) {
   const kinopoiskId = String(req.query.kinopoisk_id ?? req.body?.kinopoisk_id ?? req.body?.kinopoiskId ?? '').trim();
   const year = Number(req.query.year ?? req.body?.year) || undefined;
   const originalLanguage = String(req.query.original_language ?? req.body?.original_language ?? req.body?.originalLanguage ?? '').trim();
+  const episodeTitle = String(req.query.episode_title ?? req.body?.episode_title ?? req.body?.episodeTitle ?? '').trim().slice(0, 300);
   // TMDB id belongs only to KinoLike. Phantom receives stable external IDs
   // when available, otherwise it performs its native title/year fallback.
   if (!['movie', 'tv'].includes(mediaType) || !title) throw new Error('Некорректные параметры Phantom');
-  return { tmdbId: Number.isInteger(tmdbId) ? tmdbId : undefined, mediaType, title, originalTitle, imdbId: /^tt\d+$/i.test(imdbId) ? imdbId : undefined, kinopoiskId: /^\d{1,20}$/.test(kinopoiskId) ? kinopoiskId : undefined, year, originalLanguage: originalLanguage.slice(0, 20) };
+  return { tmdbId: Number.isInteger(tmdbId) ? tmdbId : undefined, mediaType, title, originalTitle, imdbId: /^tt\d+$/i.test(imdbId) ? imdbId : undefined, kinopoiskId: /^\d{1,20}$/.test(kinopoiskId) ? kinopoiskId : undefined, year, originalLanguage: originalLanguage.slice(0, 20), episodeTitle };
 }
 
 function optionalPositive(value) {
   const number = Number(value);
   return Number.isInteger(number) && number > 0 && number < 10000 ? number : null;
 }
+
+const ONLINE_SOURCES = ['phantom', 'videohub', 'rezka'];
+const onlineLabel = (source) => ({ phantom: 'Phantom', videohub: 'VideoHUB', rezka: 'Rezka' })[source] || source;
+function onlineNormalizer(source) { return source === 'rezka' ? rezka : phantom; }
 
 async function preferredOnlineSource(req, requestedSource) {
   // The preference is always resolved from the authenticated account. A
@@ -651,40 +662,38 @@ async function preferredOnlineSource(req, requestedSource) {
     `SELECT preferred_streaming_source FROM users WHERE id = $1`,
     [req.user.id]
   );
-  if (requestedSource === 'phantom' || requestedSource === 'videohub') return requestedSource;
-  return rows[0]?.preferred_streaming_source === 'videohub' ? 'videohub' : 'phantom';
+  if (ONLINE_SOURCES.includes(requestedSource)) return requestedSource;
+  return ONLINE_SOURCES.includes(rows[0]?.preferred_streaming_source) ? rows[0].preferred_streaming_source : 'phantom';
 }
 
 function sourceOrder(preferred) {
-  // Initial resolution is always Phantom first.  Subsequent selector calls
-  // stay on the already selected provider, but can still recover via the other.
-  return preferred === 'videohub' ? ['videohub', 'phantom'] : ['phantom', 'videohub'];
+  return [preferred, ...ONLINE_SOURCES.filter((source) => source !== preferred)];
 }
 
 async function lookupOnline(input, preferred) {
   const failures = [];
   for (const source of sourceOrder(preferred)) {
     try {
-      console.info(`[Streaming] Trying ${source === 'phantom' ? 'Phantom' : 'VideoHUB'}... mediaType=${input.mediaType} tmdbId=${input.tmdbId || 'unknown'}${input.season ? ` season=${input.season}` : ''}${input.episode ? ` episode=${input.episode}` : ''} source=${source}`);
-      const result = source === 'phantom' ? { data: await phantom.lookup(input) } : await videohub.lookup(input);
+      console.info(`[Streaming] Trying ${onlineLabel(source)}... mediaType=${input.mediaType} tmdbId=${input.tmdbId || 'unknown'}${input.season ? ` season=${input.season}` : ''}${input.episode ? ` episode=${input.episode}` : ''} source=${source}`);
+      const result = source === 'phantom' ? { data: await phantom.lookup(input) } : source === 'videohub' ? await videohub.lookup(input) : { data: await rezka.lookup(input) };
       return { source, ...result, failures };
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       failures.push(`${source}: ${reason}`);
-      console.warn(`[Streaming] ${source === 'phantom' ? 'Phantom' : 'VideoHUB'} failed: ${reason}; mediaType=${input.mediaType} tmdbId=${input.tmdbId || 'unknown'}${input.season ? ` season=${input.season}` : ''}${input.episode ? ` episode=${input.episode}` : ''} source=${source}`);
-      if (source === 'phantom') console.info('[Streaming] Falling back to VideoHUB...');
+      console.warn(`[Streaming] ${onlineLabel(source)} failed: ${reason}; mediaType=${input.mediaType} tmdbId=${input.tmdbId || 'unknown'}${input.season ? ` season=${input.season}` : ''}${input.episode ? ` episode=${input.episode}` : ''} source=${source}`);
     }
   }
   const error = new Error('No online stream source is available'); error.failures = failures; throw error;
 }
 
 function onlineResult(source, data, input, kind) {
+  const adapter = onlineNormalizer(source);
   if (kind === 'check') {
-    if (input.mediaType === 'movie') return { available: phantom.normalizeVoices(data).length > 0, type: 'movie', voices: phantom.normalizeVoices(data) };
-    return { available: phantom.normalizeSeasons(data).length > 0, type: 'series', seasons: phantom.normalizeSeasons(data) };
+    if (input.mediaType === 'movie') return { available: adapter.normalizeVoices(data).length > 0, type: 'movie', voices: adapter.normalizeVoices(data) };
+    return { available: adapter.normalizeSeasons(data).length > 0, type: 'series', seasons: adapter.normalizeSeasons(data) };
   }
-  if (kind === 'voices') return { available: phantom.normalizeVoices(data).length > 0, season: input.season, voices: phantom.normalizeVoices(data) };
-  return { available: phantom.normalizeEpisodes(data).length > 0, season: input.season, translationId: input.translationId, episodes: phantom.normalizeEpisodes(data) };
+  if (kind === 'voices') return { available: adapter.normalizeVoices(data).length > 0, season: input.season, voices: adapter.normalizeVoices(data) };
+  return { available: adapter.normalizeEpisodes(data).length > 0, season: input.season, translationId: input.translationId, episodes: adapter.normalizeEpisodes(data) };
 }
 
 function episodeAvailability(data, season) {
@@ -701,10 +710,9 @@ async function resolveOnline(input, kind, preferred) {
       const normalized = onlineResult(result.source, result.data, input, kind);
       if (normalized.available) return { source: result.source, ...normalized };
       failures.push(`${result.source}: no ${kind}`);
-      console.warn(`[Streaming] ${result.source === 'phantom' ? 'Phantom' : 'VideoHUB'} failed: no ${kind}`);
+      console.warn(`[Streaming] ${onlineLabel(result.source)} failed: no ${kind}`);
       // lookupOnline may have succeeded while the requested season/translation
       // is absent.  Do not mistake that for a playable source.
-      if (result.source === 'phantom') console.info('[Streaming] Falling back to VideoHUB...');
     } catch (err) { failures.push(...(err.failures || [err.message])); }
   }
   const error = new Error('No matching online source'); error.failures = failures; throw error;
@@ -754,13 +762,16 @@ function phantomProgressResponse(row) {
 router.get('/progress/continue', async (req, res) => {
   try {
     const { rows } = await db.query(
-      `SELECT tmdb_id, media_type, season, episode, position_seconds, duration_seconds, translation_id, updated_at
-         FROM phantom_watch_positions
-        WHERE user_id = $1
-          AND completed_at IS NULL
-          AND position_seconds > 5
-          AND (duration_seconds = 0 OR position_seconds < duration_seconds * 0.95)
-        ORDER BY updated_at DESC
+      `SELECT DISTINCT ON (tmdb_id, media_type, season, episode) tmdb_id, media_type, season, episode, position_seconds, duration_seconds, translation_id, updated_at, source
+       FROM (
+         SELECT tmdb_id, media_type, season, episode, position_seconds, duration_seconds, translation_id, updated_at, 'phantom'::text AS source
+         FROM phantom_watch_positions WHERE user_id=$1 AND completed_at IS NULL AND position_seconds>5 AND (duration_seconds=0 OR position_seconds<duration_seconds*.95)
+         UNION ALL
+         SELECT j.tmdb_id, j.media_type, COALESCE(s.season,0), COALESCE(s.episode,0), j.position_seconds, j.duration_seconds, NULL::text, j.updated_at, 'jellyfin'::text
+         FROM jellyfin_watch_positions j LEFT JOIN jellyfin_playback_sessions s ON s.user_id=j.user_id AND s.jellyfin_item_id=j.jellyfin_item_id
+         WHERE j.user_id=$1 AND j.position_seconds>5 AND (j.duration_seconds=0 OR j.position_seconds<j.duration_seconds*.95)
+       ) progress
+       ORDER BY tmdb_id, media_type, season, episode, updated_at DESC, source DESC
         LIMIT 20`,
       [req.user.id]
     );
@@ -768,7 +779,7 @@ router.get('/progress/continue', async (req, res) => {
       tmdbId: Number(row.tmdb_id), mediaType: row.media_type,
       season: row.media_type === 'tv' ? Number(row.season) : null,
       episode: row.media_type === 'tv' ? Number(row.episode) : null,
-      position: Number(row.position_seconds), duration: Number(row.duration_seconds), translationId: row.translation_id || null, updatedAt: row.updated_at,
+      position: Number(row.position_seconds), duration: Number(row.duration_seconds), translationId: row.translation_id || null, updatedAt: row.updated_at, source: row.source,
     })) });
   } catch (err) {
     console.error('[Phantom] continue progress read:', err.message);
@@ -811,45 +822,41 @@ router.get('/progress', async (req, res) => {
   }
 });
 
+router.post('/progress/claim', async (req, res) => {
+  let input;
+  try { input = phantomProgressInput(req.body || {}); } catch (err) { return res.status(400).json({ error: err.message }); }
+  const sessionId = String(req.body.sessionId || ''); const requestId = String(req.body.requestId || '');
+  if (!/^[a-zA-Z0-9_-]{8,128}$/.test(sessionId) || !/^[a-zA-Z0-9_-]{8,128}$/.test(requestId)) return res.status(400).json({ error: 'Некорректный идентификатор сессии' });
+  try {
+    const result = await progressStore.claimProgress({ userId: req.user.id, tmdbId: input.tmdbId, mediaType: input.mediaType, season: input.storageSeason, episode: input.storageEpisode, sessionId, requestId, sessionKind: 'online' });
+    if (result.duplicate) return res.status(409).json({ error: 'Повторный claim требует исходный token' });
+    res.json({ claimToken: result.token, ownershipRevision: result.ownershipRevision });
+  } catch (err) { console.error('[Progress] claim:', err.message); res.status(500).json({ error: 'Не удалось открыть сессию прогресса' }); }
+});
+
 router.put('/progress', async (req, res) => {
   let input;
   try { input = phantomProgressInput(req.body || {}); } catch (err) { return res.status(400).json({ error: err.message }); }
   const position = Number(req.body.position);
   const duration = Number(req.body.duration);
   const baseRevision = Number(req.body.baseRevision);
+  const sessionId = String(req.body.sessionId || '');
+  const eventSequence = Number(req.body.eventSequence);
+  const eventId = String(req.body.eventId || '');
+  const claimToken = String(req.body.claimToken || '');
+  const eventKind = String(req.body.eventKind || 'progress');
   const translationId = req.body.translationId === undefined || req.body.translationId === null ? null : String(req.body.translationId).trim().slice(0, 100);
   if (!Number.isFinite(position) || !Number.isFinite(duration) || position < 0 || duration < 0 || position > 7 * 24 * 60 * 60 || duration > 7 * 24 * 60 * 60
-    || (duration > 0 && position > duration + 5) || !Number.isSafeInteger(baseRevision) || baseRevision < 0 || (translationId !== null && !translationId)) {
+    || (duration > 0 && position > duration + 5) || !Number.isSafeInteger(baseRevision) || baseRevision < 0 || (translationId !== null && !translationId)
+    || !/^[a-zA-Z0-9_-]{8,128}$/.test(sessionId) || !Number.isSafeInteger(eventSequence) || eventSequence < 1 || eventId.length > 180 || claimToken.length < 20) {
     return res.status(400).json({ error: 'Некорректные данные прогресса' });
   }
   // A small tail margin avoids offering "continue" after the credits.  The
   // row remains as a completion tombstone so a stale device cannot revive it.
-  const completed = duration > 0 && position >= duration * 0.95;
-  const storedPosition = completed ? 0 : position;
   try {
-    const { rows } = await db.query(
-      `INSERT INTO phantom_watch_positions
-         (user_id, tmdb_id, media_type, season, episode, position_seconds, duration_seconds, completed_at, translation_id, revision, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $8 THEN CURRENT_TIMESTAMP ELSE NULL END, $9, 1, CURRENT_TIMESTAMP)
-       ON CONFLICT (user_id, tmdb_id, media_type, season, episode) DO UPDATE
-         SET position_seconds = EXCLUDED.position_seconds,
-             duration_seconds = EXCLUDED.duration_seconds,
-             completed_at = EXCLUDED.completed_at,
-             translation_id = COALESCE(EXCLUDED.translation_id, phantom_watch_positions.translation_id),
-             revision = phantom_watch_positions.revision + 1,
-             updated_at = CURRENT_TIMESTAMP
-       WHERE phantom_watch_positions.revision = $10
-       RETURNING position_seconds, duration_seconds, completed_at, revision, updated_at, translation_id`,
-      [req.user.id, input.tmdbId, input.mediaType, input.storageSeason, input.storageEpisode, storedPosition, duration, completed, translationId, baseRevision]
-    );
-    if (rows[0]) return res.json(phantomProgressResponse(rows[0]));
-    const latest = await db.query(
-      `SELECT position_seconds, duration_seconds, completed_at, revision, updated_at, translation_id FROM phantom_watch_positions
-        WHERE user_id = $1 AND tmdb_id = $2 AND media_type = $3
-          AND season = $4 AND episode = $5`,
-      [req.user.id, input.tmdbId, input.mediaType, input.storageSeason, input.storageEpisode]
-    );
-    return res.status(409).json({ error: 'Прогресс уже обновлён на другом устройстве', progress: latest.rows[0] ? phantomProgressResponse(latest.rows[0]) : null });
+    const result = await progressStore.applyProgressEvent({ userId: req.user.id, tmdbId: input.tmdbId, mediaType: input.mediaType, season: input.storageSeason, episode: input.storageEpisode, sessionId, sessionKind: 'online', eventSequence, eventId: eventId || `${sessionId}:${eventSequence}`, claimToken, position, duration, translationId, terminal: eventKind === 'ended' || eventKind === 'stop' ? eventKind : null });
+    if (result.accepted) return res.json(result.progress);
+    return res.status(409).json({ error: 'Прогресс уже обновлён в другой сессии', progress: result.conflict });
   } catch (err) {
     console.error('[Phantom] progress write:', err.message);
     res.status(500).json({ error: 'Не удалось сохранить прогресс просмотра' });
@@ -876,7 +883,7 @@ router.get('/phantom/voices', async (req, res) => {
   if (input.mediaType !== 'tv' || !season) return res.status(400).json({ error: 'Нужен корректный сезон сериала' });
   try {
     res.json(await resolveOnline({ ...input, season }, 'voices', await preferredOnlineSource(req, req.query.source)));
-  } catch (err) { console.warn('[Streaming] voices unavailable:', err.failures || err.message); res.status(502).json({ error: 'Phantom и VideoHUB временно недоступны' }); }
+  } catch (err) { console.warn('[Streaming] voices unavailable:', err.failures || err.message); res.status(502).json({ error: 'Phantom, VideoHUB и Rezka временно недоступны' }); }
 });
 
 router.get('/phantom/episodes', async (req, res) => {
@@ -887,7 +894,7 @@ router.get('/phantom/episodes', async (req, res) => {
   if (input.mediaType !== 'tv' || !season || !translationId) return res.status(400).json({ error: 'Нужны сезон и озвучка' });
   try {
     res.json(await resolveOnline({ ...input, season, translationId }, 'episodes', await preferredOnlineSource(req, req.query.source)));
-  } catch (err) { console.warn('[Streaming] episodes unavailable:', err.failures || err.message); res.status(502).json({ error: 'Phantom и VideoHUB временно недоступны' }); }
+  } catch (err) { console.warn('[Streaming] episodes unavailable:', err.failures || err.message); res.status(502).json({ error: 'Phantom, VideoHUB и Rezka временно недоступны' }); }
 });
 
 router.post('/phantom/playback', async (req, res) => {
@@ -902,7 +909,13 @@ router.post('/phantom/playback', async (req, res) => {
     const failures = [];
     for (const source of sourceOrder(await preferredOnlineSource(req, req.body.source))) {
       try {
-        const result = source === 'phantom' ? { data: await phantom.lookup(playbackInput) } : await videohub.lookup(playbackInput);
+        const result = source === 'phantom' ? { data: await phantom.lookup(playbackInput) } : source === 'videohub' ? await videohub.lookup(playbackInput) : { data: await rezka.lookup(playbackInput) };
+        if (source === 'rezka') {
+          const selected = await rezka.stream(result.data, { translationId, season, episode });
+          const reference = rezka.createReference(req.user.id, selected.url, selected.watch);
+          console.info(`[Streaming] Rezka 720p stream found mediaType=${input.mediaType} tmdbId=${input.tmdbId || 'unknown'}${season ? ` season=${season} episode=${episode}` : ''}`);
+          return res.json({ url: `/api/streaming/rezka/hls/${reference}`, type: 'm3u8', source, stream: true, quality: '720p', season: season || null, episode: episode || null, translation: translationId || null, subtitle: { available: false } });
+        }
         // Episode matching is exact; if a fallback provider does not expose
         // the previous provider's translation ID, use its selected/default
         // voice but never its first episode.
@@ -918,17 +931,32 @@ router.post('/phantom/playback', async (req, res) => {
         const adapter = source === 'phantom' ? phantom : videohub;
         await assertOnlineStream(adapter, stream.stream, source === 'phantom' ? 'Phantom' : 'VideoHUB');
         const reference = adapter.createReference(req.user.id, adapter.lampacStreamUrl(stream.stream).toString());
-        console.info(`[Streaming] ${source === 'phantom' ? 'Phantom' : 'VideoHUB'} stream found mediaType=${input.mediaType} tmdbId=${input.tmdbId || 'unknown'}${season ? ` season=${season} episode=${episode}` : ''} source=${source}`);
-        return res.json({ url: `/api/streaming/${source}/hls/${reference}`, type: 'm3u8', source, stream: true, season: season || null, episode: episode || null, translation: translationId || null });
+        // Subtitle lookup is best-effort and intentionally happens after the
+        // media URL is proven playable. Any provider/API failure still starts
+        // the video normally.
+        let subtitle = { available: false };
+        try { subtitle = await subtitles.resolve({ userId: req.user.id, input: { ...input, season, episode, source, translationId }, sourceData: result.data, stream: stream.stream, adapter }); }
+        catch (subtitleError) { console.warn('[Subtitles] playback lookup unavailable:', subtitleError.message); }
+        console.info(`[Streaming] ${onlineLabel(source)} stream found mediaType=${input.mediaType} tmdbId=${input.tmdbId || 'unknown'}${season ? ` season=${season} episode=${episode}` : ''} source=${source}`);
+        return res.json({ url: `/api/streaming/${source}/hls/${reference}`, type: 'm3u8', source, stream: true, season: season || null, episode: episode || null, translation: translationId || null, subtitle });
       } catch (err) {
         failures.push(`${source}: ${err.message}`);
-        console.warn(`[Streaming] ${source === 'phantom' ? 'Phantom' : 'VideoHUB'} failed: ${err.message}`);
-        if (source === 'phantom') console.info('[Streaming] Falling back to VideoHUB...');
+        console.warn(`[Streaming] ${onlineLabel(source)} failed: ${err.message}`);
       }
     }
     console.warn('[Streaming] all playback sources failed:', failures);
-    res.status(502).json({ error: 'Phantom и VideoHUB недоступны: не удалось запустить онлайн-воспроизведение' });
-  } catch (err) { console.warn('[Streaming] playback unavailable:', err.message); res.status(502).json({ error: 'Phantom и VideoHUB недоступны: не удалось запустить онлайн-воспроизведение' }); }
+    res.status(502).json({ error: 'Phantom, VideoHUB и Rezka недоступны: не удалось запустить онлайн-воспроизведение' });
+  } catch (err) { console.warn('[Streaming] playback unavailable:', err.message); res.status(502).json({ error: 'Phantom, VideoHUB и Rezka недоступны: не удалось запустить онлайн-воспроизведение' }); }
+});
+
+router.get('/subtitles/:reference', async (req, res) => {
+  if (!/^[A-Za-z0-9_-]{20,80}$/.test(req.params.reference)) return res.status(404).end();
+  try {
+    const content = await subtitles.contentFor(req.user.id, req.params.reference);
+    if (!content) return res.status(404).end();
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.type('text/vtt; charset=utf-8').send(content);
+  } catch (err) { console.warn('[Subtitles] cached content unavailable:', err.message); res.status(404).end(); }
 });
 
 router.get('/phantom/hls/:reference', async (req, res) => {
@@ -999,6 +1027,14 @@ router.get('/videohub/hls/:reference', async (req, res) => {
     if (err.name !== 'AbortError') console.warn(`[VideoHUB HLS] proxy error path=${upstreamUrl.pathname}:`, err.message);
     if (!res.headersSent) res.status(502).json({ error: 'Онлайн-поток временно недоступен' });
   }
+});
+
+// Rezka links are short-lived CDN capabilities.  The opaque reference binds
+// them to the authenticated user and lets the server apply required headers.
+router.get('/rezka/hls/:reference', (req, res) => {
+  const reference = rezka.getReference(req.user.id, req.params.reference);
+  if (!reference) return res.status(404).json({ error: 'Ссылка на поток истекла' });
+  return rezka.proxy(req, res, reference, req.user.id);
 });
 
 router.get('/jellyfin/series/:seriesId/seasons', requireJellyfinAccess, async (req, res) => {
@@ -1088,14 +1124,22 @@ router.post('/jellyfin/playback/:itemId', requireJellyfinAccess, async (req, res
   try {
     const deviceId = String(req.body.deviceId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
     const clientSessionId = String(req.body.clientSessionId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
+    const playbackIntentId = String(req.body.playbackIntentId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+    const playbackIntentSequence = Number(req.body.playbackIntentSequence);
     if (!deviceId) return res.status(400).json({ error: 'deviceId обязателен' });
     if (!clientSessionId) return res.status(400).json({ error: 'clientSessionId обязателен' });
+    if (!playbackIntentId || !Number.isSafeInteger(playbackIntentSequence) || playbackIntentSequence < 1) return res.status(400).json({ error: 'Нужно корректное намерение запуска' });
     const tmdbId = Number(req.body.tmdbId);
     const mediaType = req.body.mediaType;
+    const season = req.body.season === undefined ? null : optionalPositive(req.body.season);
+    const episode = req.body.episode === undefined ? null : optionalPositive(req.body.episode);
     const startTimeTicks = req.body.startTimeTicks === undefined ? 0 : Number(req.body.startTimeTicks);
     if (!validJellyfinItemId(req.params.itemId) || !Number.isInteger(tmdbId) || tmdbId <= 0 || !['movie', 'tv'].includes(mediaType)
       || !Number.isSafeInteger(startTimeTicks) || startTimeTicks < 0 || startTimeTicks > 7 * 24 * 60 * 60 * 10_000_000) {
       return res.status(400).json({ error: 'Некорректный медиаресурс' });
+    }
+    if ((mediaType === 'movie' && (season !== null || episode !== null)) || (mediaType === 'tv' && (!season || !episode))) {
+      return res.status(400).json({ error: 'Для сериала нужны корректные сезон и серия' });
     }
     await jellyfin.validatePlaybackItem(req.params.itemId, tmdbId, mediaType);
     const result = await jellyfin.getPlaybackInfo(req.params.itemId, {
@@ -1107,7 +1151,7 @@ router.post('/jellyfin/playback/:itemId', requireJellyfinAccess, async (req, res
     });
     await playbackLifecycle.registerSession({
       userId: req.user.id, clientSessionId, itemId: req.params.itemId,
-      tmdbId, mediaType, deviceId, playback: result,
+      tmdbId, mediaType, season, episode, deviceId, playbackIntentId, playbackIntentSequence, playback: result,
     });
     res.json({
       ...result,
@@ -1127,20 +1171,22 @@ function playbackRequest(req, res) {
   const clientSessionId = String(req.body.clientSessionId || '');
   const position = req.body.position === undefined ? 0 : Number(req.body.position);
   const duration = req.body.duration === undefined ? 0 : Number(req.body.duration);
+  const eventSequence = Number(req.body.eventSequence);
+  const eventId = String(req.body.eventId || '');
   if (!/^[a-zA-Z0-9_-]{8,128}$/.test(playSessionId) || !/^[a-zA-Z0-9_-]{8,80}$/.test(clientSessionId)
     || !Number.isFinite(position) || !Number.isFinite(duration) || position < 0 || duration < 0
-    || position > 7 * 24 * 60 * 60 || duration > 7 * 24 * 60 * 60) {
+    || position > 7 * 24 * 60 * 60 || duration > 7 * 24 * 60 * 60 || !Number.isSafeInteger(eventSequence) || eventSequence < 1 || eventId.length > 180) {
     res.status(400).json({ error: 'Некорректные данные playback session' });
     return null;
   }
-  return { playSessionId, clientSessionId, position, duration };
+  return { playSessionId, clientSessionId, position, duration, eventSequence, eventId: eventId || `${playSessionId}:${eventSequence}` };
 }
 
 router.post('/jellyfin/session/start', requireJellyfinAccess, async (req, res) => {
   const data = playbackRequest(req, res);
   if (!data) return;
   try {
-    const session = await playbackLifecycle.startSession(req.user.id, data.clientSessionId, data.playSessionId, data.position);
+    const session = await playbackLifecycle.startSession(req.user.id, data.clientSessionId, data.playSessionId, data.position, data.eventSequence, data.eventId);
     if (!session) return res.status(404).json({ error: 'Playback session не найдена' });
     res.json({ ok: true, state: session.state === 'prepared' ? 'playing' : session.state });
   } catch (err) {
@@ -1154,7 +1200,7 @@ router.post('/jellyfin/session/progress', requireJellyfinAccess, async (req, res
   if (!data) return;
   try {
     const session = await playbackLifecycle.progressSession(req.user.id, data.clientSessionId, data.playSessionId, {
-      positionSeconds: data.position, durationSeconds: data.duration, isPaused: req.body.isPaused === true,
+      positionSeconds: data.position, durationSeconds: data.duration, isPaused: req.body.isPaused === true, eventSequence: data.eventSequence, eventId: data.eventId,
     });
     if (!session) return res.status(404).json({ error: 'Активная playback session не найдена' });
     res.json({ ok: true, state: session.state });
@@ -1169,7 +1215,7 @@ router.post('/jellyfin/session/stop', requireJellyfinAccess, async (req, res) =>
   if (!data) return;
   try {
     const result = await playbackLifecycle.stopSession(req.user.id, data.clientSessionId, data.playSessionId, {
-      positionSeconds: data.position, durationSeconds: data.duration, reason: req.body.reason,
+      positionSeconds: data.position, durationSeconds: data.duration, reason: req.body.reason, eventSequence: data.eventSequence, eventId: data.eventId,
     });
     if (!result) return res.status(404).json({ error: 'Playback session не найдена' });
     res.json({ ok: true, ...result });
@@ -1183,14 +1229,47 @@ function validJellyfinItemId(value) {
   return typeof value === 'string' && /^[a-zA-Z0-9-]{8,128}$/.test(value);
 }
 
-// Jellyfin UserData is the source of truth for resume. Episodes use their
-// individual Jellyfin ItemIds, so their positions cannot be mixed.
+// Resume belongs to the authenticated KinoLike account. Jellyfin UserData can
+// be shared by the server integration and must not leak a different account's
+// viewing state.
 router.get('/jellyfin/progress/:itemId', requireJellyfinAccess, async (req, res) => {
   if (!validJellyfinItemId(req.params.itemId)) return res.status(400).json({ error: 'Некорректный ItemId' });
+  let identity = null;
+  if (req.query.tmdb_id !== undefined || req.query.media_type !== undefined) {
+    try {
+      identity = phantomProgressInput({
+        tmdb_id: req.query.tmdb_id,
+        media_type: req.query.media_type,
+        season: req.query.season,
+        episode: req.query.episode,
+      });
+    } catch (err) { return res.status(400).json({ error: err.message }); }
+  }
   try {
-    const positionTicks = await jellyfin.getPlaybackPosition(req.params.itemId);
-    console.info(`[Playback Resume]\nItemId: ${req.params.itemId}\nPlaybackPositionTicks: ${positionTicks}\nSeconds: ${(positionTicks / 10_000_000).toFixed(1)}`);
-    res.json({ position: positionTicks / 10_000_000, duration: 0, positionTicks });
+    const { rows } = await db.query(
+      `SELECT position_seconds, duration_seconds
+         FROM jellyfin_watch_positions
+        WHERE user_id = $1 AND jellyfin_item_id = $2`,
+      [req.user.id, req.params.itemId]
+    );
+    let position = Number(rows[0]?.position_seconds || 0);
+    let duration = Number(rows[0]?.duration_seconds || 0);
+    // An online provider and Jellyfin use different item IDs.  Fall back to
+    // the canonical KinoLike position when this Jellyfin item has no local
+    // record yet, so switching source keeps the resume point.
+    if (identity) {
+      const online = await db.query(
+        `SELECT position_seconds, duration_seconds, completed_at FROM phantom_watch_positions
+          WHERE user_id = $1 AND tmdb_id = $2 AND media_type = $3 AND season = $4 AND episode = $5`,
+        [req.user.id, identity.tmdbId, identity.mediaType, identity.storageSeason, identity.storageEpisode]
+      );
+      if (online.rows[0]) {
+        position = online.rows[0].completed_at ? 0 : Number(online.rows[0].position_seconds || 0);
+        duration = Number(online.rows[0].duration_seconds || 0);
+      }
+    }
+    console.info(`[Playback Resume]\nItemId: ${req.params.itemId}\nUserId: ${req.user.id}\nSeconds: ${position.toFixed(1)}`);
+    res.json({ position, duration, positionTicks: Math.round(position * 10_000_000) });
   } catch (err) {
     console.error('[Jellyfin] Ошибка чтения PlaybackPositionTicks:', err.message);
     res.status(500).json({ error: 'Не удалось получить позицию просмотра' });

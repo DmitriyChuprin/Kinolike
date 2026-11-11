@@ -144,7 +144,7 @@ export function MovieRow({ title, movies: items, action, actionTo = '/recommenda
   return <section className={`movie-row ${className}`} aria-label={title}><div className="section-heading"><h2>{title}</h2>{headingExtra}<div className="movie-row-heading-actions">{action && <Link to={actionTo} className="section-action">{action} <Icon name="right" /></Link>}{scrollState.hasOverflow && <div className="movie-row-controls" role="group" aria-label={`Прокрутка ряда «${title}»`}><button type="button" onClick={() => scroll(-1)} disabled={scrollState.atStart} aria-label={`Прокрутить «${title}» назад`}><Icon name="left" /></button><button type="button" onClick={() => scroll(1)} disabled={scrollState.atEnd} aria-label={`Прокрутить «${title}» вперёд`}><Icon name="right" /></button></div>}</div></div><div ref={trackRef} className="movie-row-track" onScroll={updateScrollState} onKeyDown={handleTrackKeyDown} tabIndex={scrollState.hasOverflow ? 0 : -1} role="region" aria-label={`Фильмы: ${title}`}>{items.map((movie, index) => <MovieCard key={`${movie.mediaType}-${movie.id}`} movie={movie} compact showActions={showActions} onAdd={onAdd} badge={cardBadge?.(movie, index)} />)}</div></section>;
 }
 
-export function HeroMovie({ movie, onAdd }: { movie: Movie; onAdd?: (movie: Movie) => void | Promise<void> }) {
+export function HeroMovie({ movie, onAdd, className = '' }: { movie: Movie; onAdd?: (movie: Movie) => void | Promise<void>; className?: string }) {
   const [pending, setPending] = useState<'add' | null>(null);
   const busy = pending !== null;
   const [added, setAdded] = useState(false);
@@ -156,7 +156,7 @@ export function HeroMovie({ movie, onAdd }: { movie: Movie; onAdd?: (movie: Movi
     catch (error) { setError(error instanceof Error ? error.message : 'Не удалось выполнить действие'); }
     finally { setPending(null); }
   };
-  return <section className="hero-movie glass-panel" style={{ '--hero-image': `url(${movie.backdrop || movie.poster})` } as CSSProperties}>
+  return <section className={`hero-movie glass-panel ${className}`} style={{ '--hero-image': `url(${movie.backdrop || movie.poster})` } as CSSProperties}>
     <div className="hero-overlay" />
     <div className="hero-content">
       {movie.genres.length > 0 && <div className="hero-tags">{movie.genres.map(genre => <span key={genre}>{genre}</span>)}</div>}

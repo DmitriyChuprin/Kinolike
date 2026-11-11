@@ -1,11 +1,17 @@
 const INTRODB_URL = process.env.INTRODB_API_URL || 'https://api.introdb.app';
 const SKIPDB_URL = process.env.SKIPDB_API_URL || 'https://api.skipdb.tv';
+const kinoapi = require('./kinoapi');
 const TIMEOUT_MS = Number(process.env.SEGMENTS_API_TIMEOUT_MS) || 3500;
 
 function validSegment(value, duration) {
   if (!value || typeof value !== 'object') return null;
-  const start = Number(value.start ?? value.start_sec ?? (Number(value.start_ms) / 1000));
-  const end = Number(value.end ?? value.end_sec ?? (Number(value.end_ms) / 1000));
+  const rawStart = value.start ?? value.start_sec ?? (value.start_ms === undefined ? undefined : Number(value.start_ms) / 1000);
+  const rawEnd = value.end ?? value.end_sec ?? (value.end_ms === undefined ? undefined : Number(value.end_ms) / 1000);
+  // Number(null) is zero: without this explicit presence check, a partial
+  // upstream marker can incorrectly create a skip button at the start.
+  if (rawStart === null || rawStart === undefined || rawEnd === null || rawEnd === undefined) return null;
+  const start = Number(rawStart);
+  const end = Number(rawEnd);
   if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return null;
   // A broken upstream response must never result in a destructive seek.
   if (duration > 0 && (start > duration + 2 || end > duration + 2)) return null;
@@ -53,10 +59,24 @@ async function skipdb(input, fetchImpl) {
   return intro || credits ? { intro, credits, source: 'skipdb' } : null;
 }
 
+async function kino(input) {
+  const payload = await kinoapi.skipMarkers(input);
+  const data = payload?.data;
+  if (!data) return null;
+  const intro = validSegment({ start: data.introStart, end: data.introEnd }, input.duration);
+  const credits = validSegment({ start: data.creditsStart, end: data.creditsEnd }, input.duration);
+  return intro || credits ? { intro, credits, source: 'kinoapi' } : null;
+}
+
 async function fetchSegments(input, fetchImpl) {
   // Provider order is intentional: IntroDB is the primary source. SkipDB is
   // queried only when it supplied no usable intro or credits at all.
+  // Kino API identifies the exact TMDB title/season/episode. Its markers are
+  // therefore preferred; established providers remain the safe fallback.
+  const kinoMarkers = await kino(input);
+  if (kinoMarkers) return kinoMarkers;
+  if (!input.imdbId) return { intro: null, credits: null, source: 'none' };
   return await introdb(input, fetchImpl) || await skipdb(input, fetchImpl) || { intro: null, credits: null, source: 'none' };
 }
 
-module.exports = { validSegment, introDbUrl, introdb, skipdb, fetchSegments };
+module.exports = { validSegment, introDbUrl, introdb, skipdb, kino, fetchSegments };

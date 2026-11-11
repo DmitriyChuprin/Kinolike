@@ -7,7 +7,9 @@ CREATE TABLE IF NOT EXISTS users (
   avatar_url TEXT DEFAULT NULL,
   is_admin BOOLEAN NOT NULL DEFAULT FALSE,
   jellyfin_enabled BOOLEAN NOT NULL DEFAULT FALSE,
-  preferred_streaming_source TEXT NOT NULL DEFAULT 'phantom' CHECK (preferred_streaming_source IN ('phantom', 'videohub')),
+  preferred_streaming_source TEXT NOT NULL DEFAULT 'phantom' CHECK (preferred_streaming_source IN ('phantom', 'videohub', 'rezka')),
+  english_subtitles_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  token_version INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -52,6 +54,9 @@ CREATE TABLE IF NOT EXISTS streaming_links (
   hash TEXT NOT NULL,
   stream_url TEXT NOT NULL,
   jellyfin_url TEXT DEFAULT NULL,
+  torrent_title TEXT,
+  torrent_indexer TEXT,
+  torrent_release JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   UNIQUE(user_id, tmdb_id, media_type)
 );

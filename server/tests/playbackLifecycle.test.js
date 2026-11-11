@@ -2,10 +2,13 @@ const assert = require('assert');
 const db = require('../db/database');
 const jellyfin = require('../services/jellyfin');
 const lifecycle = require('../services/playbackLifecycle');
+const progressStore = require('../services/progressStore');
 
 const originalQuery = db.query;
 const originalStopped = jellyfin.reportPlaybackStopped;
+const originalApplyProgress = progressStore.applyProgressEvent;
 let stopCalls = 0;
+let canonicalProgress = null;
 let session = {
   play_session_id: 'play-session-123', client_session_id: 'client-session-123', user_id: 7,
   jellyfin_item_id: 'item-12345678', media_source_id: 'source-12345678', device_id: 'device-12345678',
@@ -28,9 +31,14 @@ db.query = async (sql, params = []) => {
     session = { ...session, state: 'stopped', stop_reason: params[1] };
     return { rows: [] };
   }
+  if (sql.includes('INSERT INTO jellyfin_watch_positions')) return { rows: [] };
   throw new Error(`Unexpected SQL in playback lifecycle test: ${sql}`);
 };
 jellyfin.reportPlaybackStopped = async () => { stopCalls += 1; };
+progressStore.applyProgressEvent = async (input) => {
+  canonicalProgress = input;
+  return { accepted: true, progress: { revision: 2 } };
+};
 
 (async () => {
   try {
@@ -41,6 +49,8 @@ jellyfin.reportPlaybackStopped = async () => { stopCalls += 1; };
     assert.strictEqual(session.state, 'stopped');
     assert.strictEqual(session.position_ticks, 900000000);
     assert.strictEqual(stopCalls, 1);
+    assert.strictEqual(canonicalProgress.position, 90);
+    assert.strictEqual(canonicalProgress.sessionId, 'play-session-123');
 
     const duplicate = await lifecycle.stopSession(7, 'client-session-123', 'play-session-123', {
       positionSeconds: 91, durationSeconds: 3600, reason: 'page-leave',
@@ -52,11 +62,13 @@ jellyfin.reportPlaybackStopped = async () => { stopCalls += 1; };
       positionSeconds: 0, durationSeconds: 0, reason: 'player-close',
     });
     assert.strictEqual(foreign, null, 'a different user/client cannot control the session');
+    assert.strictEqual(lifecycle.cleanReason('screen-unlock'), 'screen-unlock');
     assert.strictEqual(lifecycle.cleanReason('not-allowed'), 'player-close');
     console.log('✓ Playback lifecycle ownership, position and idempotent STOP');
   } finally {
     db.query = originalQuery;
     jellyfin.reportPlaybackStopped = originalStopped;
+    progressStore.applyProgressEvent = originalApplyProgress;
   }
 })().catch((error) => {
   console.error(error);

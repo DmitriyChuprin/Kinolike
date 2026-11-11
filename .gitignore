@@ -21,6 +21,12 @@ docker-compose.override.yml
 *.sqlite3
 *.sql.gz
 *.dump
+*.dump.*
+*.backup
+*.bak
+*.sha256
+.sha256
+backups/
 
 # Cache
 server/cache/
@@ -28,6 +34,21 @@ data/imdb/
 
 # Logs
 *.log
+*.tmp
+*.temp
+tmp/
+.tmp/
+
+# Local credentials and certificate material
+.envrc
+.secrets/
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
 
 # OS
 .DS_Store

@@ -2,9 +2,7 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const router = express.Router();
 const UserModel = require('../models/user');
-const { authMiddleware, setTokenCookie, clearTokenCookie } = require('../middleware/auth');
-
-const JWT_SECRET = process.env.JWT_SECRET || 'dev_secret';
+const { authMiddleware, setTokenCookie, clearTokenCookie, getJwtSecret } = require('../middleware/auth');
 
 // Регистрация
 router.post('/register', async (req, res) => {
@@ -24,7 +22,7 @@ router.post('/register', async (req, res) => {
     }
     const result = await UserModel.create(username, email, password);
     const user = await UserModel.findById(result.lastInsertRowid);
-    const token = jwt.sign({ id: user.id, username: user.username }, JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ id: user.id, username: user.username, token_version: user.token_version || 0 }, getJwtSecret(), { expiresIn: '7d' });
     setTokenCookie(res, token);
     res.json({ user, ...(process.env.LEGACY_AUTH_TOKENS === 'true' ? { token } : {}) });
   } catch (err) {
@@ -44,10 +42,10 @@ router.post('/login', async (req, res) => {
     if (!user || !UserModel.verifyPassword(password, user.password_hash)) {
       return res.status(401).json({ error: 'Неверный email или пароль' });
     }
-    const token = jwt.sign({ id: user.id, username: user.username }, JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ id: user.id, username: user.username, token_version: user.token_version || 0 }, getJwtSecret(), { expiresIn: '7d' });
     setTokenCookie(res, token);
     res.json({
-      user: { id: user.id, username: user.username, email: user.email, avatar_url: user.avatar_url, is_admin: user.is_admin, jellyfin_enabled: user.jellyfin_enabled, preferred_streaming_source: user.preferred_streaming_source },
+      user: { id: user.id, username: user.username, email: user.email, avatar_url: user.avatar_url, is_admin: user.is_admin, jellyfin_enabled: user.jellyfin_enabled, preferred_streaming_source: user.preferred_streaming_source, english_subtitles_enabled: user.english_subtitles_enabled },
       ...(process.env.LEGACY_AUTH_TOKENS === 'true' ? { token } : {}),
     });
   } catch (err) {
@@ -77,10 +75,11 @@ router.get('/me', authMiddleware, async (req, res) => {
 // Обновить профиль
 router.put('/profile', authMiddleware, async (req, res) => {
   try {
-    const { username, email, avatar_url, preferred_streaming_source } = req.body;
-    if (preferred_streaming_source !== undefined && !['phantom', 'videohub'].includes(preferred_streaming_source)) {
+    const { username, email, avatar_url, preferred_streaming_source, english_subtitles_enabled } = req.body;
+    if (preferred_streaming_source !== undefined && !['phantom', 'videohub', 'rezka'].includes(preferred_streaming_source)) {
       return res.status(400).json({ error: 'Некорректный источник онлайн-просмотра' });
     }
+    if (english_subtitles_enabled !== undefined && typeof english_subtitles_enabled !== 'boolean') return res.status(400).json({ error: 'Некорректная настройка субтитров' });
     if (email) {
       const existing = await UserModel.findByEmail(email);
       if (existing && existing.id !== req.user.id) {
@@ -93,7 +92,7 @@ router.put('/profile', authMiddleware, async (req, res) => {
         return res.status(409).json({ error: 'Имя пользователя уже занято' });
       }
     }
-    await UserModel.updateProfile(req.user.id, { username, email, avatar_url, preferred_streaming_source });
+    await UserModel.updateProfile(req.user.id, { username, email, avatar_url, preferred_streaming_source, english_subtitles_enabled });
     const user = await UserModel.findById(req.user.id);
     res.json({ user });
   } catch (err) {

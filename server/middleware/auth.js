@@ -1,6 +1,21 @@
 const jwt = require('jsonwebtoken');
+const db = require('../db/database');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'dev_secret';
+function getJwtSecret() {
+  const configured = String(process.env.JWT_SECRET || '').trim();
+  if (configured) return configured;
+  // A predictable secret is acceptable only for a developer's local server.
+  // Production must fail before it can issue or accept any token.
+  if (process.env.NODE_ENV !== 'production') return 'dev_secret';
+  throw new Error('JWT_SECRET must be configured in production');
+}
+
+function assertJwtConfigured() {
+  const secret = getJwtSecret();
+  if (process.env.NODE_ENV === 'production' && (secret.length < 32 || /^replace[_-]/i.test(secret))) {
+    throw new Error('JWT_SECRET must contain at least 32 random characters in production');
+  }
+}
 
 // Express не добавляет res.cookie/res.clearCookie самостоятельно. Не тянем
 // отдельную зависимость только ради одной cookie: JWT также возвращается в
@@ -27,7 +42,7 @@ function clearTokenCookie(res) {
   ].join('; '));
 }
 
-function authMiddleware(req, res, next) {
+async function authMiddleware(req, res, next) {
   // Ищем токен в cookie или Authorization header
   const cookie = req.headers.cookie || '';
   const cookieMatch = cookie.match(/token=([^;]+)/);
@@ -43,7 +58,9 @@ function authMiddleware(req, res, next) {
   }
   
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, getJwtSecret());
+    const { rows } = await db.query('SELECT token_version FROM users WHERE id = $1', [decoded.id]);
+    if (!rows[0] || Number(decoded.token_version || 0) !== Number(rows[0].token_version || 0)) throw new Error('token version mismatch');
     req.user = decoded;
     // Backward-compatible migration: an old client may only have the JWT in
     // localStorage. The first authenticated request upgrades it to HttpOnly.
@@ -58,7 +75,7 @@ function authMiddleware(req, res, next) {
 }
 
 // Опциональная авторизация — если токен есть, добавляем user, если нет — пропускаем
-function optionalAuth(req, res, next) {
+async function optionalAuth(req, res, next) {
   const cookie = req.headers.cookie || '';
   const cookieMatch = cookie.match(/token=([^;]+)/);
   const authHeader = req.headers.authorization;
@@ -70,7 +87,9 @@ function optionalAuth(req, res, next) {
   
   if (token) {
     try {
-      const decoded = jwt.verify(token, JWT_SECRET);
+      const decoded = jwt.verify(token, getJwtSecret());
+      const { rows } = await db.query('SELECT token_version FROM users WHERE id = $1', [decoded.id]);
+      if (!rows[0] || Number(decoded.token_version || 0) !== Number(rows[0].token_version || 0)) return next();
       req.user = decoded;
     } catch (err) {
       // Игнорируем невалидный токен
@@ -79,4 +98,4 @@ function optionalAuth(req, res, next) {
   next();
 }
 
-module.exports = { authMiddleware, optionalAuth, setTokenCookie, clearTokenCookie };
+module.exports = { authMiddleware, optionalAuth, setTokenCookie, clearTokenCookie, getJwtSecret, assertJwtConfigured };

@@ -349,7 +349,7 @@ async function tmdbRequest(endpoint, params = {}, opts = {}) {
     url.searchParams.set(key, val);
   }
 
-  const options = {};
+  const options = { timeout: Math.max(1_000, Number(process.env.TMDB_TIMEOUT_MS) || 15_000) };
   if (agent) {
     options.agent = agent;
   }
@@ -404,6 +404,23 @@ async function tmdbRequest(endpoint, params = {}, opts = {}) {
 // Поиск
 async function search(query, type = 'multi', page = 1) {
   return tmdbRequest(`/search/${type}`, { query, include_adult: false, page });
+}
+
+// These small wrappers keep AI search on the same TMDB client/cache as the
+// rest of the application.  In particular, a person lookup must not depend on
+// which titles have already been imported into KinoLike.
+async function searchPeople(query, page = 1) {
+  return search(query, 'person', page);
+}
+
+async function getSimilar(mediaType, id, page = 1) {
+  if (!['movie', 'tv'].includes(mediaType)) throw new Error('Unsupported media type');
+  return tmdbRequest(`/${mediaType}/${id}/similar`, { page });
+}
+
+async function getRecommendations(mediaType, id, page = 1) {
+  if (!['movie', 'tv'].includes(mediaType)) throw new Error('Unsupported media type');
+  return tmdbRequest(`/${mediaType}/${id}/recommendations`, { page });
 }
 
 // Популярные фильмы
@@ -466,6 +483,88 @@ async function getNowPlayingMovies() {
 // Скоро выйдут (RU, TTL 24ч)
 async function getUpcomingMovies() {
   return tmdbRequest('/movie/upcoming', { page: 1, region: 'RU' }, { ttlHours: 24 });
+}
+
+const HERO_CACHE_ENDPOINT = '/home/featured-movies';
+const HERO_CACHE_PARAMS = { version: 1 };
+const HERO_TARGET_SIZE = 15;
+const HERO_MIN_SIZE = 10;
+
+function heroReleaseDate(item) { return String(item?.release_date || ''); }
+
+function heroCandidateScore(item, today) {
+  const release = new Date(`${heroReleaseDate(item)}T00:00:00Z`);
+  const ageDays = Math.max(0, (today - release) / 86400000);
+  const freshness = Math.max(0, 1 - ageDays / 730);
+  const popularity = Math.max(0, Number(item?.popularity) || 0);
+  const popularityScore = popularity / (popularity + 20);
+  const votes = Math.max(0, Number(item?.vote_count) || 0);
+  const voteScore = 1 - Math.exp(-votes / 80);
+  const rating = Math.max(0, Math.min(10, Number(item?.vote_average) || 0)) / 10;
+  return 0.40 * freshness + 0.30 * popularityScore + 0.20 * voteScore + 0.10 * rating;
+}
+
+function validHeroCandidate(item, today, { strict = true } = {}) {
+  const releaseDate = heroReleaseDate(item);
+  const release = new Date(`${releaseDate}T00:00:00Z`);
+  const twoYearsAgo = new Date(today); twoYearsAgo.setUTCMonth(twoYearsAgo.getUTCMonth() - 24);
+  if (!Number.isInteger(Number(item?.id)) || Number(item?.id) <= 0 || !String(item?.title || '').trim() || !item?.backdrop_path) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(releaseDate) || Number.isNaN(release.getTime()) || release > today || release < twoYearsAgo) return false;
+  if (!strict) return true;
+  return (Number(item?.vote_count) || 0) >= 12 || (Number(item?.popularity) || 0) >= 6;
+}
+
+/**
+ * Select a diverse, deduplicated set of movie-only banner candidates.
+ * Strict quality requirements are relaxed only when fewer than ten survive.
+ */
+function selectHeroMovies(items, { today = new Date(), limit = HERO_TARGET_SIZE } = {}) {
+  const unique = new Map();
+  for (const item of items || []) {
+    const id = Number(item?.id);
+    if (!unique.has(id)) unique.set(id, item);
+  }
+  const ranked = [...unique.values()].map(item => ({ item, score: heroCandidateScore(item, today) }))
+    .sort((a, b) => b.score - a.score);
+  const strict = ranked.filter(({ item }) => validHeroCandidate(item, today));
+  const selected = strict.length >= HERO_MIN_SIZE ? strict : [
+    ...strict,
+    ...ranked.filter(({ item }) => !validHeroCandidate(item, today) && validHeroCandidate(item, today, { strict: false })),
+  ];
+  return selected.slice(0, Math.max(HERO_MIN_SIZE, Math.min(HERO_TARGET_SIZE, limit))).map(({ item }) => item);
+}
+
+/**
+ * Shared home-banner list. It intentionally uses TMDB discover only: Kino API
+ * exposes title lookup/similar endpoints in our configured integration, not a
+ * documented new-release feed. The prepared list is cached for 24 hours and
+ * its last successful value remains available while TMDB is unavailable.
+ */
+async function getFeaturedMovies({ getCache = getFromCache, saveCache = saveToCache, request = tmdbRequest, now = () => new Date() } = {}) {
+  const cached = await getCache(HERO_CACHE_ENDPOINT, HERO_CACHE_PARAMS);
+  if (cached) return cached;
+  const today = now();
+  today.setUTCHours(23, 59, 59, 999);
+  const start = new Date(today); start.setUTCMonth(start.getUTCMonth() - 24);
+  const baseParams = {
+    'primary_release_date.gte': dateOnly(start),
+    'primary_release_date.lte': dateOnly(today),
+    sort_by: 'popularity.desc', include_adult: false,
+  };
+  try {
+    // Three pages avoid treating TMDB's first twenty results as the complete
+    // catalogue while staying a bounded, once-per-day refresh.
+    const pages = await Promise.all([1, 2, 3].map(page => request('/discover/movie', { ...baseParams, page }, { ttlHours: 24 })));
+    const results = selectHeroMovies(pages.flatMap(page => page.results || []), { today });
+    if (results.length < HERO_MIN_SIZE) throw new Error('TMDB returned too few valid banner candidates');
+    const response = { results, generatedAt: new Date().toISOString() };
+    await saveCache(HERO_CACHE_ENDPOINT, HERO_CACHE_PARAMS, response, 24);
+    return response;
+  } catch (error) {
+    const stale = await getCache(HERO_CACHE_ENDPOINT, HERO_CACHE_PARAMS, { allowExpired: true });
+    if (stale) return stale;
+    throw error;
+  }
 }
 
 // Топ рейтинга (TTL 7 дней — меняется медленно)
@@ -691,6 +790,9 @@ async function discoverTv(params = {}) {
 
 module.exports = {
   search,
+  searchPeople,
+  getSimilar,
+  getRecommendations,
   getPopularMovies,
   getPopularMoviesLastYear,
   getPopularTvLastYear,
@@ -700,6 +802,7 @@ module.exports = {
   getTrendingTvWeek,
   getNowPlayingMovies,
   getUpcomingMovies,
+  getFeaturedMovies,
   getTopRatedMovies,
   getTopRatedTv,
   getRussianNew,
@@ -717,5 +820,5 @@ module.exports = {
   tmdbRequest,
   discoverMovies,
   discoverTv,
-  __test: { russianNewScore, normalizeRussianNew, sixMonthsAgo },
+  __test: { russianNewScore, normalizeRussianNew, sixMonthsAgo, heroCandidateScore, validHeroCandidate, selectHeroMovies },
 };
