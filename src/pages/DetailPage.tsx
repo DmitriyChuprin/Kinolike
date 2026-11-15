@@ -1,12 +1,13 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { Icon } from '../components/Icon';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { GlassPanel, MovieCard, Rating } from '../components/ui';
+import { GlassPanel, MovieCard, MovieRow, Rating } from '../components/ui';
 import { TrailerPlayer } from '../components/TrailerPlayer';
 import { Modal } from '../components/Modal';
-import { api, listItemToMovie, personWorkToMovie, toMovie, type JellyfinEpisode, type JellyfinSeason, type PhantomPlayback, type Trailer, type TorrentResult } from '../services/api';
+import { api, imageUrl, listItemToMovie, personWorkToMovie, toMovie, type JellyfinEpisode, type JellyfinSeason, type PhantomContinuePosition, type PhantomPlayback, type TmdbItem, type Trailer, type TorrentResult } from '../services/api';
 import { useAuth } from '../App';
+import { ThemePicker } from '../theme';
 import type { ListStatus, MediaType, Movie, PersonWork } from '../types';
 
 type Raw = Record<string, any>;
@@ -35,6 +36,11 @@ export function DetailPage() {
   const { id } = useParams(); const location = useLocation(); const navigate = useNavigate();
   const type: MediaType = location.pathname.startsWith('/tv/') ? 'tv' : 'movie'; const numericId = Number(id); const { user } = useAuth();
   const [details, setDetails] = useState<Raw | null>(null); const [listItem, setListItem] = useState<Movie | null>(null); const [streamingLink, setStreamingLink] = useState<Raw | null>(null); const [torrentResults, setTorrentResults] = useState<TorrentResult[]>([]); const [torrentOptions, setTorrentOptions] = useState<{ resolution: string; hdr: boolean; russianAudio: boolean; subtitles: boolean; sort: 'best' | 'quality' | 'seeders' | 'size' }>({ resolution: '', hdr: false, russianAudio: false, subtitles: false, sort: 'best' }); const [busy, setBusy] = useState(false); const [sourceBusy, setSourceBusy] = useState(false); const [error, setError] = useState(''); const [statusDialog, setStatusDialog] = useState<ListStatus | null>(null); const [playbackItem, setPlaybackItem] = useState<PlaybackItem | null>(null); const [phantomPlayback, setPhantomPlayback] = useState<PhantomWatchRequest | null>(null); const [selectedSeason, setSelectedSeason] = useState(1);
+  const [similar, setSimilar] = useState<Movie[]>([]);
+  const [similarState, setSimilarState] = useState<'loading' | 'empty' | 'error' | 'ready'>('loading');
+  const [continueEntry, setContinueEntry] = useState<PhantomContinuePosition | null>(null);
+  const [backdropFailed, setBackdropFailed] = useState(false);
+  const [posterFailed, setPosterFailed] = useState(false);
   const movie = useMemo(() => details ? toMovie(details, type) : null, [details, type]);
   const continueIntent = useMemo<ContinuePlaybackIntent | null>(() => {
     const candidate = (location.state as { continuePlayback?: ContinuePlaybackIntent } | null)?.continuePlayback;
@@ -58,6 +64,27 @@ export function DetailPage() {
     } catch (requestError) { if (requestId === detailsRequestRef.current) setError(requestError instanceof Error ? requestError.message : 'Не удалось загрузить информацию'); }
   };
   useEffect(() => { void load(); }, [numericId, type]);
+  useEffect(() => {
+    let active = true;
+    setBackdropFailed(false); setPosterFailed(false); setSimilar([]); setSimilarState('loading');
+    if (!details) return () => { active = false; };
+    const embedded = details.similar?.results;
+    const result = Array.isArray(embedded) ? Promise.resolve({ results: embedded as TmdbItem[] }) : api.tmdb.similar(type, numericId);
+    void result.then(({ results }) => {
+      if (!active) return;
+      const items = (Array.isArray(results) ? results : []).filter(item => Number(item.id) > 0 && Number(item.id) !== numericId).slice(0, 18).map(item => toMovie(item, item.media_type === 'tv' ? 'tv' : type));
+      setSimilar(items); setSimilarState(items.length ? 'ready' : 'empty');
+    }).catch(() => { if (active) setSimilarState('error'); });
+    return () => { active = false; };
+  }, [details, numericId, type]);
+  useEffect(() => {
+    let active = true;
+    setContinueEntry(null);
+    if (user) void api.streaming.phantomContinue().then(({ items }) => {
+      if (active) setContinueEntry(items.filter(item => item.tmdbId === numericId && item.mediaType === type).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0] || null);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [numericId, type, user]);
   useEffect(() => {
     setListItem(null);
     setStreamingLink(null);
@@ -203,21 +230,68 @@ export function DetailPage() {
     return () => { if (isCurrent()) continueOperationRef.current.invalidate(); };
   }, [continueIntent, movie?.id, movie?.mediaType, numericId]);
 
-  if (error && !details) return <div className="empty-page glass-panel"><h2>Не удалось загрузить фильм</h2><p>{error}</p><button className="secondary-button" onClick={() => void load()}>Повторить</button></div>;
-  if (!movie || !details) return <div className="empty-page glass-panel"><span className="empty-icon">◌</span><p>Загружаем информацию…</p></div>;
-  const cast = (details.credits?.cast || []).slice(0, 10);
-  const statusButtons: { status: ListStatus; label: string }[] = [{ status: 'want_to_watch', label: 'Хочу посмотреть' }, { status: 'watched', label: 'Просмотрено' }, { status: 'not_interested', label: 'Не интересно' }];
+  if (error && !details) return <div className="title-details title-details-state" role="alert"><span className="title-state-kicker">НЕ УДАЛОСЬ ЗАГРУЗИТЬ</span><h1>{type === 'tv' ? 'Сериал недоступен' : 'Фильм недоступен'}</h1><p>{error}</p><button className="primary-button" onClick={() => void load()}>Повторить</button></div>;
+  if (!movie || !details) return <div className="title-details title-details-state" role="status"><span className="title-state-kicker">KinoLike</span><div className="title-loading-bar" /><p>Загружаем информацию…</p></div>;
 
-  return <div className="detail-page"><section className="detail-hero glass-panel" style={{ '--hero-image': `url(${movie.backdrop || movie.poster})` } as CSSProperties}><div className="detail-hero-shade" /><div className="detail-poster">{movie.poster ? <img src={movie.poster} alt={movie.title} /> : <span className="poster-placeholder"><Icon name="film" /></span>}</div><div className="detail-hero-copy"><p className="eyebrow">{movie.mediaType === 'tv' ? 'СЕРИАЛ' : 'ФИЛЬМ'} · {movie.year || '—'}</p><h1>{movie.title}</h1>{movie.originalTitle && movie.originalTitle !== movie.title && <p className="original-title">{movie.originalTitle}</p>}<div className="detail-score"><Rating value={movie.rating} /><span>{movie.votes || 'Нет данных по оценкам'}</span><span className="source-badge tmdb-badge">TMDB</span></div>{movie.kinopoiskRating !== undefined && <div className="detail-score"><Rating value={movie.kinopoiskRating} /><span>{movie.kinopoiskVotes ? `${movie.kinopoiskVotes.toLocaleString('ru-RU')} голосов` : 'Нет данных о голосах'}</span><span className="source-badge">Кинопоиск</span></div>}{movie.imdbRating !== undefined && <div className="detail-score imdb-score"><Rating value={movie.imdbRating} /><span>{movie.imdbVotes ? `${movie.imdbVotes.toLocaleString('ru-RU')} голосов` : 'Нет данных о голосах'}</span><span className="source-badge imdb-badge">IMDb</span></div>}<div className="hero-tags">{movie.genres.slice(0, 5).map((genre) => <span key={genre}>{genre}</span>)}</div><p className="detail-meta">◷ {movie.duration || (movie.mediaType === 'tv' ? `${details.number_of_seasons || 0} сез. · ${details.number_of_episodes || 0} серий` : '—')}</p>{details.kinoapi_next_episode?.air_date && <p className="detail-meta">Следующая серия: {details.kinoapi_next_episode.name_ru || details.kinoapi_next_episode.name || 'без названия'} · {new Date(details.kinoapi_next_episode.air_date).toLocaleDateString('ru-RU')}</p>}<p className="hero-description">{movie.overview || 'Описание пока недоступно.'}</p><button className="round-button" onClick={() => void load(true)} aria-label="Обновить метаданные">↻</button></div></section><GlassPanel className="status-panel"><div><p className="eyebrow">ВАША КОЛЛЕКЦИЯ</p><h2>Статус фильма</h2></div><div className="status-quick-actions">{statusButtons.map(({ status, label }) => <button key={status} className={`secondary-button ${listItem?.status === status ? 'active' : ''}`} disabled={busy} onClick={() => { if (listItem?.status === status && status !== 'watched') { void changeStatus(status); } else if (status === 'watched') { setStatusDialog('watched'); } else { void changeStatus(status); } }}>{label}</button>)}</div></GlassPanel>
+  const cast = (Array.isArray(details.credits?.cast) ? details.credits.cast : []).filter((person: Raw) => person?.name).slice(0, 14);
+  const crew = (Array.isArray(details.credits?.crew) ? details.credits.crew : []).filter((person: Raw) => person?.name);
+  const leadCrew = [...(movie.mediaType === 'tv' && Array.isArray(details.created_by) ? details.created_by.map((person: Raw) => ({ ...person, job: 'Creator' })) : []), ...crew.filter((person: Raw) => ['Director', 'Creator', 'Executive Producer', 'Writer', 'Screenplay'].includes(person.job))]
+    .filter((person: Raw, index: number, all: Raw[]) => all.findIndex(candidate => candidate.id === person.id && candidate.name === person.name) === index).slice(0, 8);
+  const directors = leadCrew.filter((person: Raw) => person.job === 'Director' || person.job === 'Creator');
+  const nextAirDate = details.kinoapi_next_episode?.air_date ? new Date(details.kinoapi_next_episode.air_date) : null;
+  const nextAir = nextAirDate && !Number.isNaN(nextAirDate.getTime()) ? nextAirDate.toLocaleDateString('ru-RU') : null;
+  const statusButtons: { status: ListStatus; label: string }[] = [{ status: 'want_to_watch', label: 'Хочу посмотреть' }, { status: 'watched', label: 'Просмотрено' }, { status: 'not_interested', label: 'Не интересно' }];
+  const scrollToViewing = () => {
+    document.getElementById('title-viewing')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.setTimeout(() => document.querySelector<HTMLElement>('#title-viewing .jellyfin-availability button:not(:disabled), #title-viewing .guest-playback-note a')?.focus({ preventScroll: true }), 300);
+  };
+  const resume = () => {
+    if (!continueEntry) return;
+    continueStartedRef.current = null;
+    navigate(location.pathname, { replace: true, state: { continuePlayback: continueEntry } });
+  };
+
+  return <div className="detail-page title-details">
+    <section className="title-hero" aria-label={`О ${movie.mediaType === 'tv' ? 'сериале' : 'фильме'} «${movie.title}»`}>
+      {movie.backdrop && !backdropFailed && <img className="title-backdrop" src={movie.backdrop} alt="" onError={() => setBackdropFailed(true)} />}
+      <div className="title-backdrop-shade" />
+      <div className="title-hero-copy">
+        <p className="title-kicker"><span className="title-kicker-mark">K</span>{movie.mediaType === 'tv' ? 'СЕРИАЛ' : 'ФИЛЬМ'} <span className="title-kicker-dot">•</span> KINOLIKE</p>
+        <h1>{movie.title}</h1>
+        {movie.originalTitle && movie.originalTitle !== movie.title && <p className="title-original">{movie.originalTitle}</p>}
+        <div className="title-facts"><span>{movie.year || 'Год не указан'}</span>{movie.mediaType === 'movie' && movie.duration && <span>{movie.duration}</span>}{movie.mediaType === 'tv' && movie.seasons && <span>{movie.seasons} сез.</span>}{movie.rating > 0 && <span className="title-rating"><Icon name="star" /> {movie.rating.toFixed(1)} <small>TMDB</small></span>}</div>
+        {movie.genres.length > 0 && <div className="title-genres">{movie.genres.slice(0, 4).map(genre => <span key={genre}>{genre}</span>)}</div>}
+        <p className="title-overview">{movie.overview || 'Описание пока недоступно.'}</p>
+        <div className="title-hero-actions">
+          {continueEntry && <button className="title-action-primary" onClick={resume}><Icon name="play" /> Продолжить{movie.mediaType === 'tv' && continueEntry.season && continueEntry.episode ? ` · S${continueEntry.season}E${continueEntry.episode}` : ''}</button>}
+          <button className={continueEntry ? 'title-action-secondary' : 'title-action-primary'} onClick={scrollToViewing}><Icon name="play" /> Смотреть</button>
+          {user ? <button className="title-action-secondary title-favorite" onClick={() => void changeStatus('want_to_watch')} disabled={busy} aria-pressed={listItem?.status === 'want_to_watch'}><Icon name={listItem?.status === 'want_to_watch' ? 'check' : 'plus'} /> {listItem?.status === 'want_to_watch' ? 'В избранном' : 'В избранное'}</button> : <Link className="title-action-secondary title-favorite" to={`/login?next=/${movie.mediaType}/${movie.id}`}><Icon name="plus" /> В избранное</Link>}
+        </div>
+        {continueEntry && continueEntry.duration > 0 && <div className="title-resume-note"><span>Осталось {Math.max(1, Math.ceil((continueEntry.duration - continueEntry.position) / 60))} мин</span><span className="title-resume-track"><i style={{ width: `${Math.min(100, Math.max(0, continueEntry.position / continueEntry.duration * 100))}%` }} /></span></div>}
+      </div>
+      {movie.poster && !posterFailed && <img className="title-hero-poster" src={movie.poster} alt="" onError={() => setPosterFailed(true)} />}
+      <button className="title-refresh" onClick={() => void load(true)} aria-label="Обновить метаданные"><Icon name="refresh" /></button>
+    </section>
+    <div className="title-content">
+      <section className="title-intro" aria-label="О произведении">
+        <div className="title-intro-copy"><span className="title-section-kicker">О ПРОИЗВЕДЕНИИ</span><h2>{movie.mediaType === 'tv' ? 'История продолжается' : 'О фильме'}</h2><p>{movie.overview || 'Описание пока недоступно.'}</p>{nextAir && <p className="title-next-air">Следующая серия: {details.kinoapi_next_episode.name_ru || details.kinoapi_next_episode.name || 'без названия'} · {nextAir}</p>}</div>
+        <div className="title-intro-meta">{directors.length > 0 && <p><span>{movie.mediaType === 'tv' ? 'Создатели' : 'Режиссёр'}</span>{directors.map((person: Raw) => person.name).join(', ')}</p>}{directors.length === 0 && movie.director && <p><span>Режиссёр</span>{movie.director}</p>}{movie.genres.length > 0 && <p><span>Жанры</span>{movie.genres.join(' · ')}</p>}{movie.kinopoiskRating !== undefined && movie.kinopoiskRating > 0 && <p><span>Кинопоиск</span>★ {movie.kinopoiskRating.toFixed(1)}</p>}{movie.imdbRating !== undefined && movie.imdbRating > 0 && <p><span>IMDb</span>★ {movie.imdbRating.toFixed(1)}</p>}<div className="title-theme-choice"><span>Тема интерфейса</span><ThemePicker compact /></div></div>
+      </section>
+      <section className="title-collection" aria-label="Ваша коллекция"><div><span className="title-section-kicker">ВАША КОЛЛЕКЦИЯ</span><h2>Статус {movie.mediaType === 'tv' ? 'сериала' : 'фильма'}</h2></div><div className="status-quick-actions">{statusButtons.map(({ status, label }) => <button key={status} className={`secondary-button ${listItem?.status === status ? 'active' : ''}`} disabled={busy} onClick={() => { if (listItem?.status === status && status !== 'watched') { void changeStatus(status); } else if (status === 'watched') { setStatusDialog('watched'); } else { void changeStatus(status); } }}>{label}</button>)}</div></section>
+      <section className="title-sources" id="title-viewing" aria-label="Источники просмотра">
         <SourcesPanel movie={movie} details={details} streamingLink={streamingLink} torrents={torrentResults} torrentOptions={torrentOptions} onTorrentOptionsChange={setTorrentOptions} sourceBusy={sourceBusy} authenticated={Boolean(user)} jellyfinEnabled={Boolean(user?.jellyfin_enabled)} onSearchTorrents={() => void searchTorrents(selectedSeason)} onPlayTorrent={(t) => void playTorrent(t)} onRefreshJellyfin={refreshJellyfin} onWatch={(item) => { invalidateContinuePlayback(); setPlaybackItem(item); }} onPhantomWatch={(request) => { invalidateContinuePlayback(); setPhantomPlayback(request); }} onPhantomStart={invalidateContinuePlayback} activePlayback={playbackItem} selectedSeason={selectedSeason} onSeasonChange={onSeasonChange} />
-        {continueStatus === 'loading' && <div className="continue-opening-state glass-panel" role="status" aria-live="polite">Восстанавливаем просмотр с последней позиции…</div>}
-        {continueStatus === 'error' && <div className="continue-opening-state continue-opening-error glass-panel" role="alert">Не удалось открыть сохранённый поток. Выберите источник просмотра ниже.</div>}
-        {playbackItem && <Suspense fallback={<PlayerLoading />}><JellyfinPlayer mediaType={movie.mediaType} tmdbId={movie.id} imdbId={movie.imdbId || details.external_ids?.imdb_id || details.imdb_id} season={playbackItem.season} episode={playbackItem.episode} itemId={playbackItem.id} title={playbackItem.title} seriesTitle={movie.title} seriesId={playbackItem.seriesId} poster={movie.backdrop || movie.poster} onEpisodeChange={(episode) => setPlaybackItem({ id: episode.id, title: episode.name, seriesId: playbackItem.seriesId, seasonId: episode.seasonId, season: episode.season, episode: episode.episode })} onClose={() => setPlaybackItem(null)} /></Suspense>}
-        {phantomPlayback && <Suspense fallback={<PlayerLoading />}><PhantomPlayer url={phantomPlayback.playback.url} source={phantomPlayback.playback.source} strictSource={phantomPlayback.strictSource} subtitleUrl={phantomPlayback.playback.subtitle?.url} subtitlesAuto={Boolean(user?.english_subtitles_enabled)} resumeKey={phantomPlayback.resumeKey} tmdbId={movie.id} imdbId={movie.imdbId || details.external_ids?.imdb_id || details.imdb_id} mediaType={movie.mediaType} season={phantomPlayback.season} episode={phantomPlayback.episode} translationId={phantomPlayback.translationId} title={movie.title} episodeTitle={phantomPlayback.episodeTitle} poster={movie.backdrop || movie.poster} onPreviousEpisode={phantomPlayback.onPreviousEpisode} previousEpisodeLabel={phantomPlayback.previousEpisodeLabel} onNextEpisode={phantomPlayback.onNextEpisode} nextEpisodeLabel={phantomPlayback.nextEpisodeLabel} onClose={() => setPhantomPlayback(null)} /></Suspense>}
-        {statusDialog && <Modal className="status-dialog" title={statusDialog === 'want_to_watch' ? 'Хочу посмотреть' : statusDialog === 'watched' ? 'Отметить просмотренным' : 'Не интересно'} onClose={() => setStatusDialog(null)}>{statusDialog === 'watched' ? <WatchedDialog busy={busy} onClose={() => setStatusDialog(null)} onSubmit={(rating, notes) => void changeStatus('watched', rating || undefined, notes)} /> : <div className="dialog-actions"><button className="primary-button" disabled={busy} onClick={() => void changeStatus(statusDialog)}>Подтвердить</button><button className="secondary-button" onClick={() => setStatusDialog(null)}>Отмена</button></div>}</Modal>}
-        {listItem?.status === 'watched' && <RatingPanel item={listItem} onRated={(m) => setListItem(m)} />}
-        {cast.length > 0 && <section className="detail-section glass-panel"><h2>Актёрский состав</h2><div className="cast-grid">{cast.map((person: Raw) => <button type="button" key={person.id} className="cast-card" onClick={() => void navigate(`/person/${person.id}`)} aria-label={`${person.name}${person.character ? ` — ${person.character}` : ''}`}>{person.profile_path ? <img loading="lazy" decoding="async" src={`/api/tmdb/image?path=${encodeURIComponent(person.profile_path)}&size=w185`} alt="" /> : <div className="cast-placeholder" aria-hidden="true">👤</div>}<p className="cast-name">{person.name}</p><p className="cast-character">{person.character || ''}</p></button>)}</div></section>}
-      </div>;
+        {continueStatus === 'loading' && <div className="continue-opening-state" role="status" aria-live="polite">Восстанавливаем просмотр с последней позиции…</div>}
+        {continueStatus === 'error' && <div className="continue-opening-state continue-opening-error" role="alert">Не удалось открыть сохранённый поток. Выберите источник просмотра ниже.</div>}
+      </section>
+      {error && <p className="title-inline-error" role="alert">{error}</p>}
+      {listItem?.status === 'watched' && <RatingPanel item={listItem} onRated={(m) => setListItem(m)} />}
+      <section className="title-people" aria-label="Актёры и съёмочная группа"><div className="title-section-heading"><div><span className="title-section-kicker">ЛЮДИ В КАДРЕ</span><h2>Актёрский состав</h2></div></div>{cast.length > 0 ? <div className="title-cast-track">{cast.map((person: Raw) => <button type="button" key={person.id || person.name} className="title-cast-card" onClick={() => person.id && navigate(`/person/${person.id}`)} disabled={!person.id} aria-label={`${person.name}${person.character ? ` — ${person.character}` : ''}`}><span className="title-cast-photo">{person.profile_path ? <img loading="lazy" decoding="async" src={imageUrl(person.profile_path, 'w185')} alt="" onError={event => { event.currentTarget.hidden = true; }} /> : <Icon name="user" />}</span><strong>{person.name}</strong><small>{person.character || 'Актёр'}</small></button>)}</div> : <p className="title-empty">Информация об актёрах пока недоступна.</p>}{leadCrew.length > 0 && <div className="title-crew"><h3>Съёмочная группа</h3><div>{leadCrew.map((person: Raw) => person.id ? <Link key={`${person.id}-${person.job || 'creator'}`} to={`/person/${person.id}`}><strong>{person.name}</strong><span>{person.job === 'Director' ? 'Режиссёр' : person.job === 'Creator' ? 'Создатель' : person.job === 'Writer' || person.job === 'Screenplay' ? 'Сценарий' : 'Продюсер'}</span></Link> : <span key={person.name}><strong>{person.name}</strong><span>{person.job || 'Создатель'}</span></span>)}</div></div>}</section>
+      <section className="title-related" aria-label="Похожие фильмы и сериалы"><span className="title-section-kicker">ДЛЯ СЛЕДУЮЩЕГО ВЕЧЕРА</span>{similarState === 'ready' ? <MovieRow title={movie.mediaType === 'tv' ? 'Похожие сериалы' : 'Похожие фильмы'} movies={similar} showActions={false} /> : <><h2>{movie.mediaType === 'tv' ? 'Похожие сериалы' : 'Похожие фильмы'}</h2><p className="title-empty" role={similarState === 'loading' ? 'status' : undefined}>{similarState === 'loading' ? 'Подбираем похожее…' : similarState === 'error' ? 'Не удалось загрузить похожие произведения.' : 'Похожих произведений пока нет.'}</p></>}</section>
+    </div>
+    {playbackItem && <Suspense fallback={<PlayerLoading />}><JellyfinPlayer mediaType={movie.mediaType} tmdbId={movie.id} imdbId={movie.imdbId || details.external_ids?.imdb_id || details.imdb_id} season={playbackItem.season} episode={playbackItem.episode} itemId={playbackItem.id} title={playbackItem.title} seriesTitle={movie.title} seriesId={playbackItem.seriesId} poster={movie.backdrop || movie.poster} onEpisodeChange={(episode) => setPlaybackItem({ id: episode.id, title: episode.name, seriesId: playbackItem.seriesId, seasonId: episode.seasonId, season: episode.season, episode: episode.episode })} onClose={() => setPlaybackItem(null)} /></Suspense>}
+    {phantomPlayback && <Suspense fallback={<PlayerLoading />}><PhantomPlayer url={phantomPlayback.playback.url} source={phantomPlayback.playback.source} strictSource={phantomPlayback.strictSource} subtitleUrl={phantomPlayback.playback.subtitle?.url} subtitlesAuto={Boolean(user?.english_subtitles_enabled)} resumeKey={phantomPlayback.resumeKey} tmdbId={movie.id} imdbId={movie.imdbId || details.external_ids?.imdb_id || details.imdb_id} mediaType={movie.mediaType} season={phantomPlayback.season} episode={phantomPlayback.episode} translationId={phantomPlayback.translationId} title={movie.title} episodeTitle={phantomPlayback.episodeTitle} poster={movie.backdrop || movie.poster} onPreviousEpisode={phantomPlayback.onPreviousEpisode} previousEpisodeLabel={phantomPlayback.previousEpisodeLabel} onNextEpisode={phantomPlayback.onNextEpisode} nextEpisodeLabel={phantomPlayback.nextEpisodeLabel} onClose={() => setPhantomPlayback(null)} /></Suspense>}
+    {statusDialog && <Modal className="status-dialog" title={statusDialog === 'want_to_watch' ? 'Хочу посмотреть' : statusDialog === 'watched' ? 'Отметить просмотренным' : 'Не интересно'} onClose={() => setStatusDialog(null)}>{statusDialog === 'watched' ? <WatchedDialog busy={busy} onClose={() => setStatusDialog(null)} onSubmit={(rating, notes) => void changeStatus('watched', rating || undefined, notes)} /> : <div className="dialog-actions"><button className="primary-button" disabled={busy} onClick={() => void changeStatus(statusDialog)}>Подтвердить</button><button className="secondary-button" onClick={() => setStatusDialog(null)}>Отмена</button></div>}</Modal>}
+  </div>;
 }
 
 function PlayerLoading() { return <div className="modal-backdrop"><div className="glass-panel player-loading" role="status">Загружаем плеер…</div></div>; }
@@ -231,7 +305,7 @@ function SourcesPanel({ movie, details, streamingLink, torrents, torrentOptions,
     <div className="section-heading"><h2>Источники просмотра</h2><span className="muted">{sourceBusy ? 'Добавляем в TorrServer…' : 'доступные сервисы'}</span></div>
     <TrailerButton movie={movie} />
     {!authenticated ? <div className="guest-playback-note"><p>Войдите, чтобы открыть источники просмотра и синхронизировать прогресс.</p><Link className="primary-button" to={`/login?next=/${movie.mediaType}/${movie.id}`}>Войти</Link></div> : <div className="authenticated-sources">
-    {jellyfinEnabled && <JellyfinAvailability movie={movie} onWatch={onWatch} activePlayback={activePlayback} />}
+    {jellyfinEnabled && <JellyfinAvailability movie={movie} onWatch={onWatch} activePlayback={activePlayback} approxMinutes={Number(details.episode_run_time?.[0]) || undefined} />}
     <PhantomAvailability movie={movie} details={details} onWatch={onPhantomWatch} onStart={onPhantomStart} />
     {movie.mediaType === 'tv' && <div className="torrent-season"><label>Сезон для поиска:</label><select value={selectedSeason} onChange={(event) => onSeasonChange(Number(event.target.value))}>{Array.from({ length: movie.seasons || 10 }, (_, index) => index + 1).map((number) => <option key={number} value={number}>Сезон {number}</option>)}</select></div>}
     <div className="torrent-filters"><select aria-label="Разрешение" value={torrentOptions.resolution} onChange={(event) => onTorrentOptionsChange({ ...torrentOptions, resolution: event.target.value })}><option value="">Любое качество</option>{['2160p', '1440p', '1080p', '720p', '576p', '480p'].map((value) => <option key={value} value={value}>{value}</option>)}</select><select aria-label="Сортировка" value={torrentOptions.sort} onChange={(event) => onTorrentOptionsChange({ ...torrentOptions, sort: event.target.value as typeof torrentOptions.sort })}><option value="best">Лучшие релизы</option><option value="quality">По качеству</option><option value="seeders">По сидам</option><option value="size">По размеру</option></select><label><input type="checkbox" checked={torrentOptions.russianAudio} onChange={(event) => onTorrentOptionsChange({ ...torrentOptions, russianAudio: event.target.checked })} /> Русская озвучка</label><label><input type="checkbox" checked={torrentOptions.subtitles} onChange={(event) => onTorrentOptionsChange({ ...torrentOptions, subtitles: event.target.checked })} /> Субтитры</label><label><input type="checkbox" checked={torrentOptions.hdr} onChange={(event) => onTorrentOptionsChange({ ...torrentOptions, hdr: event.target.checked })} /> HDR</label></div>
@@ -256,6 +330,40 @@ function TrailerButton({ movie }: { movie: Movie }) {
   return <div className="trailer-action"><button className="secondary-button" onClick={() => void show()}>▶ Трейлер</button>{open && <div className="trailer-modal"><button className="modal-close" onClick={() => setOpen(false)}>×</button>{loading ? <p>Ищем лучший трейлер…</p> : trailer ? <TrailerPlayer mediaType={movie.mediaType} tmdbId={movie.id} trailer={trailer} onTrailerChange={setTrailer} /> : <p>{message || 'Трейлер не найден'}</p>}</div>}</div>;
 }
 
+type EpisodeCardItem = { key: string; episode: number; name: string };
+
+function EpisodeRail({ movie, season, items, selected, onSelect, approxMinutes }: { movie: Movie; season: number; items: EpisodeCardItem[]; selected: string; onSelect: (key: string) => void; approxMinutes?: number }) {
+  const [progress, setProgress] = useState<Record<number, { position: number; duration: number; completed: boolean }>>({});
+  useEffect(() => {
+    let active = true;
+    setProgress({});
+    if (!season || !items.length) return () => { active = false; };
+    void (async () => {
+      const queue = [...new Set(items.map(item => item.episode).filter(number => number > 0))];
+      const positions: Record<number, { position: number; duration: number; completed: boolean }> = {};
+      await Promise.all(Array.from({ length: Math.min(5, queue.length) }, async () => {
+        while (queue.length && active) {
+          const number = queue.shift();
+          if (!number) continue;
+          try {
+            const saved = await api.streaming.phantomProgress({ tmdbId: movie.id, mediaType: 'tv', season, episode: number });
+            positions[number] = { position: saved.position, duration: saved.duration, completed: saved.completed };
+          } catch { /* A failed progress lookup must not block episode selection. */ }
+        }
+      }));
+      if (active) setProgress(positions);
+    })();
+    return () => { active = false; };
+  }, [movie.id, season, items]);
+
+  if (!items.length) return <p className="title-episode-empty">Серий для этого сезона пока нет.</p>;
+  return <div className="title-episode-section"><div className="title-episode-heading"><span className="title-section-kicker">ВЫБЕРИТЕ СЕРИЮ</span><h3>Сезон {season}</h3></div><div className="title-episode-list">{items.map(item => {
+    const saved = progress[item.episode];
+    const percent = saved?.duration > 0 ? Math.min(100, Math.round(saved.position / saved.duration * 100)) : 0;
+    return <button type="button" key={item.key} className={`title-episode-card ${selected === item.key ? 'selected' : ''}`} aria-pressed={selected === item.key} onClick={() => onSelect(item.key)}><span className="title-episode-image"><Icon name="film" />{movie.backdrop && <img src={movie.backdrop} alt="" loading="lazy" onError={event => { event.currentTarget.hidden = true; }} />}{saved?.completed && <span className="title-episode-done"><Icon name="check" /></span>}</span><span className="title-episode-copy"><span className="title-episode-number">СЕРИЯ {item.episode}</span><strong>{item.name}</strong><small>{approxMinutes && approxMinutes > 0 ? `≈ ${approxMinutes} мин` : 'Время не указано'}{saved?.completed ? ' · Просмотрено' : percent > 2 ? ` · Продолжить ${percent}%` : ''}</small>{percent > 2 && !saved?.completed && <span className="title-episode-progress"><i style={{ width: `${percent}%` }} /></span>}</span><Icon name="play" className="title-episode-play" /></button>;
+  })}</div></div>;
+}
+
 function PhantomAvailability({ movie, details, onWatch, onStart }: { movie: Movie; details: Raw; onWatch: (playback: PhantomWatchRequest) => void; onStart: () => void }) {
   const [state, setState] = useState<'idle' | 'checking' | 'missing' | 'found' | 'error'>('idle');
   const [voices, setVoices] = useState<{ id: string; name: string; quality?: string }[]>([]);
@@ -278,8 +386,8 @@ function PhantomAvailability({ movie, details, onWatch, onStart }: { movie: Movi
     const requestId = ++selectionRequestRef.current;
     const requestedSource = sourceOverride;
     setSeason(nextSeason); setVoices([]); setTranslationId(''); setEpisodes([]); setEpisode(0); setLoadingSelection(true);
-    try { const result = await api.streaming.phantomVoices({ ...metadata, title: movie.title, tmdbId: movie.id, season: nextSeason, source: requestedSource }); if (requestId !== selectionRequestRef.current) return; setOnlineSource(result.source); setVoices(result.voices); const first = result.voices[0]?.id || ''; setTranslationId(first); if (first) { const episodesResult = await api.streaming.phantomEpisodes({ ...metadata, season: nextSeason, translationId: first, source: result.source }); if (requestId !== selectionRequestRef.current) return; setOnlineSource(episodesResult.source); episodeListsRef.current.set(`${episodesResult.source}:${first}:${nextSeason}`, episodesResult.episodes); setEpisodes(episodesResult.episodes); setEpisode(episodesResult.episodes[0]?.episode || 0); } }
-    catch { if (requestId === selectionRequestRef.current) setState('error'); } finally { if (requestId === selectionRequestRef.current) setLoadingSelection(false); }
+    try { const result = await api.streaming.phantomVoices({ ...metadata, title: movie.title, tmdbId: movie.id, season: nextSeason, source: requestedSource }); if (requestId !== selectionRequestRef.current) return false; setOnlineSource(result.source); setVoices(result.voices); const first = result.voices[0]?.id || ''; setTranslationId(first); if (first) { const episodesResult = await api.streaming.phantomEpisodes({ ...metadata, season: nextSeason, translationId: first, source: result.source }); if (requestId !== selectionRequestRef.current) return false; setOnlineSource(episodesResult.source); episodeListsRef.current.set(`${episodesResult.source}:${first}:${nextSeason}`, episodesResult.episodes); setEpisodes(episodesResult.episodes); setEpisode(episodesResult.episodes[0]?.episode || 0); } return true; }
+    catch { if (requestId === selectionRequestRef.current) setState('error'); return false; } finally { if (requestId === selectionRequestRef.current) setLoadingSelection(false); }
   };
   const check = async () => {
     setState('checking');
@@ -288,7 +396,7 @@ function PhantomAvailability({ movie, details, onWatch, onStart }: { movie: Movi
       if (!result.available) { setState(result.unavailable ? 'error' : 'missing'); return; }
       setOnlineSource(result.source);
       if (movie.mediaType === 'movie') { setVoices(result.voices || []); setTranslationId(result.voices?.[0]?.id || ''); }
-      else { const nextSeasons = result.seasons || []; setSeasons(nextSeasons); if (nextSeasons[0]) await loadVoices(nextSeasons[0], result.source); }
+      else { const nextSeasons = result.seasons || []; setSeasons(nextSeasons); if (nextSeasons[0] && !await loadVoices(nextSeasons[0], result.source)) return; }
       setState('found');
     } catch { setState('error'); }
   };
@@ -330,11 +438,13 @@ function PhantomAvailability({ movie, details, onWatch, onStart }: { movie: Movi
       <label><span>Серия</span><select value={episode} onChange={(event) => setEpisode(Number(event.target.value))} disabled={loadingSelection || !episodes.length}>{episodes.map((item) => <option key={item.episode} value={item.episode}>{item.episode}. {item.name}</option>)}</select></label>
     </div>}
     {state === 'found' && movie.mediaType === 'movie' && <div className="jellyfin-selectors"><label><span>Озвучка</span><select value={translationId} onChange={(event) => setTranslationId(event.target.value)}>{voices.map((voice) => <option key={voice.id} value={voice.id}>{voice.name}{voice.quality ? ` · ${voice.quality}` : ''}</option>)}</select></label></div>}
+    {state === 'found' && movie.mediaType === 'movie' && !voices.length && <p className="title-episode-empty">Доступных озвучек пока нет.</p>}
+    {state === 'found' && movie.mediaType === 'tv' && <EpisodeRail movie={movie} season={season} items={episodes.map(item => ({ key: String(item.episode), episode: item.episode, name: item.name }))} selected={String(episode)} onSelect={value => setEpisode(Number(value))} approxMinutes={Number(details.episode_run_time?.[0]) || undefined} />}
     {state === 'found' && <button className="primary-button jellyfin-watch" disabled={starting || !translationId || (movie.mediaType === 'tv' && (!season || !episode || loadingSelection))} onClick={() => void start()}><Icon name="play" /> {starting ? 'Запускаем…' : 'Смотреть онлайн'}</button>}
   </section>;
 }
 
-function JellyfinAvailability({ movie, onWatch, activePlayback }: { movie: Movie; onWatch: (item: PlaybackItem) => void; activePlayback: PlaybackItem | null }) {
+function JellyfinAvailability({ movie, onWatch, activePlayback, approxMinutes }: { movie: Movie; onWatch: (item: PlaybackItem) => void; activePlayback: PlaybackItem | null; approxMinutes?: number }) {
   const [state, setState] = useState<'idle' | 'checking' | 'missing' | 'found' | 'error'>('idle');
   const [itemId, setItemId] = useState('');
   const [itemTitle, setItemTitle] = useState('');
@@ -343,20 +453,23 @@ function JellyfinAvailability({ movie, onWatch, activePlayback }: { movie: Movie
   const [episodes, setEpisodes] = useState<JellyfinEpisode[]>([]);
   const [episodeId, setEpisodeId] = useState('');
   const [loadingEpisodes, setLoadingEpisodes] = useState(false);
+  const episodesRequestRef = useRef(0);
 
   useEffect(() => {
     setState('idle'); setItemId(''); setItemTitle(''); setSeasons([]); setSeasonId(''); setEpisodes([]); setEpisodeId('');
   }, [movie.id, movie.mediaType]);
 
   const loadEpisodes = async (seriesId: string, nextSeasonId: string, preferredEpisodeId?: string) => {
+    const requestId = ++episodesRequestRef.current;
     setSeasonId(nextSeasonId); setEpisodes([]); setEpisodeId(''); setLoadingEpisodes(true);
     try {
       const result = await api.streaming.jellyfinEpisodes(seriesId, nextSeasonId, movie.id);
+      if (requestId !== episodesRequestRef.current) return;
       setEpisodes(result.episodes);
       setEpisodeId(result.episodes.some((episode) => episode.id === preferredEpisodeId) ? preferredEpisodeId! : (result.episodes[0]?.id || ''));
     } catch {
-      setState('error');
-    } finally { setLoadingEpisodes(false); }
+      if (requestId === episodesRequestRef.current) setState('error');
+    } finally { if (requestId === episodesRequestRef.current) setLoadingEpisodes(false); }
   };
 
   useEffect(() => {
@@ -396,6 +509,7 @@ function JellyfinAvailability({ movie, onWatch, activePlayback }: { movie: Movie
       <label><span>Сезон</span><select value={seasonId} onChange={(event) => void loadEpisodes(itemId, event.target.value)} disabled={!seasons.length || loadingEpisodes}>{seasons.length ? seasons.map((season) => <option key={season.id} value={season.id}>{season.name}</option>) : <option>Нет доступных сезонов</option>}</select></label>
       <label><span>Серия</span><select value={episodeId} onChange={(event) => setEpisodeId(event.target.value)} disabled={loadingEpisodes || !episodes.length}><option value="">{loadingEpisodes ? 'Загружаем серии…' : 'Выберите серию'}</option>{episodes.map((episode) => <option key={episode.id} value={episode.id}>{episodeLabel(episode)}</option>)}</select></label>
     </div>}
+    {state === 'found' && movie.mediaType === 'tv' && !loadingEpisodes && <EpisodeRail movie={movie} season={seasons.find(item => item.id === seasonId)?.number || selectedEpisode?.season || 0} items={episodes.map(item => ({ key: item.id, episode: item.episode, name: item.name }))} selected={episodeId} onSelect={setEpisodeId} approxMinutes={approxMinutes} />}
     {state === 'found' && <button className="primary-button jellyfin-watch" disabled={!watchId || loadingEpisodes} onClick={() => onWatch({ id: watchId, title: watchTitle, seriesId: movie.mediaType === 'tv' ? itemId : undefined, seasonId: selectedEpisode?.seasonId, season: selectedEpisode?.season, episode: selectedEpisode?.episode })}><Icon name="play" /> Смотреть</button>}
   </section>;
 }

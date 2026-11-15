@@ -77,6 +77,8 @@ test('watched confirmation supports an optional rating and Escape', async ({ pag
 
 test('player code is loaded only after playback is requested', async ({ page }) => {
   signedIn = true;
+  // This test checks lazy loading; its fixture URL is deliberately not playable.
+  await page.addInitScript(() => { HTMLMediaElement.prototype.play = () => Promise.resolve(); });
   const scripts: string[] = [];
   page.on('response', response => { if (response.request().resourceType() === 'script') scripts.push(response.url()); });
   await page.goto('/movie/550');
