@@ -97,6 +97,17 @@ test('hero Continue retains the saved VideoHUB source', async ({ page }) => {
   await expect.poll(() => requests.find(item => item.path === '/api/streaming/phantom/playback')?.body).toMatchObject({ source: 'videohub', strict_source: true, translation_id: 'voice-1' });
 });
 
+test('online series keeps the selected source and episode without a previous action', async ({ page }) => {
+  const requests = await mockTitle(page);
+  await page.goto('/tv/1399');
+  await page.getByRole('button', { name: 'Проверить онлайн' }).click();
+  await page.getByRole('button', { name: /СЕРИЯ 2.*Эпизод 2/ }).click();
+  await page.getByRole('button', { name: 'Смотреть онлайн' }).click();
+  await expect(page.getByRole('dialog', { name: /Онлайн-просмотр/ })).toBeVisible();
+  await expect(page.locator('button[aria-label="Предыдущая серия"]:enabled')).toHaveCount(0);
+  await expect.poll(() => requests.find(item => item.path === '/api/streaming/phantom/playback')?.body).toMatchObject({ source: 'phantom', season: 1, episode: 2 });
+});
+
 test('missing TMDB fields and similar results render honest empty states', async ({ page }) => {
   await mockTitle(page, { empty: true, similarError: true });
   await page.goto('/tv/1399');
