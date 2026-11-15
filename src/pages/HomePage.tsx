@@ -15,26 +15,26 @@ function formatTime(seconds: number) {
   return hours ? `${hours} ч ${String(minutes).padStart(2, '0')} мин` : `${minutes} мин`;
 }
 
-function ContinueWatching({ items, onRemove, onPlay, openingKey }: { items: ContinueItem[]; onRemove: (item: ContinueItem) => void; onPlay: (item: ContinueItem) => void; openingKey: string | null }) {
-  if (!items.length) return null;
+function ContinueWatching({ items, loading, onRemove, onPlay, openingKey }: { items: ContinueItem[]; loading: boolean; onRemove: (item: ContinueItem) => void; onPlay: (item: ContinueItem) => void; openingKey: string | null }) {
   return <section className="movie-row continue-section" aria-label="Продолжить просмотр">
-    <div className="section-heading"><h2>Продолжить просмотр</h2></div>
+    <div className="section-heading"><div><span className="netflix-home-kicker">ВАША ИСТОРИЯ</span><h2>Продолжить просмотр</h2></div></div>
+    {loading ? <p className="netflix-home-inline-state" role="status">Загружаем историю просмотров…</p> : items.length === 0 ? <p className="netflix-home-inline-state">Здесь появятся фильмы и сериалы, которые вы начали смотреть.</p> :
     <div className="movie-row-track continue-row-track">
       {items.map((item) => {
         const percent = item.duration > 0 ? Math.max(0, Math.min(100, item.position / item.duration * 100)) : 0;
-        const episode = item.mediaType === 'tv' && item.season && item.episode ? `S${String(item.season).padStart(2, '0')}E${String(item.episode).padStart(2, '0')}` : '';
-        const time = item.duration > 0 ? `${formatTime(item.position)} / ${formatTime(item.duration)}` : formatTime(item.position);
+        const episode = item.mediaType === 'tv' && item.season && item.episode ? `${item.season} сезон · ${item.episode} серия` : '';
+        const time = item.duration > 0 ? `Осталось ${formatTime(item.duration - item.position)}` : `На ${formatTime(item.position)}`;
         const key = `${item.mediaType}-${item.tmdbId}-${item.season || 0}-${item.episode || 0}`;
         const opening = openingKey === key;
-        return <article className="continue-card glass-panel" key={key}>
+        return <article className="continue-card" key={key}>
           <button className="continue-remove" type="button" onClick={() => onRemove(item)} aria-label={`Убрать «${item.movie.title}» из продолжения просмотра`}>×</button>
           <button className="continue-card-link" type="button" onClick={() => onPlay(item)} disabled={opening} aria-busy={opening} aria-label={`Продолжить: ${item.movie.title}${episode ? `, ${episode}` : ''}`}>
-          <div className="continue-image">{item.movie.poster ? <img src={item.movie.poster} alt="" loading="lazy" decoding="async" /> : <span className="poster-placeholder"><Icon name="film" /></span>}<span className="play-float"><Icon name="play" /></span><span className="watch-progress"><i style={{ width: `${percent}%` }} /></span></div>
-          <div className="continue-copy"><strong>{item.movie.title}</strong><small>{[episode, time].filter(Boolean).join(' · ')}</small><span className="continue-watch">{opening ? 'Открываем…' : <>Продолжить <Icon name="right" /></>}</span></div>
+          <div className="continue-image">{item.movie.backdrop || item.movie.poster ? <img src={item.movie.backdrop || item.movie.poster} alt="" loading="lazy" decoding="async" /> : <span className="poster-placeholder"><Icon name="film" /></span>}<span className="play-float"><Icon name="play" /></span><span className="watch-progress" role="progressbar" aria-label={`Просмотрено: ${item.movie.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)}><i style={{ width: `${percent}%` }} /></span></div>
+          <div className="continue-copy"><strong>{item.movie.title}</strong><small>{[episode, time].filter(Boolean).join(' · ')}</small><span className="continue-watch">{opening ? 'Открываем…' : <>Смотреть дальше <Icon name="right" /></>}</span></div>
           </button>
         </article>;
       })}
-    </div>
+    </div>}
   </section>;
 }
 
@@ -47,6 +47,7 @@ export function HomePage() {
     await api.lists.add(movie.id, movie.mediaType);
   };
   const [heroes, setHeroes] = useState<Movie[]>([]);
+  const [heroLoading, setHeroLoading] = useState(true);
   const [heroIndex, setHeroIndex] = useState(0);
   const [heroEpoch, setHeroEpoch] = useState(0);
   const [popular, setPopular] = useState<Movie[]>([]);
@@ -65,6 +66,7 @@ export function HomePage() {
   const [streamingUnavailable, setStreamingUnavailable] = useState(false);
   const [want, setWant] = useState<Movie[]>([]);
   const [continueWatching, setContinueWatching] = useState<ContinueItem[]>([]);
+  const [continueLoading, setContinueLoading] = useState(false);
   const [recommended, setRecommended] = useState<Movie[]>([]);
   const [genres, setGenres] = useState<Genre[]>([]);
   const [error, setError] = useState('');
@@ -97,22 +99,30 @@ export function HomePage() {
   useEffect(() => {
     let cancelled = false;
     setError('');
+    setHeroLoading(true);
     setHeroes([]);
     setHeroIndex(0);
     let coreFailures = 0;
+    let coreSettled = 0;
+    let hasFeatured = false;
+    const coreFinished = () => { coreSettled += 1; if (coreSettled === 2 && !cancelled) setHeroLoading(false); };
     const setFallbackHero = (movies: Movie[]) => {
       if (!movies.length || cancelled) return;
       setHeroes(current => current.length ? current : movies.slice(0, 1));
     };
     const coreFailed = (requestError: unknown) => {
       coreFailures += 1;
-      if (coreFailures === 2 && !cancelled) setError(requestError instanceof Error ? requestError.message : 'Не удалось загрузить каталог');
+      if (coreFailures === 2 && !cancelled && !hasFeatured) setError(requestError instanceof Error ? requestError.message : 'Не удалось загрузить каталог');
     };
 
     void api.home.featured().then(data => {
-      if (!cancelled && data.results.length) setHeroes(tmdbListToMovies(data.results, 'movie'));
+      if (!cancelled && data.results.length) {
+        hasFeatured = true;
+        setError('');
+        setHeroes(tmdbListToMovies(data.results, 'movie'));
+      }
     }).catch(() => {});
-    void api.tmdb.trending('movie').then(data => setFallbackHero(tmdbListToMovies(data.results, 'movie'))).catch(coreFailed);
+    void api.tmdb.trending('movie').then(data => setFallbackHero(tmdbListToMovies(data.results, 'movie'))).catch(coreFailed).finally(coreFinished);
     void api.tmdb.popular().then(data => {
       if (cancelled) return;
       const movies = tmdbListToMovies(data.results, 'movie');
@@ -121,7 +131,7 @@ export function HomePage() {
       void api.tmdb.genres().then(genreData => {
         if (!cancelled) setGenres((genreData.movie || []).slice(0, 8).map(genre => ({ id: String(genre.id), name: genre.name, image: toMovie(data.results.find(item => item.genre_ids?.includes(genre.id))).poster, href: `/catalog?type=movie&genre=${genre.id}` })));
       }).catch(() => {});
-    }).catch(coreFailed);
+    }).catch(coreFailed).finally(coreFinished);
     void api.tmdb.trending('tv').then(data => { if (!cancelled) setTvTrending(tmdbListToMovies(data.results, 'tv').slice(0, 10)); }).catch(() => {});
     void api.tmdb.nowPlaying().then(data => { if (!cancelled) setCinema(tmdbListToMovies(data.results, 'movie').slice(0, 10)); }).catch(() => {});
     void api.tmdb.upcoming().then(data => { if (!cancelled) setUpcoming(tmdbListToMovies(data.results, 'movie').slice(0, 10)); }).catch(() => {});
@@ -172,40 +182,42 @@ export function HomePage() {
       setRecommended([]);
       setWant([]);
       setContinueWatching([]);
+      setContinueLoading(false);
       return () => { cancelled = true; };
     }
     void api.recommendations.get().then(recs => { if (!cancelled) setRecommended(recs.recommendations?.map(recommendationToMovie).filter((item) => item.mediaType === 'movie').slice(0, 10) || []); }).catch(() => {});
     void api.lists.get('want_to_watch', { compact: 1 }).then(data => { if (!cancelled) setWant(data.items.map(listItemToMovie).slice(0, 10)); }).catch(() => {});
+    setContinueLoading(true);
     void api.streaming.phantomContinue().then(async ({ items }) => {
       const resolved = await Promise.all(items.map(async (item) => {
         try { return { ...item, movie: toMovie(await api.tmdb.detail(item.mediaType, item.tmdbId), item.mediaType) }; } catch { return null; }
       }));
       if (!cancelled) setContinueWatching(resolved.filter((item): item is ContinueItem => item !== null));
-    }).catch(() => { if (!cancelled) setContinueWatching([]); });
+    }).catch(() => { if (!cancelled) setContinueWatching([]); }).finally(() => { if (!cancelled) setContinueLoading(false); });
     return () => { cancelled = true; };
   }, [user, retry]);
 
   if (error) return <div className="empty-page glass-panel"><span className="empty-icon">!</span><h2>Каталог временно недоступен</h2><p>{error}</p><button className="secondary-button" onClick={() => setRetry(value => value + 1)}>Повторить</button></div>;
-  if (!hero) return <div className="empty-page glass-panel"><span className="empty-icon">◌</span><p>Загружаем каталог…</p></div>;
-  return <div className="home-page">
+  if (!hero) return heroLoading ? <div className="netflix-home-loading" role="status"><div /><p>Загружаем каталог…</p></div> : <div className="empty-page glass-panel"><span className="empty-icon">◌</span><h2>Пока нет подборок</h2><p>Попробуйте обновить каталог позже.</p><button className="secondary-button" onClick={() => setRetry(value => value + 1)}>Повторить</button></div>;
+  return <div className="home-page netflix-home">
     <div className="hero-carousel" aria-roledescription="carousel" aria-label="Новинки кино">
       <HeroMovie movie={hero} onAdd={add} className="hero-transition" key={hero.id} />
       {heroes.length > 1 && <><div className="hero-carousel-arrows" role="group" aria-label="Переключение новинок"><button type="button" onClick={() => selectHero(heroIndex - 1)} aria-label="Предыдущий фильм"><Icon name="left" /></button><button type="button" onClick={() => selectHero(heroIndex + 1)} aria-label="Следующий фильм"><Icon name="right" /></button></div><div className="hero-carousel-dots" role="tablist" aria-label="Выбор фильма">{heroes.map((movie, index) => <button key={movie.id} type="button" role="tab" aria-selected={heroIndex === index} className={heroIndex === index ? 'active' : ''} onClick={() => selectHero(index)} aria-label={`Показать: ${movie.title}`} />)}</div></>}
     </div>
-    {user && <Link className="today-cta glass-panel" to="/recommendations?today=1"><span className="prompt-orb">✦</span><span><small>ПЕРСОНАЛЬНЫЙ ПОДБОР</small><strong>Что посмотреть сегодня?</strong><em>Опишите настроение — KinoLike предложит пять сильных вариантов</em></span><b>Подобрать →</b></Link>}
-    {user && <ContinueWatching items={continueWatching} onRemove={(item) => void removeContinue(item)} onPlay={playContinue} openingKey={openingKey} />}
+    {user && <ContinueWatching items={continueWatching} loading={continueLoading} onRemove={(item) => void removeContinue(item)} onPlay={playContinue} openingKey={openingKey} />}
     {user && recommended.length > 0 && <MovieRow title="Рекомендации для вас" movies={recommended} action="Смотреть все" actionTo="/recommendations" showActions={false} />}
+    {user && <Link className="today-cta glass-panel" to="/recommendations?today=1"><span className="prompt-orb">✦</span><span><small>ПЕРСОНАЛЬНЫЙ ПОДБОР</small><strong>Что посмотреть сегодня?</strong><em>Опишите настроение — KinoLike предложит пять сильных вариантов</em></span><b>Подобрать →</b></Link>}
     {want.length > 0 && <MovieRow title="Из вашего списка" movies={want} action="Весь список" actionTo="/want" showActions={false} />}
     <section className="streaming-trending movie-row" aria-label="Что смотрят сейчас">
       <div className="section-heading"><h2>Что смотрят сейчас</h2><div className="streaming-tabs" role="tablist" aria-label="Стриминговый сервис">{streamingServices.map(service => <button key={service.id} type="button" role="tab" aria-selected={trendingService === service.id} className={trendingService === service.id ? 'active' : ''} onClick={() => setTrendingService(service.id)}>{service.label}</button>)}</div></div>
       {streamingLoading ? <p className="streaming-trending-state">Загружаем рейтинг…</p> : streamingTrending.length > 0 ? <MovieRow title={`Популярное на ${streamingServices.find(service => service.id === trendingService)?.label}`} movies={streamingTrending} className="streaming-trending-row" showActions={false} /> : <p className="streaming-trending-state">{streamingUnavailable ? 'Рейтинг этого сервиса пока недоступен. Попробуйте выбрать другой.' : 'В рейтинге пока нет подходящих фильмов и сериалов.'}</p>}
     </section>
-    <MovieRow title="Популярное сейчас" movies={popular} action="Все фильмы" actionTo="/catalog?collection=popular" showActions={false} />
+    {popular.length > 0 && <MovieRow title="Популярное сейчас" movies={popular} action="Все фильмы" actionTo="/catalog?collection=popular" showActions={false} />}
     {russianNew.length > 0 && <MovieRow title="Русские новинки" movies={russianNewType === 'all' ? russianNew : russianNew.filter(movie => movie.mediaType === russianNewType)} showActions={false} headingExtra={<div className="russian-new-tabs" role="group" aria-label="Тип русских новинок"><button type="button" className={russianNewType === 'all' ? 'active' : ''} onClick={() => setRussianNewType('all')}>Все</button><button type="button" className={russianNewType === 'movie' ? 'active' : ''} onClick={() => setRussianNewType('movie')}>Фильмы</button><button type="button" className={russianNewType === 'tv' ? 'active' : ''} onClick={() => setRussianNewType('tv')}>Сериалы</button></div>} />}
-    <MovieRow title="Сейчас в кино" movies={cinema} action="Все фильмы" actionTo="/catalog?collection=cinema" showActions={false} />
-    <MovieRow title="Сериалы в тренде" movies={tvTrending} action="Все сериалы" actionTo="/catalog?collection=tv" showActions={false} />
-    <section className="genres-section"><div className="section-heading"><h2>По настроению и жанру</h2><Link className="section-action" to="/catalog">Все жанры</Link></div><div className="genre-grid">{genres.map(genre => <GenreCard genre={genre} key={genre.id} />)}</div></section>
-    <MovieRow title="Фильмы с высоким рейтингом" movies={topRated} action="Все фильмы" actionTo="/catalog?collection=top" showActions={false} />
-    <MovieRow title="Скоро выйдут" movies={upcoming} action="Все премьеры" actionTo="/catalog?collection=upcoming" showActions={false} />
+    {cinema.length > 0 && <MovieRow title="Сейчас в кино" movies={cinema} action="Все фильмы" actionTo="/catalog?collection=cinema" showActions={false} />}
+    {tvTrending.length > 0 && <MovieRow title="Сериалы в тренде" movies={tvTrending} action="Все сериалы" actionTo="/catalog?collection=tv" showActions={false} />}
+    {genres.length > 0 && <section className="genres-section"><div className="section-heading"><h2>По настроению и жанру</h2><Link className="section-action" to="/catalog">Все жанры</Link></div><div className="genre-grid">{genres.map(genre => <GenreCard genre={genre} key={genre.id} />)}</div></section>}
+    {topRated.length > 0 && <MovieRow title="Фильмы с высоким рейтингом" movies={topRated} action="Все фильмы" actionTo="/catalog?collection=top" showActions={false} />}
+    {upcoming.length > 0 && <MovieRow title="Скоро выйдут" movies={upcoming} action="Все премьеры" actionTo="/catalog?collection=upcoming" showActions={false} />}
   </div>;
 }

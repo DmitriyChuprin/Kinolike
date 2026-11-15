@@ -1,0 +1,117 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const movies = [
+  { id: 157336, title: 'Интерстеллар', release_date: '2014-11-05', vote_average: 8.6, vote_count: 35000, overview: 'Путешествие за пределы известного мира в поисках нового дома для человечества.', poster_path: '/interstellar.jpg', backdrop_path: '/interstellar-wide.jpg', genres: [{ id: 878, name: 'Фантастика' }, { id: 18, name: 'Драма' }] },
+  { id: 872585, title: 'Оппенгеймер', release_date: '2023-07-19', vote_average: 8.1, poster_path: '/oppenheimer.jpg', backdrop_path: '/oppenheimer-wide.jpg' },
+  { id: 438631, title: 'Дюна', release_date: '2021-09-15', vote_average: 7.8, poster_path: '/dune.jpg', backdrop_path: '/dune-wide.jpg' },
+  { id: 550, title: 'Бойцовский клуб', release_date: '1999-10-15', vote_average: 8.4, poster_path: '/fight-club.jpg', backdrop_path: '/fight-club-wide.jpg' },
+];
+const tv = { id: 1399, name: 'Игра престолов', first_air_date: '2011-04-17', vote_average: 8.4, poster_path: '/thrones.jpg', backdrop_path: '/thrones-wide.jpg', number_of_seasons: 8 };
+const user = { id: 1, username: 'tester', email: 'test@example.com', is_admin: false, jellyfin_enabled: false, preferred_streaming_source: 'phantom' };
+
+function artwork(name: string) {
+  const palette = name.includes('interstellar') ? ['#1d3b51', '#7597a2', '#d4b88d'] : name.includes('dune') ? ['#442c24', '#bb7853', '#f0c396'] : name.includes('oppenheimer') ? ['#251e20', '#a14d30', '#e4ad70'] : ['#19232c', '#516d76', '#ad9b83'];
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700"><defs><linearGradient id="sky" x2="1" y2="1"><stop stop-color="${palette[0]}"/><stop offset=".55" stop-color="${palette[1]}"/><stop offset="1" stop-color="${palette[2]}"/></linearGradient><radialGradient id="glow"><stop stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="1200" height="700" fill="url(#sky)"/><circle cx="850" cy="220" r="270" fill="url(#glow)"/><path d="M0 520 Q180 430 360 520 T720 500 T1200 490 V700 H0" fill="#11171d" opacity=".55"/><path d="M0 620 Q230 510 470 620 T960 560 T1200 610 V700 H0" fill="#0a0e13" opacity=".6"/><circle cx="775" cy="415" r="52" fill="#0c1118" opacity=".65"/><path d="M715 700 Q720 470 775 465 Q850 475 865 700" fill="#0c1118" opacity=".65"/></svg>`;
+}
+
+async function mockHome(page: Page, options: { empty?: boolean; fail?: boolean; continueItem?: boolean } = {}) {
+  await page.route('**/api/**', route => {
+    const url = new URL(route.request().url());
+    const path = url.pathname;
+    const response = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (path === '/api/tmdb/image') return route.fulfill({ contentType: 'image/svg+xml', body: artwork(url.searchParams.get('path') || '') });
+    if (path === '/api/auth/me') return response({ user });
+    if (path === '/api/home/featured') return response({ results: options.empty || options.fail ? [] : movies.slice(0, 1) });
+    if (path === '/api/tmdb/trending/movie/week' || path === '/api/tmdb/movie/popular') return options.fail ? response({ error: 'Каталог недоступен' }, 503) : response({ results: options.empty ? [] : movies });
+    if (path === '/api/tmdb/trending/tv/week') return response({ results: options.empty ? [] : [tv] });
+    if (path === '/api/tmdb/movie/now_playing' || path === '/api/tmdb/movie/top_rated' || path === '/api/tmdb/movie/upcoming') return response({ results: options.empty ? [] : movies.slice(1) });
+    if (path === '/api/home/russian-new') return response({ results: [] });
+    if (path === '/api/tmdb/genres') return response({ movie: [], tv: [] });
+    if (path === '/api/trending/streaming') return response({ service: 'kion', items: [] });
+    if (path === '/api/recommendations') return response({ recommendations: [] });
+    if (path === '/api/lists') return response({ items: [] });
+    if (path === '/api/streaming/progress/continue') return response({ items: options.continueItem ? [{ tmdbId: 1399, mediaType: 'tv', season: 2, episode: 3, position: 1200, duration: 3600, translationId: 'voice-1', updatedAt: '2026-11-15T00:00:00Z', source: 'phantom' }] : [] });
+    if (path === '/api/tmdb/tv/1399') return response(tv);
+    if (path === '/api/streaming/phantom/check') return response({ available: false, seasons: [2], source: 'phantom' });
+    if (path === '/api/tmdb/search') return response({ results: [movies[0]], total_pages: 1, total_results: 1 });
+    return response({});
+  });
+}
+
+test('desktop and mobile layouts render real catalog fields without overflow', async ({ page }) => {
+  await mockHome(page, { continueItem: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Интерстеллар', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Продолжить просмотр' })).toBeVisible();
+  await expect(page.getByText('2 сезон · 3 серия')).toBeVisible();
+  await expect.poll(() => page.locator('.continue-image img').first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  expect(await page.locator('.hero-movie').evaluate(el => getComputedStyle(el).backgroundSize)).toBe('cover');
+  expect(await page.locator('.hero-movie').evaluate(el => getComputedStyle(el).backgroundImage)).toContain('/api/tmdb/image?path=');
+  await page.screenshot({ path: 'screenshots/netflix-desktop.png', fullPage: false });
+  await page.screenshot({ path: 'screenshots/netflix-desktop-full.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('button', { name: 'Открыть меню' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: 'screenshots/netflix-mobile.png', fullPage: false });
+  await page.screenshot({ path: 'screenshots/netflix-mobile-full.png', fullPage: true });
+  await page.getByRole('button', { name: 'Открыть меню' }).click();
+  await expect(page.getByRole('navigation', { name: 'Основная навигация' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Открыть меню' })).toBeVisible();
+});
+
+test('continue opens the saved series and episode', async ({ page }) => {
+  await mockHome(page, { continueItem: true });
+  await page.goto('/');
+  const episodeRequest = page.waitForRequest(request => new URL(request.url()).pathname === '/api/streaming/phantom/episodes');
+  await page.getByRole('button', { name: 'Продолжить: Игра престолов, 2 сезон · 3 серия' }).click();
+  await expect(page).toHaveURL(/\/tv\/1399$/);
+  await expect(page.getByRole('heading', { name: 'Игра престолов' })).toBeVisible();
+  const params = new URL((await episodeRequest).url()).searchParams;
+  expect(params.get('season')).toBe('2');
+  expect(params.get('translation_id')).toBe('voice-1');
+});
+
+test('empty catalog and failed catalog show recoverable states', async ({ page }) => {
+  await mockHome(page, { empty: true });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Пока нет подборок' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Повторить' })).toBeVisible();
+});
+
+test('failed catalog shows an error and retry', async ({ page }) => {
+  await mockHome(page, { fail: true });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Каталог временно недоступен' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Повторить' })).toBeVisible();
+});
+
+
+test('top navigation, search, and cards keep their routes', async ({ page }) => {
+  await mockHome(page);
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Фильмы', exact: true }).click();
+  await expect(page).toHaveURL(/\/catalog\?type=movie$/);
+  await page.goto('/');
+  await page.getByRole('combobox', { name: 'Поиск' }).fill('Интерстеллар');
+  await page.getByRole('combobox', { name: 'Поиск' }).press('Enter');
+  await expect(page).toHaveURL(/\/search\?q=/);
+  await page.goto('/');
+  await page.getByRole('region', { name: 'Фильмы: Популярное сейчас' }).getByRole('link', { name: /Интерстеллар/ }).click();
+  await expect(page).toHaveURL(/\/movie\/157336$/);
+});
+
+test('loading state is visible while catalog requests are pending', async ({ page }) => {
+  await mockHome(page);
+  const delayed = ['/api/home/featured', '/api/tmdb/trending/movie/week', '/api/tmdb/movie/popular'];
+  for (const path of delayed) {
+    await page.route(`**${path}`, async route => {
+      await new Promise(resolve => setTimeout(resolve, 900));
+      await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ results: movies }) });
+    });
+  }
+  await page.goto('/');
+  await expect(page.getByRole('status').getByText('Загружаем каталог…')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Интерстеллар', level: 1 })).toBeVisible();
+});
