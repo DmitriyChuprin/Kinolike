@@ -5,6 +5,7 @@ import { AppLayout, AuthProvider, LoadingPage, NotFoundPage, ProtectedRoute } fr
 import { ThemeProvider } from './theme';
 import './styles.css';
 import './glass.css';
+import './home-netflix.css';
 
 const HomePage = lazy(() => import('./pages/HomePage').then(module => ({ default: module.HomePage })));
 const CatalogPage = lazy(() => import('./pages/CatalogPage').then(module => ({ default: module.CatalogPage })));

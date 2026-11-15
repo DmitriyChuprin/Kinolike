@@ -1,0 +1,154 @@
+/* KinoLike's cinematic home. Scoped so catalog, detail, and player routes keep their styles. */
+.netflix-home-shell { display: block; padding: 0 0 80px; color: #f5f5f5; background: #101113; --muted: #b2b3b8; --faint: #85878d; --stroke: rgba(255,255,255,.16); }
+.netflix-home-shell .sidebar-wrap { display: none; }
+.netflix-home-shell .page-shell { padding: 0; }
+.netflix-home-shell .page-content { max-width: none; }
+.netflix-home-shell .route-breadcrumb { display: none; }
+.netflix-home-shell .topbar { position: absolute; top: 0; right: 0; left: 0; z-index: 12; display: flex; gap: clamp(20px, 2.7vw, 46px); min-height: 76px; padding: 0 clamp(24px, 4.5vw, 76px); margin: 0; background: linear-gradient(180deg, rgba(8,9,11,.92), rgba(8,9,11,.38) 76%, transparent); }
+.netflix-home-brand { display: flex; align-items: center; gap: 9px; flex: 0 0 auto; color: #fff; font-size: 22px; font-weight: 800; letter-spacing: -.055em; }
+.netflix-home-brand-mark { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 9px 9px 9px 3px; color: #fff; background: #e4524d; font-size: 21px; font-weight: 800; letter-spacing: -.1em; box-shadow: 0 5px 20px rgba(224,67,62,.28); }
+.netflix-home-nav { display: flex; gap: clamp(16px, 2vw, 31px); align-items: center; white-space: nowrap; }
+.netflix-home-nav a { color: #ced0d5; font-size: 13px; font-weight: 600; transition: color .2s ease; }
+.netflix-home-nav a:hover, .netflix-home-nav a.active { color: #fff; }
+.netflix-home-shell .topbar .search-bar { width: min(350px, 27vw); height: 39px; margin-left: auto; border: 1px solid rgba(255,255,255,.2); border-radius: 10px; background: rgba(11,12,15,.42); box-shadow: none; backdrop-filter: blur(14px); }
+.netflix-home-shell .topbar .search-bar::after, .netflix-home-shell .topbar .profile-chip::after { display: none; }
+.netflix-home-shell .topbar .search-bar input { color: #fff; font-size: 12px; }
+.netflix-home-shell .topbar .search-bar input::placeholder { color: #b3b5bb; }
+.netflix-home-shell .topbar .search-icon { color: #ebeced; }
+.netflix-home-shell .topbar .profile-chip { height: 39px; border-color: rgba(255,255,255,.2); background: rgba(11,12,15,.42); box-shadow: none; }
+.netflix-home-shell .topbar .profile-name { color: #f4f4f4; }
+.netflix-home-shell .topbar .avatar { color: #fff; border-color: rgba(255,255,255,.25); background: #e4524d; }
+.netflix-home { padding-bottom: 30px; }
+.netflix-home .hero-carousel { position: relative; background: #17191d; }
+.netflix-home .hero-movie { height: min(65vw, 690px); min-height: 535px; max-height: 82vh; align-items: end; border: 0; border-radius: 0; background-color: #17191d; background-position: center 34%; background-size: cover; background-repeat: no-repeat; box-shadow: none; backdrop-filter: none; }
+.netflix-home .hero-movie::after { display: none; }
+.netflix-home .hero-overlay { background: linear-gradient(90deg, rgba(7,8,10,.91) 0%, rgba(7,8,10,.66) 29%, rgba(7,8,10,.15) 65%, rgba(7,8,10,.08) 100%), linear-gradient(0deg, #101113 0%, rgba(16,17,19,.15) 48%, rgba(0,0,0,.17) 100%); }
+.netflix-home .hero-content { width: min(760px, 58%); max-width: none; padding: 0 0 clamp(118px, 11vw, 170px) clamp(24px, 5.5vw, 92px); }
+.netflix-home .hero-content h1 { margin-bottom: 16px; font-family: 'Manrope', system-ui, sans-serif; font-size: clamp(47px, 5.1vw, 80px); font-weight: 800; line-height: 1.02; letter-spacing: -.06em; text-wrap: balance; }
+.netflix-home .hero-content .eyebrow { margin-bottom: 12px; color: #f17971; font-size: 10px; letter-spacing: .2em; }
+.netflix-home .hero-tags { margin-bottom: 10px; }
+.netflix-home .hero-tags span { padding: 0; border: 0; border-radius: 0; color: #d3d5d8; background: none; font-size: 12px; backdrop-filter: none; }
+.netflix-home .hero-tags span + span::before { content: '•'; margin-right: 8px; color: #ef6a62; }
+.netflix-home .hero-meta { color: #ebeced; font-size: 12px; }
+.netflix-home .hero-description { max-width: 570px; margin: 18px 0 21px; color: #d3d4d7; font-size: 14px; line-height: 1.6; -webkit-line-clamp: 3; }
+.netflix-home .hero-actions { width: auto; gap: 10px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.netflix-home .hero-actions .primary-button { min-height: 45px; border-radius: 8px; color: #111; background: #f6f6f6; box-shadow: none; font-size: 13px; }
+.netflix-home .hero-actions .secondary-button { min-height: 45px; border: 1px solid rgba(255,255,255,.25); border-radius: 8px; color: #fff; background: rgba(76,79,85,.72); box-shadow: none; font-size: 13px; }
+.netflix-home .hero-actions .secondary-button:hover { background: rgba(110,112,116,.82); }
+.netflix-home .hero-side-note { display: none; }
+.netflix-home .hero-carousel-arrows { right: clamp(24px, 5.5vw, 92px); bottom: 125px; }
+.netflix-home .hero-carousel-arrows button { background: rgba(8,9,11,.62); }
+.netflix-home .hero-carousel-dots { right: auto; left: clamp(24px, 5.5vw, 92px); bottom: 126px; max-width: 45%; }
+.netflix-home .hero-carousel-dots button { width: 20px; height: 3px; border: 0; border-radius: 3px; background: #fff; opacity: .42; }
+.netflix-home .hero-carousel-dots button.active { width: 32px; height: 3px; border: 0; background: #e4524d; opacity: 1; }
+.netflix-home > .movie-row, .netflix-home > .genres-section, .netflix-home > .streaming-trending { position: relative; z-index: 2; margin: 0 0 35px; padding: 0 clamp(24px, 5.5vw, 92px); }
+.netflix-home > .continue-section { margin-top: -92px; }
+.netflix-home .section-heading { margin: 0 0 15px; }
+.netflix-home .section-heading h2 { color: #fafafa; font-family: 'Manrope', system-ui, sans-serif; font-size: clamp(20px, 2vw, 27px); font-weight: 750; letter-spacing: -.04em; }
+.netflix-home-kicker { display: block; margin: 0 0 6px; color: #ef7971; font-size: 10px; font-weight: 800; letter-spacing: .16em; }
+.netflix-home .section-action { color: #b7b8bc; font-size: 12px; }
+.netflix-home .section-action:hover { color: #fff; }
+.netflix-home .section-action span { color: #ee6e67; }
+.netflix-home .movie-row-track { grid-auto-columns: clamp(155px, 15vw, 220px); gap: 14px; overflow-x: auto; padding: 3px 1px 17px; scroll-behavior: smooth; scroll-snap-type: x mandatory; }
+.netflix-home .movie-card, .netflix-home .movie-card.compact { overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.netflix-home .movie-card:hover { z-index: 3; transform: translateY(-5px) scale(1.025); box-shadow: none; }
+.netflix-home .poster-wrap { aspect-ratio: .72; overflow: hidden; border-radius: 9px; background: #292b30; box-shadow: 0 10px 22px rgba(0,0,0,.22); }
+.netflix-home .poster-wrap img { width: 100%; height: 100%; object-fit: cover; }
+.netflix-home .poster-shine { display: none; }
+.netflix-home .movie-card-body, .netflix-home .compact .movie-card-body { min-height: 0; margin: 0; padding: 10px 2px 2px; border: 0; color: #f4f4f4; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.netflix-home .movie-card h3, .netflix-home .compact .movie-card h3 { min-height: 0; margin-bottom: 5px; color: #f4f4f4; font-size: 13px; font-weight: 700; }
+.netflix-home .movie-meta, .netflix-home .movie-meta .rating { color: #acaeb3; font-size: 11px; }
+.netflix-home .rating-star { color: #e4524d; filter: none; }
+.netflix-home .movie-row-controls button { border-color: rgba(255,255,255,.2); background: rgba(43,45,50,.8); }
+.netflix-home .movie-row-controls button:hover:not(:disabled) { background: #e4524d; }
+.netflix-home .movie-row-track.continue-row-track { grid-auto-columns: clamp(255px, 27vw, 390px); gap: 15px; }
+.netflix-home .continue-card { overflow: hidden; padding: 0; border: 1px solid rgba(255,255,255,.12); border-radius: 10px; color: #f5f5f5; background: #202125; box-shadow: 0 18px 32px rgba(0,0,0,.26); }
+.netflix-home .continue-card:hover { transform: translateY(-5px); border-color: rgba(230,90,83,.52); }
+.netflix-home .continue-image { height: auto; aspect-ratio: 1.95; border-radius: 0; background: #292b30; }
+.netflix-home .continue-image img { filter: brightness(.78); }
+.netflix-home .play-float { width: 48px; height: 48px; background: rgba(8,9,11,.65); border: 1px solid #fff; font-size: 15px; }
+.netflix-home .watch-progress { right: 0; bottom: 0; left: 0; height: 4px; background: #55575b; }
+.netflix-home .watch-progress i { background: #e4524d; box-shadow: none; }
+.netflix-home .continue-copy { display: grid; gap: 3px; padding: 13px 16px 17px; }
+.netflix-home .continue-copy strong { font-size: 15px; }
+.netflix-home .continue-copy small { color: #b7b9bf; font-size: 11px; }
+.netflix-home .continue-watch { justify-content: flex-start; width: auto; margin: 7px 0 0; padding: 0; color: #ef8179; background: none; font-size: 11px; font-weight: 700; }
+.netflix-home .continue-remove { top: 10px; right: 10px; width: 28px; height: 28px; background: rgba(0,0,0,.7); }
+.netflix-home-inline-state { padding: 18px 20px; border: 1px solid #34363b; border-radius: 9px; color: #afb0b5; background: #202125; font-size: 12px; }
+.netflix-home .today-cta { width: calc(100% - 2 * clamp(24px, 5.5vw, 92px)); margin: 5px auto 38px; padding: 20px 25px; border: 1px solid rgba(255,255,255,.1); border-left: 3px solid #e4524d; border-radius: 9px; color: #fff; background: #1e2024; box-shadow: none; backdrop-filter: none; }
+.netflix-home .today-cta::after { display: none; }
+.netflix-home .today-cta small { color: #ed7770; }
+.netflix-home .today-cta strong { font-family: 'Manrope', system-ui, sans-serif; font-size: 20px; }
+.netflix-home .today-cta em { color: #b5b6bc; }
+.netflix-home .today-cta > b { color: #fff; }
+.netflix-home .prompt-orb { color: #fff; background: #e4524d; box-shadow: 0 5px 20px rgba(228,82,77,.25); }
+.netflix-home .streaming-trending { margin-bottom: 35px; }
+.netflix-home .streaming-trending-state { color: #abadb3; }
+.netflix-home .streaming-tabs button { border-color: #42444a; background: #24262b; color: #c5c6ca; }
+.netflix-home .streaming-tabs button.active { border-color: #e4524d; color: #fff; background: #9b3331; }
+.netflix-home .russian-new-tabs { background: #24262b; border-color: #42444a; }
+.netflix-home .russian-new-tabs button.active { background: #963a36; }
+.netflix-home .genre-grid { gap: 12px; }
+.netflix-home .genre-card { min-height: 92px; border: 1px solid #393b40; border-radius: 9px; background: #24262b; box-shadow: none; }
+.netflix-home .genre-card::after { display: none; }
+.netflix-home-loading { min-height: 72vh; background: #101113; }
+.netflix-home-loading > div { height: min(65vw, 690px); background: linear-gradient(100deg, #202125, #303137, #202125); background-size: 200% 100%; animation: netflix-home-shimmer 1.6s ease-in-out infinite; }
+.netflix-home-loading p { padding: 22px clamp(24px, 5.5vw, 92px); color: #b6b7bc; }
+@keyframes netflix-home-shimmer { to { background-position: -200% 0; } }
+@media (max-width: 900px) {
+  .netflix-home-shell .topbar { gap: 18px; padding: 0 25px; }
+  .netflix-home-nav { gap: 14px; }
+  .netflix-home-shell .topbar .search-bar { width: min(200px, 24vw); }
+  .netflix-home-shell .topbar .search-bar kbd { display: none; }
+  .netflix-home .hero-content { width: min(720px, 75%); }
+}
+@media (max-width: 760px) {
+  .netflix-home-shell { padding-bottom: 82px; }
+  .netflix-home-shell .sidebar-wrap { display: block; }
+  .netflix-home-shell .topbar { min-height: 60px; gap: 10px; padding: 0 16px; }
+  .netflix-home-shell .mobile-menu-button { display: grid; place-items: center; flex: 0 0 35px; width: 35px; height: 35px; border-radius: 8px; border: 1px solid rgba(255,255,255,.2); background: rgba(23,24,28,.65); }
+  .netflix-home-brand { gap: 6px; font-size: 17px; }
+  .netflix-home-brand-mark { width: 27px; height: 27px; font-size: 18px; }
+  .netflix-home-nav { display: none; }
+  .netflix-home-shell .topbar .search-bar { flex: 1; width: 0; max-width: none; margin-left: auto; }
+  .netflix-home-shell .topbar .profile-chip { width: 35px; padding: 2px; justify-content: center; }
+  .netflix-home .hero-movie { height: min(150vw, 600px); min-height: 490px; max-height: none; background-position: 58% center; }
+  .netflix-home .hero-overlay { background: linear-gradient(0deg, #101113 0%, rgba(12,13,16,.93) 21%, rgba(12,13,16,.38) 55%, rgba(12,13,16,.25) 100%); }
+  .netflix-home .hero-content { width: 100%; padding: 0 19px 93px; }
+  .netflix-home .hero-content h1 { font-size: clamp(37px, 10vw, 53px); }
+  .netflix-home .hero-description { margin: 12px 0 15px; font-size: 12px; -webkit-line-clamp: 2; }
+  .netflix-home .hero-tags { margin-bottom: 7px; }
+  .netflix-home .hero-carousel-dots { left: 19px; bottom: 65px; max-width: 55%; }
+  .netflix-home .hero-carousel-arrows { right: 18px; bottom: 53px; }
+  .netflix-home > .movie-row, .netflix-home > .genres-section, .netflix-home > .streaming-trending { padding: 0 18px; margin-bottom: 29px; }
+  .netflix-home > .continue-section { margin-top: -29px; }
+  .netflix-home .section-heading h2 { font-size: 20px; }
+  .netflix-home .movie-row-track { grid-auto-columns: 150px; gap: 11px; }
+  .netflix-home .movie-row-track.continue-row-track { grid-auto-columns: min(77vw, 315px); gap: 12px; }
+  .netflix-home .continue-card { display: block; }
+  .netflix-home .continue-image { height: auto; aspect-ratio: 1.95; }
+  .netflix-home .continue-copy { padding: 11px 13px 14px; }
+  .netflix-home .today-cta { width: calc(100% - 36px); margin: 0 auto 30px; padding: 16px; grid-template-columns: auto 1fr; gap: 10px; }
+  .netflix-home .today-cta > b { display: block; grid-column: 2; }
+  .netflix-home .today-cta strong { font-size: 16px; }
+  .netflix-home .today-cta em { line-height: 1.4; }
+  .netflix-home .streaming-trending > .section-heading { display: block; }
+  .netflix-home .streaming-tabs { margin-top: 10px; }
+  .netflix-home-shell .mobile-bottom-nav { border-color: #44464b; background: rgba(20,21,24,.94); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .netflix-home *, .netflix-home-shell .topbar * { animation-duration: .01ms !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
+/* The home remains dark for users with the site's light theme selected. */
+html[data-theme='light'] .netflix-home-shell { color: #f5f5f5; background: #101113; --muted: #b2b3b8; --faint: #85878d; }
+html[data-theme='light'] .netflix-home-shell .movie-card, html[data-theme='light'] .netflix-home-shell .glass-panel { background: transparent; }
+html[data-theme='light'] .netflix-home-shell .movie-card h3, html[data-theme='light'] .netflix-home-shell .movie-meta .rating { color: #f5f5f5; }
+html[data-theme='light'] .netflix-home-shell .movie-card-body, html[data-theme='light'] .netflix-home-shell .compact .movie-card-body { color: #f5f5f5; background: none; }
+html[data-theme='light'] .netflix-home-shell .topbar .search-bar { background: rgba(11,12,15,.72); }
+html[data-theme='light'] .netflix-home-shell .topbar .search-bar input, html[data-theme='light'] .netflix-home-shell .topbar .profile-name { color: #fff; }
+html[data-theme='light'] .netflix-home-shell .hero-actions .secondary-button { color: #fff; background: rgba(76,79,85,.72); }
+html[data-theme='light'] .netflix-home-shell .today-cta { background: #1e2024; }
+html[data-theme='light'] .netflix-home-shell .mobile-bottom-nav { background: rgba(20,21,24,.94); }
+html[data-theme='light'] .netflix-home-shell .mobile-bottom-nav a.active { color: #fff; background: #383a3e; }
+html[data-theme='light'] .netflix-home-shell .search-suggestions { color: #fff; background: #1e2024; }
+html[data-theme='light'] .netflix-home .hero-movie { background-color: #17191d; background-size: cover; background-repeat: no-repeat; }

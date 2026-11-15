@@ -156,7 +156,7 @@ export function HeroMovie({ movie, onAdd, className = '' }: { movie: Movie; onAd
     catch (error) { setError(error instanceof Error ? error.message : 'Не удалось выполнить действие'); }
     finally { setPending(null); }
   };
-  return <section className={`hero-movie glass-panel ${className}`} style={{ '--hero-image': `url(${movie.backdrop || movie.poster})` } as CSSProperties}>
+  return <section className={`hero-movie glass-panel ${className}`} style={{ backgroundImage: `url("${movie.backdrop || movie.poster}")` } as CSSProperties}>
     <div className="hero-overlay" />
     <div className="hero-content">
       {movie.genres.length > 0 && <div className="hero-tags">{movie.genres.map(genre => <span key={genre}>{genre}</span>)}</div>}
