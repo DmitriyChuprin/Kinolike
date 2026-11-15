@@ -11,7 +11,7 @@ function response(row) {
 
 async function applyProgressEvent(input) {
   const client = await db.connect();
-  const { userId, tmdbId, mediaType, season, episode, sessionId, sessionKind, eventSequence, eventId, claimToken, trustedGrantRequestId, position, duration, translationId, terminal } = input;
+  const { userId, tmdbId, mediaType, season, episode, sessionId, sessionKind, eventSequence, eventId, claimToken, trustedGrantRequestId, position, duration, translationId, onlineSource, terminal } = input;
   try {
     await client.query('BEGIN');
     await client.query(
@@ -52,9 +52,10 @@ async function applyProgressEvent(input) {
        completed_at=CASE WHEN $8 THEN CURRENT_TIMESTAMP WHEN $9 THEN NULL ELSE completed_at END,
        translation_id=COALESCE($10,translation_id), active_session_id=$11, active_session_kind=$12,
        active_event_sequence=$13, active_event_id=$14, ownership_revision=ownership_revision + CASE WHEN $15 THEN 1 ELSE 0 END,
+       online_source=CASE WHEN $16='online' THEN COALESCE($17,online_source) ELSE NULL END,
        revision=revision+1, updated_at=CURRENT_TIMESTAMP
        WHERE user_id=$1 AND tmdb_id=$2 AND media_type=$3 AND season=$4 AND episode=$5 RETURNING *`,
-      [userId, tmdbId, mediaType, season, episode, completed ? 0 : position, duration, completed, clearCompleted, translationId || null, sessionId, sessionKind, eventSequence, eventId, false]
+      [userId, tmdbId, mediaType, season, episode, completed ? 0 : position, duration, completed, clearCompleted, translationId || null, sessionId, sessionKind, eventSequence, eventId, false, sessionKind, onlineSource || null]
     );
     await client.query(
       `UPDATE playback_progress_claims SET expires_at=${CLAIM_TTL_SQL}

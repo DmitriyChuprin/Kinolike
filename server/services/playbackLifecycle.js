@@ -34,16 +34,17 @@ async function saveWatchPosition(session, positionSeconds, durationSeconds) {
   // accounts. Keep the resume state in KinoLike's per-user table instead.
   await db.query(
     `INSERT INTO jellyfin_watch_positions
-      (user_id, jellyfin_item_id, tmdb_id, media_type, position_seconds, duration_seconds, canonical_revision, updated_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,CURRENT_TIMESTAMP)
+      (user_id, jellyfin_item_id, tmdb_id, media_type, position_seconds, duration_seconds, canonical_revision, season, episode, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,CURRENT_TIMESTAMP)
      ON CONFLICT (user_id, jellyfin_item_id) DO UPDATE
        SET position_seconds = EXCLUDED.position_seconds,
            duration_seconds = EXCLUDED.duration_seconds,
            tmdb_id = EXCLUDED.tmdb_id,
            media_type = EXCLUDED.media_type, canonical_revision = EXCLUDED.canonical_revision,
+           season = EXCLUDED.season, episode = EXCLUDED.episode,
            updated_at = CURRENT_TIMESTAMP
      WHERE jellyfin_watch_positions.canonical_revision < EXCLUDED.canonical_revision`,
-    [session.user_id, session.jellyfin_item_id, session.tmdb_id, session.media_type, position, duration, canonical?.revision || 0]
+    [session.user_id, session.jellyfin_item_id, session.tmdb_id, session.media_type, position, duration, canonical?.revision || 0, season, episode]
   );
   return true;
 }

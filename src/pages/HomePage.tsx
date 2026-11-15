@@ -80,7 +80,7 @@ export function HomePage() {
   };
   const removeContinue = async (item: ContinueItem) => {
     try {
-      await api.streaming.removePhantomProgress({ tmdbId: item.tmdbId, mediaType: item.mediaType, ...(item.mediaType === 'tv' ? { season: item.season || undefined, episode: item.episode || undefined } : {}) });
+      await api.streaming.removeContinue({ tmdbId: item.tmdbId, mediaType: item.mediaType, ...(item.mediaType === 'tv' ? { season: item.season || undefined, episode: item.episode || undefined } : {}) });
       setContinueWatching(current => current.filter((candidate) => candidate.tmdbId !== item.tmdbId || candidate.mediaType !== item.mediaType || candidate.season !== item.season || candidate.episode !== item.episode));
     } catch { /* Keep the card visible when the server did not confirm deletion. */ }
   };

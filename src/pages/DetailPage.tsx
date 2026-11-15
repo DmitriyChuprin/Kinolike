@@ -11,8 +11,8 @@ import type { ListStatus, MediaType, Movie, PersonWork } from '../types';
 
 type Raw = Record<string, any>;
 type PlaybackItem = { id: string; title: string; seriesId?: string; seasonId?: string; season?: number; episode?: number };
-type PhantomWatchRequest = { playback: PhantomPlayback; resumeKey: string; season?: number; episode?: number; episodeTitle?: string; translationId?: string; onPreviousEpisode?: () => Promise<void>; previousEpisodeLabel?: string; onNextEpisode?: () => Promise<void>; nextEpisodeLabel?: string };
-type ContinuePlaybackIntent = { tmdbId: number; mediaType: MediaType; season: number | null; episode: number | null; translationId: string | null; source?: 'phantom' | 'jellyfin' };
+type PhantomWatchRequest = { playback: PhantomPlayback; resumeKey: string; season?: number; episode?: number; episodeTitle?: string; translationId?: string; strictSource?: boolean; onPreviousEpisode?: () => Promise<void>; previousEpisodeLabel?: string; onNextEpisode?: () => Promise<void>; nextEpisodeLabel?: string };
+type ContinuePlaybackIntent = { tmdbId: number; mediaType: MediaType; season: number | null; episode: number | null; translationId: string | null; source?: 'phantom' | 'videohub' | 'rezka' | 'jellyfin' | 'unknown' };
 type PhantomMetadata = { tmdbId: number; mediaType: MediaType; title: string; originalTitle?: string; imdbId?: string; year?: number };
 export type EpisodeIdentity = { season: number; episode: number };
 
@@ -39,7 +39,7 @@ export function DetailPage() {
   const continueIntent = useMemo<ContinuePlaybackIntent | null>(() => {
     const candidate = (location.state as { continuePlayback?: ContinuePlaybackIntent } | null)?.continuePlayback;
     if (!candidate || candidate.tmdbId !== numericId || candidate.mediaType !== type) return null;
-    if (type === 'tv' && (!Number.isInteger(candidate.season) || !Number.isInteger(candidate.episode))) return null;
+    if (type === 'tv' && (!Number.isInteger(candidate.season) || !Number.isInteger(candidate.episode) || Number(candidate.season) <= 0 || Number(candidate.episode) <= 0)) return null;
     return candidate;
   }, [location.state, numericId, type]);
   const continueStartedRef = useRef<string | null>(null);
@@ -112,7 +112,7 @@ export function DetailPage() {
   const startContinueEpisode = async (intent: ContinuePlaybackIntent, metadata: PhantomMetadata, translationId: string, episodes: { episode: number; name: string }[], identity: EpisodeIdentity, seasons: number[], operation: number, source?: 'phantom' | 'videohub' | 'rezka') => {
     const isCurrent = () => continueOperationRef.current.isCurrent(operation);
     if (!isCurrent()) return;
-    const playback = await api.streaming.phantomPlayback({ ...metadata, tmdb_id: intent.tmdbId, media_type: intent.mediaType, source, translation_id: translationId, season: identity.season, episode: identity.episode });
+    const playback = await api.streaming.phantomPlayback({ ...metadata, tmdb_id: intent.tmdbId, media_type: intent.mediaType, source, strict_source: true, translation_id: translationId, season: identity.season, episode: identity.episode });
     if (!isCurrent()) return;
     const current = episodes.find((candidate) => candidate.episode === identity.episode);
     const next = episodes.find((candidate) => candidate.episode > identity.episode);
@@ -124,14 +124,14 @@ export function DetailPage() {
       }
       : nextSeason ? async () => {
         const nextOperation = continueOperationRef.current.start();
-        const result = await api.streaming.phantomEpisodes({ ...metadata, season: nextSeason, translationId, source });
+        const result = await api.streaming.phantomEpisodes({ ...metadata, season: nextSeason, translationId, source, strictSource: true });
         if (!continueOperationRef.current.isCurrent(nextOperation)) return;
         if (!result.episodes[0]) return;
         await startContinueEpisode(intent, metadata, translationId, result.episodes, { season: nextSeason, episode: result.episodes[0].episode }, seasons, nextOperation, result.source);
       } : undefined;
     if (!isCurrent()) return;
     setPhantomPlayback({
-      playback, resumeKey: phantomResumeKey(intent.tmdbId, intent.mediaType, identity), season: identity.season, episode: identity.episode, translationId, episodeTitle: current?.name,
+      playback, resumeKey: phantomResumeKey(intent.tmdbId, intent.mediaType, identity), season: identity.season, episode: identity.episode, translationId, episodeTitle: current?.name, strictSource: true,
       ...(nextAction ? { onNextEpisode: nextAction, nextEpisodeLabel: next ? `${next.episode}. ${next.name}` : `Сезон ${nextSeason}, серия 1` } : {}),
     });
   };
@@ -142,7 +142,7 @@ export function DetailPage() {
   }, [numericId, type]);
 
   useEffect(() => {
-    const intentKey = continueIntent && `${continueIntent.mediaType}:${continueIntent.tmdbId}:${continueIntent.season || 0}:${continueIntent.episode || 0}:${continueIntent.translationId || ''}`;
+    const intentKey = continueIntent && `${continueIntent.mediaType}:${continueIntent.tmdbId}:${continueIntent.season || 0}:${continueIntent.episode || 0}:${continueIntent.translationId || ''}:${continueIntent.source || ''}`;
     if (!movie || movie.id !== numericId || !continueIntent || continueStartedRef.current === intentKey) return;
     continueStartedRef.current = intentKey;
     const operation = continueOperationRef.current.start();
@@ -151,39 +151,49 @@ export function DetailPage() {
     setContinueStatus('loading');
     void (async () => {
       try {
-        if (continueIntent.source === 'jellyfin' && continueIntent.mediaType === 'movie') {
+        if (continueIntent.source === 'jellyfin') {
           const found = await api.streaming.checkJellyfin(metadata);
           if (!isCurrent() || !found.found || !found.itemId) throw new Error('Jellyfin item unavailable');
-          setPlaybackItem({ id: found.itemId, title: found.title || movie.title });
+          if (continueIntent.mediaType === 'tv') {
+            const result = await api.streaming.jellyfinSeriesEpisodes(found.itemId, movie.id);
+            if (!isCurrent()) return;
+            const selected = result.episodes.find((item) => item.season === continueIntent.season && item.episode === continueIntent.episode);
+            if (!selected) throw new Error('Сохранённая серия не найдена в Jellyfin');
+            setPlaybackItem({ id: selected.id, title: selected.name, seriesId: found.itemId, seasonId: selected.seasonId, season: selected.season, episode: selected.episode });
+          } else {
+            setPlaybackItem({ id: found.itemId, title: found.title || movie.title });
+          }
           setContinueStatus(null);
           return;
         }
+        if (!continueIntent.source || continueIntent.source === 'unknown') throw new Error('Источник сохранённого просмотра неизвестен');
+        const savedSource = continueIntent.source;
         let translationId = continueIntent.translationId || '';
-        let source: 'phantom' | 'videohub' | 'rezka' | undefined;
         let availableSeasons: number[] = [];
         if (!translationId && continueIntent.mediaType === 'movie') {
-          const found = await api.streaming.phantomCheck(metadata);
+          const found = await api.streaming.phantomCheck({ ...metadata, source: savedSource, strictSource: true });
           if (!isCurrent()) return;
-          source = found.source;
+          if (!found.available || found.source !== savedSource) throw new Error('Сохранённый источник недоступен');
           translationId = found.voices?.[0]?.id || '';
         } else if (continueIntent.season && continueIntent.episode) {
-          const found = await api.streaming.phantomCheck(metadata);
+          const found = await api.streaming.phantomCheck({ ...metadata, source: savedSource, strictSource: true });
           if (!isCurrent()) return;
-          source = found.source;
+          if (!found.available || found.source !== savedSource) throw new Error('Сохранённый источник недоступен');
           availableSeasons = found.seasons || [continueIntent.season];
-          const voices = !translationId ? await api.streaming.phantomVoices({ ...metadata, season: continueIntent.season, source }) : null;
+          const voices = !translationId ? await api.streaming.phantomVoices({ ...metadata, season: continueIntent.season, source: savedSource, strictSource: true }) : null;
           if (!isCurrent()) return;
           translationId = translationId || voices?.voices[0]?.id || '';
         }
         if (!translationId) throw new Error('Не удалось найти сохранённую озвучку');
         if (continueIntent.mediaType === 'tv' && continueIntent.season && continueIntent.episode) {
-          const { episodes } = await api.streaming.phantomEpisodes({ ...metadata, season: continueIntent.season, translationId, source });
+          const { episodes } = await api.streaming.phantomEpisodes({ ...metadata, season: continueIntent.season, translationId, source: savedSource, strictSource: true });
           if (!isCurrent()) return;
-          await startContinueEpisode(continueIntent, metadata, translationId, episodes, { season: continueIntent.season, episode: continueIntent.episode }, availableSeasons, operation, source);
+          if (!episodes.some((item) => item.episode === continueIntent.episode)) throw new Error('Сохранённая серия не найдена');
+          await startContinueEpisode(continueIntent, metadata, translationId, episodes, { season: continueIntent.season, episode: continueIntent.episode }, availableSeasons, operation, savedSource);
         } else {
-          const playback = await api.streaming.phantomPlayback({ ...metadata, tmdb_id: continueIntent.tmdbId, media_type: continueIntent.mediaType, source, translation_id: translationId });
+          const playback = await api.streaming.phantomPlayback({ ...metadata, tmdb_id: continueIntent.tmdbId, media_type: continueIntent.mediaType, source: savedSource, strict_source: true, translation_id: translationId });
           if (!isCurrent()) return;
-          setPhantomPlayback({ playback, resumeKey: phantomResumeKey(continueIntent.tmdbId, continueIntent.mediaType), translationId });
+          setPhantomPlayback({ playback, resumeKey: phantomResumeKey(continueIntent.tmdbId, continueIntent.mediaType), translationId, strictSource: true });
         }
         if (isCurrent()) setContinueStatus(null);
       } catch {
@@ -203,7 +213,7 @@ export function DetailPage() {
         {continueStatus === 'loading' && <div className="continue-opening-state glass-panel" role="status" aria-live="polite">Восстанавливаем просмотр с последней позиции…</div>}
         {continueStatus === 'error' && <div className="continue-opening-state continue-opening-error glass-panel" role="alert">Не удалось открыть сохранённый поток. Выберите источник просмотра ниже.</div>}
         {playbackItem && <Suspense fallback={<PlayerLoading />}><JellyfinPlayer mediaType={movie.mediaType} tmdbId={movie.id} imdbId={movie.imdbId || details.external_ids?.imdb_id || details.imdb_id} season={playbackItem.season} episode={playbackItem.episode} itemId={playbackItem.id} title={playbackItem.title} seriesTitle={movie.title} seriesId={playbackItem.seriesId} poster={movie.backdrop || movie.poster} onEpisodeChange={(episode) => setPlaybackItem({ id: episode.id, title: episode.name, seriesId: playbackItem.seriesId, seasonId: episode.seasonId, season: episode.season, episode: episode.episode })} onClose={() => setPlaybackItem(null)} /></Suspense>}
-        {phantomPlayback && <Suspense fallback={<PlayerLoading />}><PhantomPlayer url={phantomPlayback.playback.url} source={phantomPlayback.playback.source} subtitleUrl={phantomPlayback.playback.subtitle?.url} subtitlesAuto={Boolean(user?.english_subtitles_enabled)} resumeKey={phantomPlayback.resumeKey} tmdbId={movie.id} imdbId={movie.imdbId || details.external_ids?.imdb_id || details.imdb_id} mediaType={movie.mediaType} season={phantomPlayback.season} episode={phantomPlayback.episode} translationId={phantomPlayback.translationId} title={movie.title} episodeTitle={phantomPlayback.episodeTitle} poster={movie.backdrop || movie.poster} onPreviousEpisode={phantomPlayback.onPreviousEpisode} previousEpisodeLabel={phantomPlayback.previousEpisodeLabel} onNextEpisode={phantomPlayback.onNextEpisode} nextEpisodeLabel={phantomPlayback.nextEpisodeLabel} onClose={() => setPhantomPlayback(null)} /></Suspense>}
+        {phantomPlayback && <Suspense fallback={<PlayerLoading />}><PhantomPlayer url={phantomPlayback.playback.url} source={phantomPlayback.playback.source} strictSource={phantomPlayback.strictSource} subtitleUrl={phantomPlayback.playback.subtitle?.url} subtitlesAuto={Boolean(user?.english_subtitles_enabled)} resumeKey={phantomPlayback.resumeKey} tmdbId={movie.id} imdbId={movie.imdbId || details.external_ids?.imdb_id || details.imdb_id} mediaType={movie.mediaType} season={phantomPlayback.season} episode={phantomPlayback.episode} translationId={phantomPlayback.translationId} title={movie.title} episodeTitle={phantomPlayback.episodeTitle} poster={movie.backdrop || movie.poster} onPreviousEpisode={phantomPlayback.onPreviousEpisode} previousEpisodeLabel={phantomPlayback.previousEpisodeLabel} onNextEpisode={phantomPlayback.onNextEpisode} nextEpisodeLabel={phantomPlayback.nextEpisodeLabel} onClose={() => setPhantomPlayback(null)} /></Suspense>}
         {statusDialog && <Modal className="status-dialog" title={statusDialog === 'want_to_watch' ? 'Хочу посмотреть' : statusDialog === 'watched' ? 'Отметить просмотренным' : 'Не интересно'} onClose={() => setStatusDialog(null)}>{statusDialog === 'watched' ? <WatchedDialog busy={busy} onClose={() => setStatusDialog(null)} onSubmit={(rating, notes) => void changeStatus('watched', rating || undefined, notes)} /> : <div className="dialog-actions"><button className="primary-button" disabled={busy} onClick={() => void changeStatus(statusDialog)}>Подтвердить</button><button className="secondary-button" onClick={() => setStatusDialog(null)}>Отмена</button></div>}</Modal>}
         {listItem?.status === 'watched' && <RatingPanel item={listItem} onRated={(m) => setListItem(m)} />}
         {cast.length > 0 && <section className="detail-section glass-panel"><h2>Актёрский состав</h2><div className="cast-grid">{cast.map((person: Raw) => <button type="button" key={person.id} className="cast-card" onClick={() => void navigate(`/person/${person.id}`)} aria-label={`${person.name}${person.character ? ` — ${person.character}` : ''}`}>{person.profile_path ? <img loading="lazy" decoding="async" src={`/api/tmdb/image?path=${encodeURIComponent(person.profile_path)}&size=w185`} alt="" /> : <div className="cast-placeholder" aria-hidden="true">👤</div>}<p className="cast-name">{person.name}</p><p className="cast-character">{person.character || ''}</p></button>)}</div></section>}

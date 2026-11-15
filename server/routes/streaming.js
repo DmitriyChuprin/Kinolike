@@ -666,13 +666,13 @@ async function preferredOnlineSource(req, requestedSource) {
   return ONLINE_SOURCES.includes(rows[0]?.preferred_streaming_source) ? rows[0].preferred_streaming_source : 'phantom';
 }
 
-function sourceOrder(preferred) {
-  return [preferred, ...ONLINE_SOURCES.filter((source) => source !== preferred)];
+function sourceOrder(preferred, strict = false) {
+  return strict ? [preferred] : [preferred, ...ONLINE_SOURCES.filter((source) => source !== preferred)];
 }
 
-async function lookupOnline(input, preferred) {
+async function lookupOnline(input, preferred, strict = false) {
   const failures = [];
-  for (const source of sourceOrder(preferred)) {
+  for (const source of sourceOrder(preferred, strict)) {
     try {
       console.info(`[Streaming] Trying ${onlineLabel(source)}... mediaType=${input.mediaType} tmdbId=${input.tmdbId || 'unknown'}${input.season ? ` season=${input.season}` : ''}${input.episode ? ` episode=${input.episode}` : ''} source=${source}`);
       const result = source === 'phantom' ? { data: await phantom.lookup(input) } : source === 'videohub' ? await videohub.lookup(input) : { data: await rezka.lookup(input) };
@@ -702,11 +702,11 @@ function episodeAvailability(data, season) {
   return { seasons, episodes: episodes.filter((item) => item.season === Number(season)).map((item) => item.episode).sort((a, b) => a - b) };
 }
 
-async function resolveOnline(input, kind, preferred) {
+async function resolveOnline(input, kind, preferred, strict = false) {
   const failures = [];
-  for (const source of sourceOrder(preferred)) {
+  for (const source of sourceOrder(preferred, strict)) {
     try {
-      const result = await lookupOnline(input, source);
+      const result = await lookupOnline(input, source, strict);
       const normalized = onlineResult(result.source, result.data, input, kind);
       if (normalized.available) return { source: result.source, ...normalized };
       failures.push(`${result.source}: no ${kind}`);
@@ -764,12 +764,16 @@ router.get('/progress/continue', async (req, res) => {
     const { rows } = await db.query(
       `SELECT DISTINCT ON (tmdb_id, media_type, season, episode) tmdb_id, media_type, season, episode, position_seconds, duration_seconds, translation_id, updated_at, source
        FROM (
-         SELECT tmdb_id, media_type, season, episode, position_seconds, duration_seconds, translation_id, updated_at, 'phantom'::text AS source
+         SELECT tmdb_id, media_type, season, episode, position_seconds, duration_seconds, translation_id, updated_at,
+                CASE WHEN active_session_kind = 'jellyfin' THEN 'jellyfin'
+                     WHEN active_session_kind = 'online' THEN COALESCE(online_source, 'unknown')
+                     ELSE 'unknown' END AS source
          FROM phantom_watch_positions WHERE user_id=$1 AND completed_at IS NULL AND position_seconds>5 AND (duration_seconds=0 OR position_seconds<duration_seconds*.95)
          UNION ALL
-         SELECT j.tmdb_id, j.media_type, COALESCE(s.season,0), COALESCE(s.episode,0), j.position_seconds, j.duration_seconds, NULL::text, j.updated_at, 'jellyfin'::text
-         FROM jellyfin_watch_positions j LEFT JOIN jellyfin_playback_sessions s ON s.user_id=j.user_id AND s.jellyfin_item_id=j.jellyfin_item_id
+         SELECT j.tmdb_id, j.media_type, j.season, j.episode, j.position_seconds, j.duration_seconds, NULL::text, j.updated_at, 'jellyfin'::text
+         FROM jellyfin_watch_positions j
          WHERE j.user_id=$1 AND j.position_seconds>5 AND (j.duration_seconds=0 OR j.position_seconds<j.duration_seconds*.95)
+           AND (j.media_type = 'movie' OR (j.season > 0 AND j.episode > 0))
        ) progress
        ORDER BY tmdb_id, media_type, season, episode, updated_at DESC, source DESC
         LIMIT 20`,
@@ -782,9 +786,36 @@ router.get('/progress/continue', async (req, res) => {
       position: Number(row.position_seconds), duration: Number(row.duration_seconds), translationId: row.translation_id || null, updatedAt: row.updated_at, source: row.source,
     })) });
   } catch (err) {
-    console.error('[Phantom] continue progress read:', err.message);
+    console.error('[Streaming] continue progress read:', err.message);
     res.status(500).json({ error: 'Не удалось получить список продолжения просмотра' });
   }
+});
+
+// Removing a Continue card clears this account's saved viewing position for
+// the one movie or episode. It does not touch streaming_links or Jellyfin's
+// library/catalog. Both position tables must be cleared or the card returns.
+router.delete('/progress/continue', async (req, res) => {
+  let input;
+  try { input = phantomProgressInput(req.query); } catch (err) { return res.status(400).json({ error: err.message }); }
+  const client = await db.connect();
+  try {
+    const identity = [req.user.id, input.tmdbId, input.mediaType, input.storageSeason, input.storageEpisode];
+    await client.query('BEGIN');
+    await client.query(
+      `DELETE FROM jellyfin_watch_positions
+        WHERE user_id=$1 AND tmdb_id=$2 AND media_type=$3 AND season=$4 AND episode=$5`, identity
+    );
+    await client.query(
+      `DELETE FROM phantom_watch_positions
+        WHERE user_id=$1 AND tmdb_id=$2 AND media_type=$3 AND season=$4 AND episode=$5`, identity
+    );
+    await client.query('COMMIT');
+    res.json({ ok: true });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('[Streaming] continue progress delete:', err.message);
+    res.status(500).json({ error: 'Не удалось убрать из продолжения просмотра' });
+  } finally { client.release(); }
 });
 
 router.delete('/progress', async (req, res) => {
@@ -846,15 +877,17 @@ router.put('/progress', async (req, res) => {
   const claimToken = String(req.body.claimToken || '');
   const eventKind = String(req.body.eventKind || 'progress');
   const translationId = req.body.translationId === undefined || req.body.translationId === null ? null : String(req.body.translationId).trim().slice(0, 100);
+  const onlineSource = req.body.source === undefined ? null : String(req.body.source);
   if (!Number.isFinite(position) || !Number.isFinite(duration) || position < 0 || duration < 0 || position > 7 * 24 * 60 * 60 || duration > 7 * 24 * 60 * 60
     || (duration > 0 && position > duration + 5) || !Number.isSafeInteger(baseRevision) || baseRevision < 0 || (translationId !== null && !translationId)
+    || (onlineSource !== null && !ONLINE_SOURCES.includes(onlineSource))
     || !/^[a-zA-Z0-9_-]{8,128}$/.test(sessionId) || !Number.isSafeInteger(eventSequence) || eventSequence < 1 || eventId.length > 180 || claimToken.length < 20) {
     return res.status(400).json({ error: 'Некорректные данные прогресса' });
   }
   // A small tail margin avoids offering "continue" after the credits.  The
   // row remains as a completion tombstone so a stale device cannot revive it.
   try {
-    const result = await progressStore.applyProgressEvent({ userId: req.user.id, tmdbId: input.tmdbId, mediaType: input.mediaType, season: input.storageSeason, episode: input.storageEpisode, sessionId, sessionKind: 'online', eventSequence, eventId: eventId || `${sessionId}:${eventSequence}`, claimToken, position, duration, translationId, terminal: eventKind === 'ended' || eventKind === 'stop' ? eventKind : null });
+    const result = await progressStore.applyProgressEvent({ userId: req.user.id, tmdbId: input.tmdbId, mediaType: input.mediaType, season: input.storageSeason, episode: input.storageEpisode, sessionId, sessionKind: 'online', eventSequence, eventId: eventId || `${sessionId}:${eventSequence}`, claimToken, position, duration, translationId, onlineSource, terminal: eventKind === 'ended' || eventKind === 'stop' ? eventKind : null });
     if (result.accepted) return res.json(result.progress);
     return res.status(409).json({ error: 'Прогресс уже обновлён в другой сессии', progress: result.conflict });
   } catch (err) {
@@ -868,8 +901,10 @@ router.put('/progress', async (req, res) => {
 router.get('/phantom/check', async (req, res) => {
   let input;
   try { input = phantomInput(req); } catch (err) { return res.status(400).json({ error: err.message }); }
+  const strict = req.query.strict_source === '1';
+  if (strict && !ONLINE_SOURCES.includes(req.query.source)) return res.status(400).json({ error: 'Нужен сохранённый онлайн-источник' });
   try {
-    return res.json(await resolveOnline(input, 'check', await preferredOnlineSource(req)));
+    return res.json(await resolveOnline(input, 'check', await preferredOnlineSource(req, req.query.source), strict));
   } catch (err) {
     console.warn('[Streaming] online lookup unavailable:', err.failures || err.message);
     return res.json({ available: false, unavailable: true, source: await preferredOnlineSource(req).catch(() => 'phantom') });
@@ -881,8 +916,10 @@ router.get('/phantom/voices', async (req, res) => {
   try { input = phantomInput(req); } catch (err) { return res.status(400).json({ error: err.message }); }
   const season = optionalPositive(req.query.season);
   if (input.mediaType !== 'tv' || !season) return res.status(400).json({ error: 'Нужен корректный сезон сериала' });
+  const strict = req.query.strict_source === '1';
+  if (strict && !ONLINE_SOURCES.includes(req.query.source)) return res.status(400).json({ error: 'Нужен сохранённый онлайн-источник' });
   try {
-    res.json(await resolveOnline({ ...input, season }, 'voices', await preferredOnlineSource(req, req.query.source)));
+    res.json(await resolveOnline({ ...input, season }, 'voices', await preferredOnlineSource(req, req.query.source), strict));
   } catch (err) { console.warn('[Streaming] voices unavailable:', err.failures || err.message); res.status(502).json({ error: 'Phantom, VideoHUB и Rezka временно недоступны' }); }
 });
 
@@ -892,8 +929,10 @@ router.get('/phantom/episodes', async (req, res) => {
   const season = optionalPositive(req.query.season);
   const translationId = String(req.query.translation_id || '').slice(0, 100);
   if (input.mediaType !== 'tv' || !season || !translationId) return res.status(400).json({ error: 'Нужны сезон и озвучка' });
+  const strict = req.query.strict_source === '1';
+  if (strict && !ONLINE_SOURCES.includes(req.query.source)) return res.status(400).json({ error: 'Нужен сохранённый онлайн-источник' });
   try {
-    res.json(await resolveOnline({ ...input, season, translationId }, 'episodes', await preferredOnlineSource(req, req.query.source)));
+    res.json(await resolveOnline({ ...input, season, translationId }, 'episodes', await preferredOnlineSource(req, req.query.source), strict));
   } catch (err) { console.warn('[Streaming] episodes unavailable:', err.failures || err.message); res.status(502).json({ error: 'Phantom, VideoHUB и Rezka временно недоступны' }); }
 });
 
@@ -904,10 +943,12 @@ router.post('/phantom/playback', async (req, res) => {
   const translationId = req.body.translation_id === undefined ? undefined : String(req.body.translation_id).slice(0, 100);
   const episode = optionalPositive(req.body.episode);
   if (input.mediaType === 'tv' && (!season || !translationId || !episode)) return res.status(400).json({ error: 'Для сериала нужны сезон, озвучка и серия' });
+  const strict = req.body.strict_source === true;
+  if (strict && !ONLINE_SOURCES.includes(req.body.source)) return res.status(400).json({ error: 'Нужен сохранённый онлайн-источник' });
   try {
     const playbackInput = { ...input, season, translationId, episode };
     const failures = [];
-    for (const source of sourceOrder(await preferredOnlineSource(req, req.body.source))) {
+    for (const source of sourceOrder(await preferredOnlineSource(req, req.body.source), strict)) {
       try {
         const result = source === 'phantom' ? { data: await phantom.lookup(playbackInput) } : source === 'videohub' ? await videohub.lookup(playbackInput) : { data: await rezka.lookup(playbackInput) };
         if (source === 'rezka') {
@@ -1257,7 +1298,7 @@ router.get('/jellyfin/progress/:itemId', requireJellyfinAccess, async (req, res)
     // An online provider and Jellyfin use different item IDs.  Fall back to
     // the canonical KinoLike position when this Jellyfin item has no local
     // record yet, so switching source keeps the resume point.
-    if (identity) {
+    if (identity && !rows[0]) {
       const online = await db.query(
         `SELECT position_seconds, duration_seconds, completed_at FROM phantom_watch_positions
           WHERE user_id = $1 AND tmdb_id = $2 AND media_type = $3 AND season = $4 AND episode = $5`,
