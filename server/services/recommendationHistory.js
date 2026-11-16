@@ -1,7 +1,8 @@
 const crypto = require('crypto');
 const db = require('../db/database');
 
-const ACTIONS = new Set(['want_to_watch', 'watched', 'not_interested', 'hide', 'open']);
+// Quality labels are stored for evaluation; taste signals still use only legacy negative actions.
+const ACTIONS = new Set(['want_to_watch', 'watched', 'not_interested', 'hide', 'open', 'relevant', 'irrelevant']);
 const REASONS = new Set(['too_old', 'too_new', 'disliked_genre', 'disliked_actor', 'disliked_director', 'unknown', 'already_seen', 'not_now', 'other']);
 
 function requestKey(query = '') { return crypto.createHash('sha256').update(String(query).trim().toLowerCase()).digest('hex').slice(0, 24); }

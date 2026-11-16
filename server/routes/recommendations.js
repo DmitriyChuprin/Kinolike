@@ -22,7 +22,7 @@ router.post('/feedback', async (req, res) => {
       if (existing) await ListItemModel.update(existing.id, { status: action, watched_at: action === 'watched' ? new Date().toISOString() : undefined });
       else await ListItemModel.create(req.user.id, { tmdb_id: Number(req.body.tmdb_id), media_type: req.body.media_type, status: action });
     }
-    if (action !== 'open') await Promise.all([RecommendationModel.clearCache(req.user.id), tasteProfile.invalidate(req.user.id)]);
+    if (!['open', 'relevant', 'irrelevant'].includes(action)) await Promise.all([RecommendationModel.clearCache(req.user.id), tasteProfile.invalidate(req.user.id)]);
     res.status(201).json({ feedback: item });
   } catch (error) { res.status(400).json({ error: error.message || 'Не удалось сохранить реакцию' }); }
 });
