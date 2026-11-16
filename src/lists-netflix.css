@@ -1,0 +1,82 @@
+.netflix-lists-shell .topbar { background: linear-gradient(180deg, #0c0d10, rgba(12,13,16,.88)); }
+.netflix-lists-page { min-height: 100vh; color: #f4f4f5; background: #101113; }
+.lists-hero { position: relative; overflow: hidden; padding: 154px clamp(24px, 5.5vw, 92px) 55px; background: radial-gradient(ellipse 65% 105% at 82% 23%, rgba(158,62,56,.27), transparent 70%), linear-gradient(130deg, #1d1e24, #101113 75%); }
+.lists-hero::after { content: ''; position: absolute; right: -5%; bottom: -115%; width: min(58vw, 750px); aspect-ratio: 1; border: 1px solid rgba(255,255,255,.08); border-radius: 50%; box-shadow: 0 0 0 90px rgba(255,255,255,.016), 0 0 0 180px rgba(255,255,255,.012); pointer-events: none; }
+.lists-hero > * { position: relative; z-index: 1; }
+.lists-kicker { margin: 0 0 12px; color: #f0857f; font-size: 11px; font-weight: 800; letter-spacing: .18em; }
+.netflix-lists-page h1 { margin: 0; font-family: 'Manrope', system-ui, sans-serif; font-size: clamp(48px, 5.7vw, 80px); font-weight: 800; line-height: 1.03; letter-spacing: -.065em; }
+.lists-hero > p:not(.lists-kicker) { max-width: 630px; margin: 16px 0 18px; color: #c4c5ca; font-size: clamp(14px, 1.25vw, 17px); line-height: 1.55; }
+.lists-count { color: #f1f1f2; font-size: 12px; font-weight: 700; }
+.lists-content { padding: 26px clamp(24px, 5.5vw, 92px) 100px; }
+.lists-status-tabs { display: flex; gap: 26px; border-bottom: 1px solid #393a41; }
+.lists-status-tabs a { display: inline-flex; align-items: center; min-height: 46px; border-bottom: 3px solid transparent; color: #bcbec4; font-size: 14px; font-weight: 750; }
+.lists-status-tabs a:hover { color: #fff; }
+.lists-status-tabs a[aria-current='page'] { border-color: #e4524d; color: #fff; }
+.lists-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 15px 20px; margin: 24px 0 23px; }
+.lists-media-tabs { display: flex; gap: 7px; }
+.lists-media-tabs button, .lists-state button, .lists-state a { min-height: 39px; padding: 0 17px; border: 1px solid #4b4d54; border-radius: 7px; color: #d1d2d6; background: #282a30; font-size: 12px; font-weight: 700; }
+.lists-media-tabs button:hover, .lists-state button:hover, .lists-state a:hover { border-color: #9a9ba0; color: #fff; }
+.lists-media-tabs button[aria-pressed='true'] { border-color: #e4524d; color: #fff; background: #963f3b; }
+.lists-fields { display: flex; flex-wrap: nowrap; align-items: end; gap: 8px; }
+.lists-search, .lists-year, .lists-sort select { display: flex; align-items: center; min-height: 39px; border: 1px solid #4b4d54; border-radius: 7px; color: #e4e5e8; background: #25262b; }
+.lists-search { gap: 7px; width: min(240px, 100%); padding: 0 11px; }
+.lists-search svg { flex: none; width: 17px; color: #adafb5; }
+.lists-search input, .lists-year input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; color: inherit; background: transparent; font-size: 12px; }
+.lists-search input::placeholder, .lists-year input::placeholder { color: #a8a9af; }
+.lists-year { width: 70px; padding: 0 10px; }
+.lists-sort { display: grid; gap: 4px; color: #aeb0b6; font-size: 10px; font-weight: 700; }
+.lists-sort select { width: 175px; padding: 0 9px; font-size: 12px; }
+.lists-fields :is(input, select):focus-visible, .lists-media-tabs button:focus-visible, .lists-status-tabs a:focus-visible, .list-item-actions button:focus-visible { outline: 2px solid #f58a82; outline-offset: 2px; }
+.netflix-lists-page .lists-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 28px 15px; }
+.netflix-lists-page .list-card-wrap { display: flex; flex-direction: column; min-width: 0; }
+.netflix-lists-page .movie-card { height: auto; flex: none; overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.netflix-lists-page .movie-card:hover { transform: translateY(-4px) scale(1.02); box-shadow: none; }
+.netflix-lists-page .poster-wrap { aspect-ratio: .72; overflow: hidden; border-radius: 9px; background: #292b30; box-shadow: 0 10px 22px rgba(0,0,0,.25); }
+.netflix-lists-page .poster-wrap img { width: 100%; height: 100%; object-fit: cover; }
+.netflix-lists-page .poster-shine { display: none; }
+.netflix-lists-page .movie-card-body { min-height: 0; margin: 0; padding: 10px 1px 2px; border: 0; color: #f4f4f5; background: none; box-shadow: none; backdrop-filter: none; }
+.netflix-lists-page .movie-card h3 { min-height: 0; margin: 0 0 5px; color: inherit; font-size: 13px; line-height: 1.4; }
+.netflix-lists-page .movie-meta, .netflix-lists-page .movie-genres { color: #aeb0b5; font-size: 11px; }
+.netflix-lists-page .rating-star { color: #e76b64; }
+.lists-card-info { min-width: 0; margin-top: auto; }
+.lists-progress { padding: 7px 1px 0; }
+.lists-progress-track { height: 4px; overflow: hidden; border-radius: 5px; background: #54565c; }
+.lists-progress-track span { display: block; height: 100%; border-radius: inherit; background: #e4524d; }
+.lists-progress small, .lists-added { display: block; margin-top: 7px; color: #b8bac0; font-size: 11px; line-height: 1.4; }
+.netflix-lists-page .watched-details { display: flex; flex-wrap: wrap; padding: 8px 1px 2px; color: #b8bac0; font-size: 11px; }
+.netflix-lists-page .watched-review { margin: 6px 0 0; border-color: #44464d; background: #23252a; }
+.netflix-lists-page .watched-review summary { color: #e5e5e7; }
+.netflix-lists-page .watched-review p { color: #c1c2c7; }
+.netflix-lists-page .list-item-actions { display: flex; flex-wrap: wrap; margin-top: 9px; padding: 0; }
+.netflix-lists-page .list-item-actions button { flex: 1 1 85px; min-width: 0; min-height: 37px; padding: 0 6px; border: 1px solid #4b4d54; border-radius: 6px; color: #e5e5e8; background: #292b30; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.netflix-lists-page .list-item-actions button:hover:not(:disabled) { border-color: #929399; color: #fff; background: #414249; }
+.netflix-lists-page .list-item-actions button:last-child { flex: 1 1 85px; }
+.lists-action-error { margin: 0 0 20px; color: #ffaaa4; font-size: 13px; }
+.lists-state { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 300px; padding: 36px 18px; border: 1px solid #3c3e44; border-radius: 12px; color: #d4d5d8; background: #1d1f23; text-align: center; }
+.lists-state h2 { margin: 0 0 9px; color: #fff; font-size: 24px; }
+.lists-state p { max-width: 420px; margin: 0 0 20px; color: #b6b8bd; line-height: 1.5; }
+.lists-state button, .lists-state a { display: inline-flex; align-items: center; justify-content: center; }
+.lists-spinner { width: 28px; height: 28px; margin-bottom: 12px; border: 3px solid #5a5b62; border-top-color: #e4524d; border-radius: 50%; animation: lists-spin .75s linear infinite; }
+@keyframes lists-spin { to { transform: rotate(360deg); } }
+.lists-dialog-actions { display: flex; justify-content: end; gap: 9px; margin-top: 22px; }
+@media (max-width: 1100px) { .netflix-lists-page .lists-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .lists-hero { padding: 116px 20px 36px; } .lists-content { padding: 16px 20px 90px; } .netflix-lists-page .lists-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 23px 11px; } .lists-toolbar, .lists-fields { align-items: stretch; } .lists-fields { width: 100%; flex-wrap: wrap; } .lists-search { flex: 1 1 150px; } .lists-sort { flex: 1 1 100%; } .lists-sort select { width: 100%; } .netflix-lists-page .list-item-actions button { min-height: 40px; } }
+@media (max-width: 350px) { .lists-hero { padding-left: 14px; padding-right: 14px; } .lists-content { padding-left: 14px; padding-right: 14px; } .lists-status-tabs { gap: 15px; } .lists-status-tabs a { font-size: 12px; } .lists-media-tabs button { padding: 0 12px; } .netflix-lists-page .list-item-actions button { font-size: 10px; padding: 0 5px; } }
+@media (prefers-reduced-motion: reduce) { .lists-spinner { animation: none; } .netflix-lists-page .movie-card { transition: none; } }
+html[data-theme='light'] .netflix-lists-shell, html[data-theme='light'] .netflix-lists-page { color: #22242a; background: #f5f4f2; }
+html[data-theme='light'] .netflix-lists-shell .topbar { background: linear-gradient(180deg, #191a1f, #222329); }
+html[data-theme='light'] .netflix-lists-shell .topbar :is(.topbar-login, .mobile-menu-button) { border-color: #55575f; color: #fff; background: #2a2c32; }
+html[data-theme='light'] .lists-hero { background: radial-gradient(ellipse 65% 100% at 84% 28%, rgba(222,112,103,.21), transparent 70%), linear-gradient(130deg, #ebe8e6, #f5f4f2 78%); }
+html[data-theme='light'] .lists-kicker { color: #a9423d; }
+html[data-theme='light'] .lists-hero > p:not(.lists-kicker), html[data-theme='light'] .lists-count { color: #55575e; }
+html[data-theme='light'] .lists-status-tabs { border-color: #d3d2d2; }
+html[data-theme='light'] .lists-status-tabs a { color: #61636a; }
+html[data-theme='light'] .lists-status-tabs a[aria-current='page'] { color: #a43935; }
+html[data-theme='light'] .lists-media-tabs button, html[data-theme='light'] .lists-state button, html[data-theme='light'] .lists-state a, html[data-theme='light'] .lists-search, html[data-theme='light'] .lists-year, html[data-theme='light'] .lists-sort select, html[data-theme='light'] .netflix-lists-page .list-item-actions button { border-color: #c8c8cb; color: #34363b; background: #fff; }
+html[data-theme='light'] .lists-media-tabs button[aria-pressed='true'] { border-color: #ae4540; color: #fff; background: #ae4540; }
+html[data-theme='light'] .lists-sort { color: #63656a; }
+html[data-theme='light'] .netflix-lists-page .movie-card-body, html[data-theme='light'] .netflix-lists-page .movie-card h3 { color: #24252b; }
+html[data-theme='light'] .netflix-lists-page .movie-meta, html[data-theme='light'] .netflix-lists-page .movie-genres, html[data-theme='light'] .lists-progress small, html[data-theme='light'] .lists-added, html[data-theme='light'] .netflix-lists-page .watched-details { color: #5f6269; }
+html[data-theme='light'] .netflix-lists-page .watched-review, html[data-theme='light'] .lists-state { border-color: #d5d5d7; color: #34363a; background: #fff; }
+html[data-theme='light'] .lists-state h2, html[data-theme='light'] .netflix-lists-page .watched-review summary { color: #24252b; }
+html[data-theme='light'] .lists-state p, html[data-theme='light'] .netflix-lists-page .watched-review p { color: #61636b; }

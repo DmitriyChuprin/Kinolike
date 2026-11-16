@@ -10,6 +10,7 @@ import './title-details-netflix.css';
 import './person-details-netflix.css';
 import './search-netflix.css';
 import './recommendations-netflix.css';
+import './lists-netflix.css';
 
 const HomePage = lazy(() => import('./pages/HomePage').then(module => ({ default: module.HomePage })));
 const CatalogPage = lazy(() => import('./pages/CatalogPage').then(module => ({ default: module.CatalogPage })));
