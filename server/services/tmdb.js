@@ -43,6 +43,53 @@ function paramsHash(params) {
 }
 
 const TMDB_LOCALE = 'ru-RU';
+let testTransport = null;
+// Deduplicate only identical metadata hydrations; unrelated TMDB IDs still
+// run with the recommendation pipeline's bounded concurrency.
+const metadataHydrations = new Map();
+
+function throwIfAborted(signal) {
+  if (signal?.aborted) {
+    const error = new Error('TMDB metadata hydration aborted');
+    error.name = 'AbortError';
+    throw error;
+  }
+}
+
+function abortError() { const error = new Error('TMDB metadata hydration aborted'); error.name = 'AbortError'; return error; }
+
+function joinHydration(key, entry, signal) {
+  throwIfAborted(signal);
+  entry.waiters += 1;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    entry.waiters = Math.max(0, entry.waiters - 1);
+    if (entry.waiters === 0 && !entry.settled) {
+      entry.controller.abort();
+      if (metadataHydrations.get(key) === entry) metadataHydrations.delete(key);
+    }
+  };
+  return new Promise((resolve, reject) => {
+    const onAbort = () => { release(); reject(abortError()); };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    entry.work.then((value) => { release(); resolve(value); }, (error) => { release(); reject(error); })
+      .finally(() => signal?.removeEventListener('abort', onAbort));
+  });
+}
+
+// node-fetch includes the full request URL in several network-error messages.
+// TMDB v3 keys are query parameters, so never propagate that raw message to
+// callers or logs.
+function safeTmdbError(error) {
+  const message = String(error?.message || 'TMDB request failed')
+    .replace(/([?&]api_key=)[^&\s)]+/gi, '$1***');
+  const safe = new Error(message);
+  safe.name = error?.name || 'Error';
+  safe.code = error?.code;
+  return safe;
+}
 
 function localizedCacheParams(params = {}) {
   return { language: TMDB_LOCALE, ...params };
@@ -177,9 +224,10 @@ async function ensureCachedImdbMetadata(metadata, tmdbId, mediaType) {
  * Сохранить метаданные фильма/сериала в БД (навсегда)
  * Плюс нормализованные поля: год, жанры, режиссёры, актёры
  */
-async function saveMediaMetadata(tmdbId, mediaType, data) {
+async function saveMediaMetadata(tmdbId, mediaType, data, { signal } = {}) {
   const client = await db.connect();
   try {
+    throwIfAborted(signal);
     await client.query('BEGIN');
 
     // Основные данные
@@ -216,7 +264,10 @@ async function saveMediaMetadata(tmdbId, mediaType, data) {
           overview, imdb_id, imdb_rating, imdb_votes, imdb_updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        ON CONFLICT (tmdb_id, media_type)
-       DO UPDATE SET data = $3, locale = $4, fetched_at = CURRENT_TIMESTAMP,
+       DO UPDATE SET data = CASE WHEN media_metadata.data ? '_kinoapi'
+                                  THEN jsonb_set($3::jsonb, '{_kinoapi}', media_metadata.data->'_kinoapi', true)
+                                  ELSE $3::jsonb END,
+                     locale = $4, fetched_at = CURRENT_TIMESTAMP,
                      release_year = $5, title = $6, poster_path = $7, overview = $8,
                      imdb_id = COALESCE($9, media_metadata.imdb_id),
                      imdb_rating = COALESCE($10, media_metadata.imdb_rating),
@@ -242,9 +293,12 @@ async function saveMediaMetadata(tmdbId, mediaType, data) {
 
     // Жанры
     if (data.genres && data.genres.length > 0) {
-      for (const g of data.genres) {
+      // Every transaction locks shared genre rows in the same order.
+      const genres = [...data.genres].sort((a, b) => Number(a.id) - Number(b.id));
+      for (const g of genres) {
+        throwIfAborted(signal);
         await client.query(
-          `INSERT INTO genres (id, name) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET name = $2`,
+          `INSERT INTO genres (id, name) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name`,
           [g.id, g.name]
         );
         await client.query(
@@ -255,6 +309,7 @@ async function saveMediaMetadata(tmdbId, mediaType, data) {
     }
 
     // Удаляем старые связи режиссёров и актёров (при обновлении)
+    throwIfAborted(signal);
     await client.query('DELETE FROM media_directors WHERE media_metadata_id = $1', [metaId]);
     await client.query('DELETE FROM media_actors WHERE media_metadata_id = $1', [metaId]);
 
@@ -296,11 +351,13 @@ async function saveMediaMetadata(tmdbId, mediaType, data) {
       );
     }
 
+    throwIfAborted(signal);
     await client.query('COMMIT');
     console.log(`[Media Metadata] SET: ${mediaType}/${tmdbId} (year=${releaseYear}, genres=${data.genres?.length || 0}, directors=${directors.length}, actors=${cast.length})`);
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('[Media Metadata] Ошибка записи:', err.message);
+    throw err;
   } finally {
     client.release();
   }
@@ -339,6 +396,7 @@ async function tmdbRequest(endpoint, params = {}, opts = {}) {
   // Пробуем получить из кэша
   const cached = await getFromCache(endpoint, cacheParams);
   if (cached) return cached;
+  if (testTransport) return testTransport(endpoint, params, opts);
 
   // Кэша нет — делаем запрос к API
   const url = new URL(`${TMDB_BASE}${endpoint}`);
@@ -349,17 +407,24 @@ async function tmdbRequest(endpoint, params = {}, opts = {}) {
     url.searchParams.set(key, val);
   }
 
-  const options = { timeout: Math.max(1_000, Number(process.env.TMDB_TIMEOUT_MS) || 15_000) };
+  if (opts.signal?.aborted) throw opts.signal.reason || new Error('TMDB request aborted');
+  const options = { timeout: Math.max(1_000, Math.min(Number(opts.timeoutMs) || Infinity, Number(process.env.TMDB_TIMEOUT_MS) || 15_000)) };
+  if (opts.signal) options.signal = opts.signal;
   if (agent) {
     options.agent = agent;
   }
 
   // Retry логика для сетевых ошибок
-  const maxRetries = 3;
+  // `maxRetries: 0` means one initial request without retries. Recommendation
+  // searches use this to stay within their shared deadline; previously it
+  // accidentally skipped the initial request altogether.
+  const maxRetries = Number.isInteger(opts.maxRetries) ? opts.maxRetries : 3;
+  const attempts = Math.max(1, maxRetries);
   let lastError = null;
   
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
+      if (opts.signal?.aborted) throw opts.signal.reason || new Error('TMDB request aborted');
       const response = await fetch(url.toString(), options);
 
       if (!response.ok) {
@@ -373,27 +438,32 @@ async function tmdbRequest(endpoint, params = {}, opts = {}) {
 
       return data;
     } catch (err) {
-      lastError = err;
+      const safeError = safeTmdbError(err);
+      lastError = safeError;
+      if (opts.signal?.aborted || err.name === 'AbortError') throw safeError;
       
       // Проверяем это сетевая ошибка (TLS, connection reset, etc.)
       const isNetworkError = err.message && (
-        err.message.includes('socket disconnected') ||
-        err.message.includes('ECONNRESET') ||
-        err.message.includes('ETIMEDOUT') ||
-        err.message.includes('ENOTFOUND') ||
-        err.message.includes('network') ||
-        err.code === 'ECONNRESET' ||
-        err.code === 'ETIMEDOUT'
+        safeError.message.includes('socket disconnected') ||
+        safeError.message.includes('ECONNRESET') ||
+        safeError.message.includes('ETIMEDOUT') ||
+        safeError.message.includes('ENOTFOUND') ||
+        safeError.message.includes('network') ||
+        safeError.code === 'ECONNRESET' ||
+        safeError.code === 'ETIMEDOUT'
       );
 
-      if (isNetworkError && attempt < maxRetries) {
-        console.log(`[TMDB] Сетевая ошибка (попытка ${attempt}/${maxRetries}), retry через 2 сек: ${err.message}`);
-        await new Promise(r => setTimeout(r, 2000));
+      if (isNetworkError && attempt < attempts) {
+        console.log(`[TMDB] Сетевая ошибка (попытка ${attempt}/${attempts}), retry через 2 сек: ${safeError.message}`);
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(resolve, 2000);
+          if (opts.signal) opts.signal.addEventListener('abort', () => { clearTimeout(timer); reject(opts.signal.reason || new Error('TMDB request aborted')); }, { once: true });
+        });
         continue;
       }
 
       // Не сетевая ошибка или последняя попытка — пробрасываем
-      throw err;
+      throw safeError;
     }
   }
 
@@ -402,25 +472,25 @@ async function tmdbRequest(endpoint, params = {}, opts = {}) {
 }
 
 // Поиск
-async function search(query, type = 'multi', page = 1) {
-  return tmdbRequest(`/search/${type}`, { query, include_adult: false, page });
+async function search(query, type = 'multi', page = 1, opts = {}) {
+  return tmdbRequest(`/search/${type}`, { query, include_adult: false, page }, opts);
 }
 
 // These small wrappers keep AI search on the same TMDB client/cache as the
 // rest of the application.  In particular, a person lookup must not depend on
 // which titles have already been imported into KinoLike.
-async function searchPeople(query, page = 1) {
-  return search(query, 'person', page);
+async function searchPeople(query, page = 1, opts = {}) {
+  return tmdbRequest('/search/person', { query, include_adult: false, page }, opts);
 }
 
-async function getSimilar(mediaType, id, page = 1) {
+async function getSimilar(mediaType, id, page = 1, opts = {}) {
   if (!['movie', 'tv'].includes(mediaType)) throw new Error('Unsupported media type');
-  return tmdbRequest(`/${mediaType}/${id}/similar`, { page });
+  return tmdbRequest(`/${mediaType}/${id}/similar`, { page }, opts);
 }
 
-async function getRecommendations(mediaType, id, page = 1) {
+async function getRecommendations(mediaType, id, page = 1, opts = {}) {
   if (!['movie', 'tv'].includes(mediaType)) throw new Error('Unsupported media type');
-  return tmdbRequest(`/${mediaType}/${id}/recommendations`, { page });
+  return tmdbRequest(`/${mediaType}/${id}/recommendations`, { page }, opts);
 }
 
 // Популярные фильмы
@@ -680,8 +750,24 @@ async function getRussianNew() {
   }
 }
 
+async function hydrateMediaMetadata(id, mediaType, opts = {}) {
+  throwIfAborted(opts.signal);
+  const key = `${mediaType}:${id}:${TMDB_LOCALE}`;
+  if (!metadataHydrations.has(key)) {
+    const entry = { controller: new AbortController(), waiters: 0, settled: false, work: null };
+    entry.work = (async () => {
+      const data = await tmdbRequest(`/${mediaType}/${id}`, { append_to_response: 'credits,similar,keywords,external_ids' }, { signal: entry.controller.signal });
+      throwIfAborted(entry.controller.signal);
+      await saveMediaMetadata(id, mediaType, data, { signal: entry.controller.signal });
+      return mergeImdbMetadata(data, await getMediaMetadata(id, mediaType));
+    })().finally(() => { entry.settled = true; if (metadataHydrations.get(key) === entry) metadataHydrations.delete(key); });
+    metadataHydrations.set(key, entry);
+  }
+  return joinHydration(key, metadataHydrations.get(key), opts.signal);
+}
+
 // Детали фильма (возвращает raw TMDB JSON — совместимость с фронтом)
-async function getMovieDetails(id) {
+async function getMovieDetails(id, opts = {}) {
   // 1. Проверяем БД — если есть, отдаём data (JSONB)
   const cached = await getMediaMetadata(id, 'movie');
   if (cached) {
@@ -691,10 +777,7 @@ async function getMovieDetails(id) {
 
   // 2. Нет в БД — качаем из TMDB
   try {
-    const data = await tmdbRequest(`/movie/${id}`, { append_to_response: 'credits,similar,keywords,external_ids' });
-    // Сохраняем навсегда (включая нормализованные поля)
-    await saveMediaMetadata(id, 'movie', data);
-    return mergeImdbMetadata(data, await getMediaMetadata(id, 'movie'));
+    return hydrateMediaMetadata(id, 'movie', opts);
   } catch (err) {
     // TMDB недоступен — пробуем отдать хоть что-то из кэша API
     const fallback = await getFromCache(`/movie/${id}`, localizedCacheParams({ append_to_response: 'credits,similar,keywords,external_ids' }));
@@ -704,7 +787,7 @@ async function getMovieDetails(id) {
 }
 
 // Детали сериала (возвращает raw TMDB JSON — совместимость с фронтом)
-async function getTvDetails(id) {
+async function getTvDetails(id, opts = {}) {
   // 1. Проверяем БД — если есть, отдаём data (JSONB)
   const cached = await getMediaMetadata(id, 'tv');
   if (cached) {
@@ -714,10 +797,7 @@ async function getTvDetails(id) {
 
   // 2. Нет в БД — качаем из TMDB
   try {
-    const data = await tmdbRequest(`/tv/${id}`, { append_to_response: 'credits,similar,keywords,external_ids' });
-    // Сохраняем навсегда (включая нормализованные поля)
-    await saveMediaMetadata(id, 'tv', data);
-    return mergeImdbMetadata(data, await getMediaMetadata(id, 'tv'));
+    return hydrateMediaMetadata(id, 'tv', opts);
   } catch (err) {
     // TMDB недоступен — пробуем отдать хоть что-то из кэша API
     const fallback = await getFromCache(`/tv/${id}`, localizedCacheParams({ append_to_response: 'credits,similar,keywords,external_ids' }));
@@ -754,38 +834,38 @@ async function getTvGenres() {
 }
 
 // Актёр — детали
-async function getPersonDetails(id) {
-  return tmdbRequest(`/person/${id}`, { append_to_response: 'external_ids' });
+async function getPersonDetails(id, opts = {}) {
+  return tmdbRequest(`/person/${id}`, { append_to_response: 'external_ids' }, opts);
 }
 
 // Актёр — фильмы
-async function getPersonMovieCredits(id) {
-  return tmdbRequest(`/person/${id}/movie_credits`);
+async function getPersonMovieCredits(id, opts = {}) {
+  return tmdbRequest(`/person/${id}/movie_credits`, {}, opts);
 }
 
 // Актёр — сериалы
-async function getPersonTvCredits(id) {
-  return tmdbRequest(`/person/${id}/tv_credits`);
+async function getPersonTvCredits(id, opts = {}) {
+  return tmdbRequest(`/person/${id}/tv_credits`, {}, opts);
 }
 
 // Discover — фильмы с параметрами
-async function discoverMovies(params = {}) {
+async function discoverMovies(params = {}, opts = {}) {
   const defaultParams = {
     page: 1,
     'vote_count.gte': 100, // Исключаем малоизвестные
     ...params,
   };
-  return tmdbRequest('/discover/movie', defaultParams);
+  return tmdbRequest('/discover/movie', defaultParams, opts);
 }
 
 // Discover — сериалы с параметрами
-async function discoverTv(params = {}) {
+async function discoverTv(params = {}, opts = {}) {
   const defaultParams = {
     page: 1,
     'vote_count.gte': 100,
     ...params,
   };
-  return tmdbRequest('/discover/tv', defaultParams);
+  return tmdbRequest('/discover/tv', defaultParams, opts);
 }
 
 module.exports = {
@@ -820,5 +900,5 @@ module.exports = {
   tmdbRequest,
   discoverMovies,
   discoverTv,
-  __test: { russianNewScore, normalizeRussianNew, sixMonthsAgo, heroCandidateScore, validHeroCandidate, selectHeroMovies },
+  __test: { russianNewScore, normalizeRussianNew, sixMonthsAgo, heroCandidateScore, validHeroCandidate, selectHeroMovies, safeTmdbError, metadataHydrations, setTransport: (fn) => { testTransport = fn; } },
 };

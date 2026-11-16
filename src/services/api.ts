@@ -77,8 +77,24 @@ export const imageUrl = (path: unknown, size = 'w342') =>
   typeof path === 'string' && path ? `/api/tmdb/image?path=${encodeURIComponent(path)}&size=${size}` : '';
 
 export function toMovie(raw: Json | null | undefined, mediaType?: MediaType): Movie {
-  const item = raw || {};
-  const type = (mediaType || item.media_type || (item.title ? 'movie' : 'tv')) as MediaType;
+  const source = raw || {};
+  const type = (mediaType || source.media_type || (source.title ? 'movie' : 'tv')) as MediaType;
+  const snapshot = source._kinoapi;
+  const validSnapshot = snapshot && snapshot.type === type && Number(snapshot.tmdbId) === Number(source.id) ? snapshot : null;
+  const item = validSnapshot ? {
+    ...source,
+    [type === 'tv' ? 'name' : 'title']: source[type === 'tv' ? 'name' : 'title'] || validSnapshot.titleRu,
+    [type === 'tv' ? 'original_name' : 'original_title']: source[type === 'tv' ? 'original_name' : 'original_title'] || validSnapshot.originalTitle,
+    [type === 'tv' ? 'first_air_date' : 'release_date']: source[type === 'tv' ? 'first_air_date' : 'release_date'] || validSnapshot.releaseDate,
+    overview: source.overview || validSnapshot.descriptionRu,
+    poster_path: source.poster_path || validSnapshot.posterPath,
+    backdrop_path: source.backdrop_path || validSnapshot.backdropPath,
+    genres: Array.isArray(source.genres) && source.genres.length ? source.genres : (validSnapshot.genres || []).map((name: string) => ({ name })),
+    kinopoisk_rating: source.kinopoisk_rating ?? validSnapshot.kinopoiskRating,
+    kinopoisk_votes: source.kinopoisk_votes ?? validSnapshot.kinopoiskVotes,
+    imdb_rating: source.imdb_rating ?? validSnapshot.imdbRating,
+    imdb_votes: source.imdb_votes ?? validSnapshot.imdbVotes,
+  } : source;
   const title = String(item.title || item.name || 'Без названия');
   const date = String(item.release_date || item.first_air_date || '');
   const genres = Array.isArray(item.genres)
@@ -230,7 +246,7 @@ export const api = {
     clearCache: () => request<{ message: string }>('/api/recommendations/cache', { method: 'DELETE' }),
     ask: (query: string) => request<{ query: string; recommendations: RecommendationItem[]; filters?: string[] }>('/api/recommendations/ask', { method: 'POST', body: JSON.stringify({ query }) }),
     more: (query: string, exclude: { tmdb_id: number; media_type: MediaType }[]) => request<{ query: string; recommendations: RecommendationItem[]; filters?: string[] }>('/api/recommendations/more', { method: 'POST', body: JSON.stringify({ query, exclude }) }),
-    feedback: (data: { tmdb_id: number; media_type: MediaType; recommendation_id?: number; action: string; reason?: string }) => request<Json>('/api/recommendations/feedback', { method: 'POST', body: JSON.stringify(data) }),
+    feedback: (data: { tmdb_id: number; media_type: MediaType; recommendation_id?: number; action: 'want_to_watch' | 'watched' | 'not_interested' | 'hide' | 'open' | 'relevant' | 'irrelevant'; reason?: string }) => request<Json>('/api/recommendations/feedback', { method: 'POST', body: JSON.stringify(data) }),
     collections: () => request<{ collections: { key: string; title: string; items: RecommendationItem[] }[] }>('/api/recommendations/collections'),
     history: () => request<{ items: Json[] }>('/api/recommendations/history'),
   },

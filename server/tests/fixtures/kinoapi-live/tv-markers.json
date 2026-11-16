@@ -1,0 +1,410 @@
+{
+  "endpoint": "tv-markers",
+  "status": 200,
+  "body": {
+    "data": {
+      "introStart": 473.681,
+      "introEnd": 571.154,
+      "recapStart": 0,
+      "recapEnd": 59.4,
+      "creditsStart": 3630.04,
+      "creditsEnd": null,
+      "previewStart": null,
+      "previewEnd": null
+    },
+    "variants": [
+      {
+        "segment": "intro",
+        "start": 473.681,
+        "end": 571.154,
+        "source": "theintrodb",
+        "durationMs": 3720000,
+        "confidence": null,
+        "rejected": null,
+        "selected": true
+      },
+      {
+        "segment": "credits",
+        "start": 3630.04,
+        "end": null,
+        "source": "theintrodb",
+        "durationMs": 3720000,
+        "confidence": null,
+        "rejected": null,
+        "selected": true
+      },
+      {
+        "segment": "credits",
+        "start": 3631.5,
+        "end": 3699.5,
+        "source": "introdb_app",
+        "durationMs": null,
+        "confidence": 1,
+        "rejected": null,
+        "selected": true
+      }
+    ],
+    "providerData": [
+      {
+        "provider": "theintrodb",
+        "name": "[redacted]",
+        "url": "[redacted]",
+        "status": "done",
+        "updatedAt": "[redacted]",
+        "updatedAtMs": 1794337443938,
+        "ageSeconds": 177783,
+        "sourceUpdatedAt": null,
+        "retryAfter": null,
+        "markers": {
+          "introStart": 473.681,
+          "introEnd": 571.154,
+          "recapStart": null,
+          "recapEnd": null,
+          "creditsStart": 3630.04,
+          "creditsEnd": null,
+          "previewStart": null,
+          "previewEnd": null
+        },
+        "flags": {
+          "noIntro": false,
+          "noRecap": false,
+          "noCredits": false,
+          "noPreview": false
+        },
+        "selectedDurationMs": 3720000,
+        "cuts": [
+          {
+            "durationMs": 3699200,
+            "updatedAt": "[redacted]",
+            "updatedAtMs": 1794419849646,
+            "ageSeconds": 95377,
+            "sourceUpdatedAt": null,
+            "confidence": 0.5475696,
+            "exact": null,
+            "markers": {
+              "introStart": 473.681,
+              "introEnd": 571.154,
+              "recapStart": null,
+              "recapEnd": null,
+              "creditsStart": 3630.04,
+              "creditsEnd": null,
+              "previewStart": null,
+              "previewEnd": null
+            },
+            "flags": {
+              "noIntro": false,
+              "noRecap": false,
+              "noCredits": false,
+              "noPreview": false
+            },
+            "variants": [
+              {
+                "segment": "intro",
+                "start": 473.681,
+                "end": 571.154,
+                "source": "theintrodb",
+                "durationMs": 3699200,
+                "confidence": 0.5475695563433237,
+                "rejected": null,
+                "selected": true
+              },
+              {
+                "segment": "credits",
+                "start": 3630.04,
+                "end": null,
+                "source": "theintrodb",
+                "durationMs": 3699200,
+                "confidence": 0.07394406864404779,
+                "rejected": null,
+                "selected": true
+              }
+            ]
+          },
+          {
+            "durationMs": 3500000,
+            "updatedAt": "[redacted]",
+            "updatedAtMs": 1794418245734,
+            "ageSeconds": 96981,
+            "sourceUpdatedAt": null,
+            "confidence": 0.1,
+            "exact": null,
+            "markers": {
+              "introStart": 483,
+              "introEnd": 581,
+              "recapStart": null,
+              "recapEnd": null,
+              "creditsStart": null,
+              "creditsEnd": null,
+              "previewStart": null,
+              "previewEnd": null
+            },
+            "flags": {
+              "noIntro": false,
+              "noRecap": false,
+              "noCredits": false,
+              "noPreview": false
+            },
+            "variants": [
+              {
+                "segment": "intro",
+                "start": 483,
+                "end": 581,
+                "source": "theintrodb",
+                "durationMs": 3500000,
+                "confidence": 0.1,
+                "rejected": null,
+                "selected": true
+              },
+              {
+                "segment": "credits",
+                "start": 3674,
+                "end": null,
+                "source": "theintrodb",
+                "durationMs": 3500000,
+                "confidence": 0.1,
+                "rejected": "implausible credits length",
+                "selected": false
+              }
+            ]
+          },
+          {
+            "durationMs": 3690000,
+            "updatedAt": "[redacted]",
+            "updatedAtMs": 1794414320761,
+            "ageSeconds": 100906,
+            "sourceUpdatedAt": null,
+            "confidence": 0.5475696,
+            "exact": null,
+            "markers": {
+              "introStart": 473.681,
+              "introEnd": 571.154,
+              "recapStart": null,
+              "recapEnd": null,
+              "creditsStart": 3630.04,
+              "creditsEnd": null,
+              "previewStart": null,
+              "previewEnd": null
+            },
+            "flags": {
+              "noIntro": false,
+              "noRecap": false,
+              "noCredits": false,
+              "noPreview": false
+            },
+            "variants": [
+              {
+                "segment": "intro",
+                "start": 473.681,
+                "end": 571.154,
+                "source": "theintrodb",
+                "durationMs": 3690000,
+                "confidence": 0.5475695563433237,
+                "rejected": null,
+                "selected": true
+              },
+              {
+                "segment": "credits",
+                "start": 3630.04,
+                "end": null,
+                "source": "theintrodb",
+                "durationMs": 3690000,
+                "confidence": 0.07394406864404757,
+                "rejected": null,
+                "selected": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "provider": "introdb_app",
+        "name": "[redacted]",
+        "url": "[redacted]",
+        "status": "done",
+        "updatedAt": "[redacted]",
+        "updatedAtMs": 1794339833803,
+        "ageSeconds": 175393,
+        "sourceUpdatedAt": "[redacted]",
+        "retryAfter": null,
+        "markers": {
+          "introStart": null,
+          "introEnd": null,
+          "recapStart": null,
+          "recapEnd": null,
+          "creditsStart": 3631.5,
+          "creditsEnd": 3699.5,
+          "previewStart": null,
+          "previewEnd": null
+        },
+        "flags": {
+          "noIntro": false,
+          "noRecap": true,
+          "noCredits": false,
+          "noPreview": false
+        },
+        "selectedDurationMs": 3720000,
+        "cuts": [
+          {
+            "durationMs": 3699200,
+            "updatedAt": "[redacted]",
+            "updatedAtMs": 1794419849646,
+            "ageSeconds": 95377,
+            "sourceUpdatedAt": "[redacted]",
+            "confidence": 1,
+            "exact": null,
+            "markers": {
+              "introStart": null,
+              "introEnd": null,
+              "recapStart": null,
+              "recapEnd": null,
+              "creditsStart": 3631.5,
+              "creditsEnd": 3699.5,
+              "previewStart": null,
+              "previewEnd": null
+            },
+            "flags": {
+              "noIntro": false,
+              "noRecap": true,
+              "noCredits": false,
+              "noPreview": false
+            },
+            "variants": [
+              {
+                "segment": "credits",
+                "start": 3631.5,
+                "end": 3699.5,
+                "source": "introdb_app",
+                "durationMs": null,
+                "confidence": 1,
+                "rejected": null,
+                "selected": true
+              }
+            ]
+          },
+          {
+            "durationMs": 3500000,
+            "updatedAt": "[redacted]",
+            "updatedAtMs": 1794418245734,
+            "ageSeconds": 96981,
+            "sourceUpdatedAt": "[redacted]",
+            "confidence": 1,
+            "exact": null,
+            "markers": {
+              "introStart": null,
+              "introEnd": null,
+              "recapStart": null,
+              "recapEnd": null,
+              "creditsStart": null,
+              "creditsEnd": null,
+              "previewStart": null,
+              "previewEnd": null
+            },
+            "flags": {
+              "noIntro": false,
+              "noRecap": true,
+              "noCredits": false,
+              "noPreview": false
+            },
+            "variants": [
+              {
+                "segment": "credits",
+                "start": 3631.5,
+                "end": 3699.5,
+                "source": "introdb_app",
+                "durationMs": null,
+                "confidence": 1,
+                "rejected": "credits ends after media",
+                "selected": false
+              }
+            ]
+          },
+          {
+            "durationMs": 3690000,
+            "updatedAt": "[redacted]",
+            "updatedAtMs": 1794414320761,
+            "ageSeconds": 100906,
+            "sourceUpdatedAt": "[redacted]",
+            "confidence": 1,
+            "exact": null,
+            "markers": {
+              "introStart": null,
+              "introEnd": null,
+              "recapStart": null,
+              "recapEnd": null,
+              "creditsStart": null,
+              "creditsEnd": null,
+              "previewStart": null,
+              "previewEnd": null
+            },
+            "flags": {
+              "noIntro": false,
+              "noRecap": true,
+              "noCredits": false,
+              "noPreview": false
+            },
+            "variants": [
+              {
+                "segment": "credits",
+                "start": 3631.5,
+                "end": 3699.5,
+                "source": "introdb_app",
+                "durationMs": null,
+                "confidence": 1,
+                "rejected": "credits ends after media",
+                "selected": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "provider": "aniskip",
+        "name": "[redacted]",
+        "url": "[redacted]",
+        "status": "skipped",
+        "updatedAt": null,
+        "updatedAtMs": null,
+        "ageSeconds": null,
+        "sourceUpdatedAt": null,
+        "retryAfter": null,
+        "markers": null,
+        "flags": {
+          "noIntro": false,
+          "noRecap": false,
+          "noCredits": false,
+          "noPreview": false
+        },
+        "selectedDurationMs": 3720000,
+        "cuts": []
+      }
+    ],
+    "meta": {
+      "found": true,
+      "status": "found",
+      "retryAfter": null,
+      "providers": {
+        "theintrodb": "[redacted]",
+        "introdb_app": "[redacted]",
+        "aniskip": "[redacted]",
+        "skipdb": "[redacted]"
+      },
+      "sources": {
+        "intro": "[redacted]",
+        "recap": "[redacted]",
+        "credits": "[redacted]",
+        "preview": null
+      },
+      "partial": false,
+      "updatedAt": "[redacted]",
+      "updatedAtMs": 1794418094059,
+      "ageSeconds": 97133,
+      "stale": false,
+      "noIntro": false,
+      "noRecap": false,
+      "noCredits": false,
+      "noPreview": false,
+      "durationMs": 3720000,
+      "resolved": null
+    }
+  }
+}

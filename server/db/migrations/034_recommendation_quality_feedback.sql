@@ -1,4 +1,5 @@
--- Quality labels are evaluation data. Preserve all legacy feedback actions and rows.
+-- Neutral quality labels for evaluating recommendation relevance. They are
+-- intentionally separate from user ratings and are not consumed by ranking.
 ALTER TABLE recommendation_feedback
   DROP CONSTRAINT IF EXISTS recommendation_feedback_action_check;
 

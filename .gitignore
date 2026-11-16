@@ -50,6 +50,9 @@ secrets/
 *.crt
 *.cer
 
+# Disposable reports from the isolated live-TMDB recommendation verification.
+tmp/ai-live-report/
+
 # OS
 .DS_Store
 Thumbs.db

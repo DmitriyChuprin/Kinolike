@@ -1,0 +1,106 @@
+{
+  "endpoint": "movie-title",
+  "status": 200,
+  "body": {
+    "data": {
+      "id": {
+        "imdb": "[redacted]",
+        "tmdb": 550,
+        "kinopoisk": 900000,
+        "shikimori": null,
+        "myAnimeList": null
+      },
+      "type": "movie",
+      "anime": null,
+      "title": {
+        "en": "[redacted]",
+        "ru": "[redacted]",
+        "original": "[redacted]"
+      },
+      "genres": [
+        "[redacted]",
+        "[redacted]",
+        "[redacted]"
+      ],
+      "images": {
+        "logo": "[redacted]",
+        "cover": "[redacted]",
+        "poster": "[redacted]",
+        "posters": [
+          "[redacted]",
+          "[redacted]",
+          "[redacted]"
+        ],
+        "backdrop": null,
+        "backdrops": [
+          "[redacted]"
+        ],
+        "kinopoisk": {
+          "logo": "[redacted]",
+          "cover": "[redacted]",
+          "poster": "[redacted]",
+          "poster_preview": "[redacted]"
+        }
+      },
+      "ratings": {
+        "imdb": {
+          "value": 8.8,
+          "votes": 2600000
+        },
+        "omdb": [
+          {
+            "Value": "[redacted]",
+            "Source": "[redacted]"
+          },
+          {
+            "Value": "[redacted]",
+            "Source": "[redacted]"
+          }
+        ],
+        "tmdb": {
+          "value": 8.438,
+          "votes": 32360
+        },
+        "kinopoisk": {
+          "value": 8.7,
+          "votes": 1260679
+        },
+        "shikimori": null,
+        "myAnimeList": null
+      },
+      "release": {
+        "date": "[redacted]",
+        "year": 1999,
+        "status": "Released",
+        "ageRating": "[redacted]",
+        "runtimeMinutes": 139
+      },
+      "tagline": {
+        "en": "[redacted]",
+        "ru": "[redacted]"
+      },
+      "trailers": {
+        "en": null,
+        "ru": "[redacted]"
+      },
+      "countries": [
+        "[redacted]",
+        "[redacted]"
+      ],
+      "updatedAt": "[redacted]",
+      "voiceovers": [
+        "[redacted]",
+        "[redacted]",
+        "[redacted]"
+      ],
+      "description": {
+        "en": "[redacted]",
+        "ru": "[redacted]",
+        "short": "[redacted]"
+      }
+    },
+    "meta": {
+      "included": []
+    }
+  }
+}

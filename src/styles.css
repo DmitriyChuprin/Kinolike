@@ -199,6 +199,7 @@ h1, h2 { font-family: 'Space Grotesk', sans-serif; }
 .check-field { display: flex !important; align-items: center; }
 .feedback-actions { display: grid; grid-template-columns: repeat(2,1fr); gap: 5px; }
 .feedback-actions button { border-radius: 8px; font-size: 10px; }
+.feedback-actions button.active { color: #172331; background: var(--yellow); border-color: var(--yellow); }
 .feedback-dialog { position: relative; width: min(520px,92vw); padding: 24px; }
 .feedback-dialog > div { margin: 15px 0; display: flex; flex-wrap: wrap; gap: 7px; }
 .smart-collections { display: flex; gap: 10px; overflow-x: auto; }
@@ -463,9 +464,6 @@ dt { color: var(--faint); } dd { margin: 0; color: #eff6ff; }
 .jellyfin-next-overlay > strong { font-size: 14px; }
 .jellyfin-next-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 5px; }
 .jellyfin-next-overlay .jellyfin-next-actions { justify-content: flex-start; }
-.phantom-episode-controls { position: absolute; z-index: 20; right: 16px; bottom: 58px; left: 16px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; pointer-events: none; }
-.phantom-episode-controls button { max-width: min(46%, 420px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: auto; }
-.phantom-episode-controls button:disabled { cursor: default; opacity: .45; }
 .jellyfin-complete { width: auto; }
 .jellyfin-playback-debug { display: flex; flex-wrap: wrap; gap: 7px 18px; padding: 11px 3px 0; color: var(--muted); font-size: 11px; }
 .jellyfin-playback-debug strong { color: #8ce9c2; }

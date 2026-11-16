@@ -11,6 +11,7 @@ const { requireAdmin } = require('../middleware/access');
 const { SocksProxyAgent } = require('socks-proxy-agent');
 const fetch = require('node-fetch');
 const kinoapi = require('../services/kinoapi');
+const kinoEnrichment = require('../services/kinoapiEnrichment');
 const { normalizeTmdbImageRequest, cacheFilePath } = require('../utils/tmdbImage');
 
 // A manual catalog sync can run for minutes.  Keep duplicate button presses or
@@ -20,28 +21,31 @@ let manualSyncRunning = false;
 // Kino API is deliberately an optional enrichment: TMDB remains authoritative
 // for the catalog and this function never turns an upstream failure into a 5xx.
 async function enrichWithKinoApi(details, mediaType, tmdbId) {
-  const [title, next] = await Promise.all([
+  const hasDirector = Array.isArray(details.credits?.crew) && details.credits.crew.some(person => person.job === 'Director');
+  const needsCredits = !Array.isArray(details.credits?.cast) || details.credits.cast.length < 15 || !hasDirector;
+  const [title, next, credits] = await Promise.all([
     kinoapi.titleByTmdb(tmdbId, mediaType),
     mediaType === 'tv' ? kinoapi.nextEpisode(tmdbId) : Promise.resolve(null),
+    needsCredits ? kinoapi.creditsByTmdb(tmdbId, mediaType) : Promise.resolve(null),
   ]);
-  const data = title?.data;
-  if (!data && !next?.data) return details;
-  const ratings = data?.ratings || {};
+  const live = kinoEnrichment.extractTitle(title, mediaType, tmdbId);
+  const stored = details._kinoapi?.type === mediaType && Number(details._kinoapi?.tmdbId) === Number(tmdbId) ? details._kinoapi : null;
+  const people = kinoEnrichment.extractCredits(credits);
+  const snapshot = live ? { ...live, actors: people?.actors ?? stored?.actors ?? [], directors: people?.directors ?? stored?.directors ?? [] }
+    : stored && people ? { ...stored, ...people } : stored;
+  if (snapshot && (live || people)) kinoEnrichment.persistSnapshot(snapshot).catch(err => console.warn('[Kino API] enrichment cache unavailable:', err.message));
+  if (!snapshot && !next?.data) return details;
+  const merged = kinoEnrichment.mergeTitle(details, snapshot, mediaType, tmdbId);
   return {
-    ...details,
-    kinoapi: data ? {
-      id: data.id || null,
+    ...merged,
+    kinoapi: live ? {
+      id: title.data.id || null,
       ratings: {
-        kinopoisk: ratings.kinopoisk || null,
-        imdb: ratings.imdb || null,
-        tmdb: ratings.tmdb || null,
+        kinopoisk: title.data.ratings?.kinopoisk || null,
+        imdb: title.data.ratings?.imdb || null,
+        tmdb: title.data.ratings?.tmdb || null,
       },
     } : undefined,
-    // Do not overwrite locally imported IMDb ratings; only fill a gap.
-    imdb_rating: details.imdb_rating ?? ratings.imdb?.value ?? null,
-    imdb_votes: details.imdb_votes ?? ratings.imdb?.votes ?? null,
-    kinopoisk_rating: ratings.kinopoisk?.value ?? null,
-    kinopoisk_votes: ratings.kinopoisk?.votes ?? null,
     kinoapi_next_episode: next?.data || null,
   };
 }

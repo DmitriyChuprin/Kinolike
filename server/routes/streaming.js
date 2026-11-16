@@ -14,6 +14,7 @@ const subtitles = require('../services/subtitles');
 const playbackLifecycle = require('../services/playbackLifecycle');
 const progressStore = require('../services/progressStore');
 const segmentProviders = require('../services/segments');
+const segmentCachePolicy = require('../services/segmentCachePolicy');
 const db = require('../db/database');
 const { authMiddleware } = require('../middleware/auth');
 const { hasJellyfinAccess, requireJellyfinAccess } = require('../middleware/access');
@@ -27,7 +28,7 @@ function segmentInput(query) {
   const mediaType = String(query.media_type || '');
   const season = query.season === undefined ? null : optionalPositive(query.season);
   const episode = query.episode === undefined ? null : optionalPositive(query.episode);
-  const duration = query.duration === undefined ? 0 : Math.round(Number(query.duration));
+  const duration = query.duration === undefined ? 0 : Number(query.duration);
   const imdbId = String(query.imdb_id || '').trim();
   if (!Number.isInteger(tmdbId) || tmdbId <= 0 || !['movie', 'tv'].includes(mediaType)
     || !Number.isFinite(duration) || duration < 0 || duration > 7 * 24 * 60 * 60
@@ -49,6 +50,7 @@ function segmentResponse(row) {
 router.get('/segments', async (req, res) => {
   let input;
   try { input = segmentInput(req.query); } catch (err) { return res.status(400).json({ error: err.message }); }
+  let cachedRow;
   try {
     const label = `${input.mediaType}:${input.tmdbId}${input.mediaType === 'tv' ? ` S${input.season}E${input.episode}` : ''} (${input.duration}s)`;
     const cached = await db.query(
@@ -58,9 +60,9 @@ router.get('/segments', async (req, res) => {
     // Negative answers must be retried: a marker can be added upstream after
     // the first play.  In particular Kino API maps by TMDB ID and does not
     // require IMDb, so a previous "none" row must not disable skips forever.
-    const negativeCacheExpired = cached.rows[0]?.source === 'none';
-    if (cached.rows[0] && !negativeCacheExpired) {
-      const response = segmentResponse(cached.rows[0]);
+    cachedRow = cached.rows[0];
+    if (cachedRow && !segmentCachePolicy.shouldRefresh(cachedRow)) {
+      const response = segmentResponse(cachedRow);
       console.info(`[Segments] cache hit ${label}; source=${response.source}; intro=${response.intro ? `${response.intro.start}-${response.intro.end}` : 'none'}; credits=${response.credits ? `${response.credits.start}-${response.credits.end}` : 'none'}`);
       return res.json(response);
     }
@@ -75,6 +77,9 @@ router.get('/segments', async (req, res) => {
     // Kino API uses the TMDB ID and works even where TMDB has no IMDb link.
     // IntroDB/SkipDB remain internal fallbacks when an IMDb ID is available.
     const result = await segmentProviders.fetchSegments(input);
+    if (segmentCachePolicy.keepStalePositive(cachedRow, result)) {
+      return res.json(segmentResponse(cachedRow));
+    }
     const stored = await db.query(
       `INSERT INTO streaming_segments (tmdb_id, imdb_id, media_type, season, episode, duration_seconds, intro_start, intro_end, credits_start, credits_end, source, updated_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,CURRENT_TIMESTAMP)
@@ -92,6 +97,9 @@ router.get('/segments', async (req, res) => {
     // Segment support must never block the player. A successful empty response
     // lets clients continue playback even during DB/provider trouble.
     console.warn('[Segments] unavailable:', err.message);
+    if (segmentCachePolicy.keepStalePositive(cachedRow, { intro: null, credits: null })) {
+      return res.json(segmentResponse(cachedRow));
+    }
     res.json({ intro: null, credits: null, source: 'none' });
   }
 });

@@ -1,7 +1,9 @@
 const crypto = require('crypto');
 const db = require('../db/database');
 
-// Quality labels are stored for evaluation; taste signals still use only legacy negative actions.
+// `relevant` / `irrelevant` are evaluation labels only. Do not add them to
+// getFeedbackSignals: using unreviewed labels to tune ranking would create a
+// feedback loop and violates the explicit evaluation-only policy.
 const ACTIONS = new Set(['want_to_watch', 'watched', 'not_interested', 'hide', 'open', 'relevant', 'irrelevant']);
 const REASONS = new Set(['too_old', 'too_new', 'disliked_genre', 'disliked_actor', 'disliked_director', 'unknown', 'already_seen', 'not_now', 'other']);
 

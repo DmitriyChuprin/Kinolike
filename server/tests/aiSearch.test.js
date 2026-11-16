@@ -9,8 +9,13 @@ const {
   calculate_negative_similarity, calculate_quality_score,
   calculate_mainstream_score, calculate_vote_confidence, calculate_freshness_score,
   rank_candidates, apply_diversity, getPersonalWeight, strictlyMatchesQuery, activeFilters, searchWithAI, searchQueryOnly,
+  applyExplicitQueryConstraints,
+  boundedQueryCandidates,
+  themeSearchTerms,
 } = require('../services/aiSearch');
 const config = require('../services/recommendationConfig');
+const { normalizeRecommendationIntent } = require('../services/recommendationIntent');
+const { matchesHardConstraints } = require('../services/recommendationConstraints');
 
 let passed = 0;
 let failed = 0;
@@ -101,6 +106,43 @@ test('Russian word duration and five-year TV miniseries are parsed', () => {
   assert(p.genres.includes('9648'));
 });
 
+test('relative year parsing uses the supplied calendar date across a year boundary', () => {
+  const beforeNewYear = fallback_parse('Российские детективные сериалы последних пяти лет', { now: new Date('2026-12-31T23:59:59Z') });
+  const afterNewYear = fallback_parse('Российские детективные сериалы последних пяти лет', { now: new Date('2027-01-01T00:00:00Z') });
+  assertEq(beforeNewYear.year_from, 2022); assertEq(beforeNewYear.year_to, 2026);
+  assertEq(afterNewYear.year_from, 2023); assertEq(afterNewYear.year_to, 2027);
+});
+
+test('LLM post-validation gives explicit type, years, genres and exclusions priority', () => {
+  const raw = {
+    contentType: 'both', mustGenres: [], excludeGenres: [], mood: ['light'],
+    yearFrom: 2018, yearTo: 2023, excludeHorror: false,
+  };
+  const result = applyExplicitQueryConstraints(
+    'Российские детективные сериалы последних пяти лет без ужасов', raw,
+    { now: new Date('2026-11-12T00:00:00Z') },
+  );
+  assertEq(result.contentType, 'tv');
+  assertEq(result.yearFrom, 2022); assertEq(result.yearTo, 2026);
+  assert(result.mustGenres.includes('9648'));
+  assert(result.excludeGenres.includes('27')); assert(result.excludeHorror);
+  assertEq(result.country, 'RU'); assertEq(result.language, null);
+  assert(result.mood.includes('light'), 'non-contradictory LLM fields must remain intact');
+});
+
+test('LLM post-validation resolves movie, TV and mixed explicit type phrases', () => {
+  const malformed = { contentType: 'both', mustGenres: [], excludeGenres: [] };
+  assertEq(applyExplicitQueryConstraints('Лучшие фильмы 2025 года', { ...malformed }).contentType, 'movie');
+  assertEq(applyExplicitQueryConstraints('Сериалы без ужасов', { ...malformed }).contentType, 'tv');
+  assertEq(applyExplicitQueryConstraints('Фильмы и сериалы без ужасов', { ...malformed }).contentType, 'both');
+});
+
+test('scientific-fiction phrase is an explicit Sci-Fi constraint in fallback and post-validation', () => {
+  assert(fallback_parse('Умная научная фантастика').genres.includes('878'));
+  const result = applyExplicitQueryConstraints('Умная научная фантастика', { contentType: 'both', mustGenres: [], excludeGenres: [] });
+  assert(result.mustGenres.includes('878'));
+});
+
 test('family viewing is mapped to the family genre', () => {
   assert(fallback_parse('Что посмотреть с семьёй?').genres.includes('10751'));
 });
@@ -174,6 +216,124 @@ test('requested examples are parsed without inventing titles', () => {
 test('AI подборка pipeline has no personal-history input', () => {
   assert(!searchQueryOnly.toString().includes('build_user_profile_data'));
   assert(searchWithAI.toString().includes('searchQueryOnly'));
+});
+
+// ─── Versioned intent and hard constraints ──────────────────────────
+console.log('\n=== versioned recommendation intent ===');
+
+test('exact 2025 movie request remains an exact year', () => {
+  const p = fallback_parse('Лучшие фильмы 2025 года');
+  assertEq(p.content_type, 'movie');
+  assertEq(p.year_from, 2025);
+  assertEq(p.year_to, 2025);
+});
+
+test('seven audited requests have explicit, deterministic intent constraints', () => {
+  const currentYear = new Date().getUTCFullYear();
+  const romantic = fallback_parse('Лёгкая романтическая комедия');
+  const richie = fallback_parse('Фильмы Гая Ричи');
+  const sciFi = fallback_parse('Хороший фантастический сериал');
+  const russian = fallback_parse('Российские детективные сериалы последних пяти лет');
+  const similar = fallback_parse('Что-нибудь похожее на Интерстеллар');
+  const best2025 = fallback_parse('Лучшие фильмы 2025 года');
+  const safeTv = fallback_parse('Сериалы без ужасов и насилия');
+  assert(romantic.genres.includes('35') && romantic.genres.includes('10749') && romantic.mood.includes('light'));
+  assert(!romantic.excludeAnimation, 'animation is not excluded without an explicit request');
+  assertEq(richie.content_type, 'movie'); assert(richie.directors.includes('Guy Ritchie'));
+  assertEq(sciFi.content_type, 'tv'); assert(sciFi.genres.includes('878'));
+  assertEq(russian.content_type, 'tv'); assertEq(russian.country, 'RU'); assertEq(russian.language, null);
+  assertEq(russian.year_from, currentYear - 4); assertEq(russian.year_to, currentYear);
+  assertEq(similar.request_type, 'similar'); assert(similar.similar_to[0].includes('нтерстеллар'));
+  assertEq(best2025.year_from, 2025); assertEq(best2025.year_to, 2025);
+  assertEq(safeTv.content_type, 'tv'); assert(safeTv.excluded_genres.includes('27')); assert(safeTv.excludeViolence);
+});
+
+test('invalid AI-shaped JSON is rejected without inventing an intent', () => {
+  assertEq(normalizeRecommendationIntent({ contentType: 'not-a-type', mustGenres: '35' }), null);
+  assertEq(normalizeRecommendationIntent('{ definitely not JSON }'), null);
+});
+
+test('hard constraints fail closed when required metadata is missing', () => {
+  const intent = { contentType: 'movie', country: 'RU', language: 'ru', directors: ['Guy Ritchie'] };
+  const director = [{ id: 956, name: 'Guy Ritchie' }];
+  const noMetadata = queryMovie({ crew: [{ id: 956, job: 'Director' }] });
+  assert(!matchesHardConstraints(noMetadata, 'movie', intent, director, []));
+  const complete = { ...noMetadata, original_language: 'ru', production_countries: [{ iso_3166_1: 'RU' }] };
+  assert(matchesHardConstraints(complete, 'movie', intent, director, []));
+});
+
+test('incompatible content and genre constraints return no matching candidate', () => {
+  const intent = { contentType: 'tv', mustGenres: ['878'], excludeGenres: ['10765'] };
+  const tv = { ...queryMovie({ genres: [10765] }), media_type: 'tv', first_air_date: '2024-01-01' };
+  assert(!matchesHardConstraints(tv, 'tv', intent));
+});
+
+test('explicit animation exclusion is enforced, but implicit exclusion is not', () => {
+  const animation = queryMovie({ genres: [16, 35, 10749] });
+  assert(matchesHardConstraints(animation, 'movie', fallback_parse('Лёгкая романтическая комедия')));
+  assert(!matchesHardConstraints(animation, 'movie', fallback_parse('Лёгкая романтическая комедия без анимации')));
+});
+
+test('excluded genres and exact years are verified after TMDB detail loading', () => {
+  const intent = fallback_parse('Фильмы 2025 года без ужасов');
+  assert(matchesHardConstraints(queryMovie({ genres: [35], year: 2025 }), 'movie', intent));
+  assert(!matchesHardConstraints(queryMovie({ genres: [27, 35], year: 2025 }), 'movie', intent));
+  assert(!matchesHardConstraints(queryMovie({ genres: [35], year: 2024 }), 'movie', intent));
+});
+
+test('semantic query terms survive LLM post-validation and do not turn a country into a language filter', () => {
+  const params = applyExplicitQueryConstraints('Российские комедийные сериалы последних лет', {
+    contentType: 'both', mustGenres: [], excludeGenres: [], country: 'RU', language: 'ru', mood: [], themes: [],
+  }, { now: new Date('2026-11-13T00:00:00Z') });
+  assertEq(params.contentType, 'tv');
+  assert(params.mustGenres.includes('35'));
+  assertEq(params.country, 'RU');
+  assertEq(params.language, null);
+});
+
+test('vague recent-years wording remains a recency preference instead of an invented hard calendar range', () => {
+  const params = applyExplicitQueryConstraints('Российские комедийные сериалы последних лет', {
+    contentType: 'tv', mustGenres: ['35'], excludeGenres: [], country: 'RU', yearFrom: 2020, yearTo: null,
+  });
+  assertEq(params.yearFrom, null); assertEq(params.yearTo, null);
+  assertEq(params.prefer_recent, true);
+});
+
+test('explicit space, time-travel and intellectual-humour requests produce deterministic themes', () => {
+  const space = fallback_parse('Научная фантастика о космосе');
+  const timeTravel = fallback_parse('Атмосферные фильмы о путешествиях во времени');
+  const humour = fallback_parse('Фильмы с интеллектуальным юмором');
+  assert(space.themes.includes('space'));
+  assert(timeTravel.themes.includes('time_travel'));
+  assert(humour.themes.includes('intellectual_humor'));
+  assert(humour.genres.includes('35'));
+});
+
+test('light romantic comedy has a targeted semantic marker without globally excluding animation', () => {
+  const romantic = fallback_parse('Лёгкие романтические комедии');
+  assert(romantic.themes.includes('romantic_comedy'));
+  assertEq(romantic.excludeAnimation, false);
+});
+
+test('mixed retrieval keeps independent movie and TV hydration budgets', () => {
+  const items = [
+    ...Array.from({ length: 30 }, (_, id) => ({ id, media_type: 'movie' })),
+    ...Array.from({ length: 30 }, (_, id) => ({ id: id + 100, media_type: 'tv' })),
+  ];
+  const selected = boundedQueryCandidates(items, { content_type: 'both' }, false);
+  assertEq(selected.filter((item) => item.media_type === 'movie').length, 18);
+  assertEq(selected.filter((item) => item.media_type === 'tv').length, 18);
+});
+
+test('query expansion uses parsed themes, stays bounded and preserves Russian/English coverage', () => {
+  const terms = themeSearchTerms({ themes: ['space', 'time_travel', 'twist'], mood: [] }, 'Научная фантастика о космосе и путешествиях во времени');
+  assert(terms.length <= 3);
+  assert(terms.some((term) => /космос|space/i.test(term)));
+  assert(terms.some((term) => /времени|time travel/i.test(term)));
+});
+
+test('query expansion does not broaden plain genre requests into unrelated search terms', () => {
+  assertEq(themeSearchTerms({ themes: [], mood: ['light'] }, 'лёгкая комедия').length, 0);
 });
 
 // ─── keywordRelevance ───────────────────────────────────────────────

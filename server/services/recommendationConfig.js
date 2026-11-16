@@ -78,4 +78,9 @@ module.exports = {
   ],
   AI_RERANK_TOP_N: 8,    // bounded candidate list if optional LLM rerank is enabled
   AI_RERANK_FINAL_N: 10, // final results after LLM rerank
+  // Query-only semantic reranking is an opt-in experiment. Its input is a
+  // small, already hard-constraint-verified set of TMDB candidates.
+  SEMANTIC_RERANK_TOP_N: 12,
+  SEMANTIC_RERANK_TIMEOUT_MS: 1800,
+  QUERY_RANKING: { intent: 0.60, quality: 0.25, popularity: 0.10, diversity: 0.05, bayesianPrior: 6.5, bayesianVotes: 2000, typeQuota: 0.5 },
 };

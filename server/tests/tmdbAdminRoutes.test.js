@@ -81,6 +81,7 @@ test('TMDB mutations require an authenticated administrator and manual sync reje
     replaceModule('../models/reviewSummary', {}),
     replaceModule('../services/kinoapi', {
       titleByTmdb: async () => null,
+      creditsByTmdb: async () => null,
       nextEpisode: async () => null,
       episodes: async () => null,
     }),

@@ -1,0 +1,96 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const expected = { PGHOST: '127.0.0.1', PGPORT: '55432', PGDATABASE: 'kinolike_integration', PGUSER: 'kinolike_test' };
+for (const [key, value] of Object.entries(expected)) {
+  if (process.env[key] !== value) throw new Error(`Refusing to write: ${key} must identify isolated PostgreSQL`);
+}
+
+const db = require('../../db/database');
+const rateLimit = require('../../services/kinoapiRateLimit');
+const { runPass, JOB_KEY } = require('../../services/kinoapiBackfill');
+const enrichment = require('../../services/kinoapiEnrichment');
+const fixture = name => JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/kinoapi-live', `${name}.json`))).body;
+const movies = [135, 419, 550, 293166, 446858, 774817, 966341, 1090869, 1284186, 1624675];
+const series = [1399, 24428, 61507, 328311, 328317, 329369, 330772, 330773, 330774, 331942];
+
+async function main() {
+  const database = (await db.query('SELECT current_database() AS name')).rows[0].name;
+  assert.equal(database, 'kinolike_integration');
+  await db.query('DELETE FROM kinoapi_cache WHERE cache_key = $1', [JOB_KEY]);
+  await db.query('DELETE FROM media_metadata WHERE tmdb_id = ANY($1::int[]) AND media_type = $2', [movies, 'movie']);
+  await db.query('DELETE FROM media_metadata WHERE tmdb_id = ANY($1::int[]) AND media_type = $2', [series, 'tv']);
+  const records = [...movies.map(id => [id, 'movie']), ...series.map(id => [id, 'tv'])];
+  for (const [id, type] of records) {
+    const data = { id, [type === 'tv' ? 'name' : 'title']: `TMDB ${type} ${id}`,
+      overview: id % 2 ? 'Existing TMDB overview' : '',
+      credits: { cast: [{ id: 900002, name: 'TMDB actor', character: 'Existing', order: 0 }],
+        crew: [{ id: 700001, name: 'TMDB director', job: 'Director' }] } };
+    await db.query(`INSERT INTO media_metadata (tmdb_id, media_type, data, locale, title, overview)
+      VALUES ($1,$2,$3::jsonb,'ru-RU',$4,$5)`, [id, type, JSON.stringify(data), data.title || data.name, data.overview]);
+  }
+
+  const calls = [];
+  let stop = false;
+  let creditCalls = 0;
+  const client = {
+    enabled: () => true,
+    titleByTmdb: async (id, type) => {
+      calls.push(Date.now());
+      const response = structuredClone(fixture(type === 'movie' ? 'movie-title' : 'tv-title'));
+      response.data.id.tmdb = id;
+      response.data.type = type;
+      response.data.title.ru = 'Kino supplemental title';
+      return response;
+    },
+    creditsByTmdb: async (id, type) => {
+      calls.push(Date.now());
+      creditCalls += 1;
+      if (creditCalls === 4) stop = true;
+      return fixture(id === 419 ? 'movie-director-credits' : type === 'movie' ? 'movie-credits' : 'tv-credits');
+    },
+  };
+
+  const first = await runPass({ maxItems: 20, batchSize: 5, rescan: true, client, shouldStop: () => stop });
+  assert.equal(first.status, 'paused');
+  assert.equal(first.processed, 4);
+  stop = false;
+  const second = await runPass({ maxItems: 20, batchSize: 5, client });
+  assert.equal(second.processed, 20);
+  const completed = await runPass({ maxItems: 1, client });
+  assert.equal(completed.status, 'complete');
+  assert.equal(creditCalls, 20);
+  assert.ok(calls.every((time, index) => index === 0 || time - calls[index - 1] >= 400), 'background requests were spaced');
+
+  const { rows } = await db.query(`SELECT tmdb_id, media_type, data FROM media_metadata
+    WHERE (media_type = 'movie' AND tmdb_id = ANY($1::int[])) OR (media_type = 'tv' AND tmdb_id = ANY($2::int[]))`, [movies, series]);
+  assert.equal(rows.length, 20);
+  for (const row of rows) {
+    assert.match(row.data.title || row.data.name, /^TMDB /);
+    assert.equal(row.data.credits.cast.length, 1, 'TMDB source data must remain intact');
+    assert.equal(row.data.credits.crew.length, 1);
+    assert.equal(row.data._kinoapi.tmdbId, row.tmdb_id);
+    const merged = enrichment.mergeTitle(row.data, row.data._kinoapi, row.media_type, row.tmdb_id);
+    assert.equal(merged.credits.cast[0].name, 'TMDB actor');
+    assert.equal(merged.credits.cast.filter(actor => actor.id === 900002).length, 1);
+    assert.equal(new Set(merged.credits.cast.map(actor => actor.id)).size, merged.credits.cast.length);
+    assert.equal(merged.credits.crew[0].name, 'TMDB director');
+    assert.equal(merged.credits.crew.length, row.tmdb_id === 419 ? 2 : 1);
+    if (row.tmdb_id % 2) assert.equal(merged.overview, 'Existing TMDB overview');
+    else assert.equal(merged.overview, '[redacted]');
+  }
+
+  const repeat = await runPass({ maxItems: 20, batchSize: 10, rescan: true, client, sleepFn: async () => {} });
+  assert.equal(repeat.processed, 20);
+  assert.equal(repeat.updated, 0, 'repeated enrichment must not rewrite identical snapshots');
+  const waits = await Promise.all(Array.from({ length: 6 }, () => rateLimit.reserveSlot()));
+  assert.ok(waits.every(wait => wait !== null));
+  const sorted = waits.map(Number).sort((a, b) => a - b);
+  assert.ok(sorted[5] - sorted[0] >= 750, 'shared limiter must space concurrent reservations');
+  console.log(JSON.stringify({ isolatedDatabase: database, seededMovies: movies.length, seededSeries: series.length,
+    processed: second.processed, stoppedAfter: first.processed, repeatedUpdates: repeat.updated,
+    creditCalls, minReservationSpanMs: Math.round(sorted[5] - sorted[0]) }));
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => db.pool.end());
