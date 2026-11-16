@@ -1,0 +1,108 @@
+.netflix-profile-shell .topbar { background: linear-gradient(180deg, #0c0d10, rgba(12,13,16,.88)); }
+.netflix-profile-page { min-height: 100vh; color: #f4f4f5; background: #101113; }
+.profile-hero { position: relative; overflow: hidden; padding: 148px clamp(24px, 5.5vw, 92px) 56px; background: radial-gradient(ellipse 65% 105% at 82% 23%, rgba(158,62,56,.28), transparent 70%), linear-gradient(130deg, #1d1e24, #101113 78%); }
+.profile-hero::after { content: ''; position: absolute; right: -8%; bottom: -145%; width: min(58vw, 760px); aspect-ratio: 1; border: 1px solid rgba(255,255,255,.08); border-radius: 50%; box-shadow: 0 0 0 90px rgba(255,255,255,.016), 0 0 0 180px rgba(255,255,255,.012); pointer-events: none; }
+.profile-hero > * { position: relative; z-index: 1; }
+.profile-kicker { margin: 0 0 13px; color: #f0857f; font-size: 11px; font-weight: 800; letter-spacing: .18em; }
+.profile-identity { display: flex; align-items: center; gap: 25px; min-width: 0; }
+.profile-avatar { display: grid; flex: none; place-items: center; width: 106px; height: 106px; overflow: hidden; border: 3px solid rgba(255,255,255,.28); border-radius: 24px; color: #fff; background: linear-gradient(145deg, #be5b56, #633e4d 68%, #272a36); box-shadow: 0 16px 36px rgba(0,0,0,.26); font-size: 47px; font-weight: 800; }
+.profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.profile-identity > div { min-width: 0; }
+.profile-identity p { margin: 0 0 5px; color: #c8c9cd; font-size: 13px; }
+.profile-identity h1 { overflow-wrap: anywhere; margin: 0 0 8px; font-family: 'Manrope', system-ui, sans-serif; font-size: clamp(38px, 5vw, 68px); line-height: 1.07; letter-spacing: -.055em; }
+.profile-identity div > span { display: block; overflow-wrap: anywhere; color: #c6c7cc; font-size: 13px; }
+.profile-role { display: inline-block; margin-top: 10px; padding: 5px 9px; border: 1px solid #98605d; border-radius: 5px; color: #ffb9b3; font-size: 10px; font-weight: 750; }
+.profile-content { max-width: 1500px; margin: auto; padding: 31px clamp(24px, 5.5vw, 92px) 105px; }
+.profile-notice { margin: 0 0 20px; padding: 12px 15px; border: 1px solid #4c7462; border-radius: 8px; color: #ddf5e5; background: #21352a; font-size: 13px; }
+.profile-notice.is-error { border-color: #87504e; color: #ffe4e1; background: #3c2829; }
+.profile-section { min-width: 0; margin-bottom: 22px; padding: 25px; border: 1px solid #383a40; border-radius: 11px; background: #1b1d21; }
+.profile-section-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 19px; }
+.profile-section-heading .profile-kicker { margin-bottom: 5px; font-size: 9px; }
+.profile-section h2 { margin: 0; font-family: 'Manrope', system-ui, sans-serif; font-size: clamp(20px, 2vw, 27px); letter-spacing: -.035em; }
+.profile-section-heading > a, .profile-admin-link { color: #f3948d; font-size: 12px; font-weight: 700; text-decoration: none; }
+.profile-section-heading > a:hover, .profile-admin-link:hover { color: #ffb0aa; text-decoration: underline; }
+.profile-stats-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.profile-stats-grid > div { min-width: 0; padding: 18px 20px; border: 1px solid #45464b; border-radius: 8px; background: #25262b; }
+.profile-stats-grid strong { display: block; font-family: 'Manrope', system-ui, sans-serif; font-size: clamp(28px, 3vw, 42px); line-height: 1.1; }
+.profile-stats-grid span { display: block; margin-top: 7px; color: #b9bbc1; font-size: 12px; }
+.profile-state { margin: 0; padding: 18px; border: 1px solid #45464b; border-radius: 8px; color: #b9bbc1; background: #25262b; font-size: 13px; }
+.profile-state button { margin-left: 8px; color: #f3948d; background: none; font-weight: 700; }
+.profile-columns { display: grid; grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.profile-column { min-width: 0; }
+.profile-hint { margin: -6px 0 17px; color: #b9bbc1; font-size: 12px; line-height: 1.6; }
+.profile-source-list { display: grid; gap: 9px; }
+.profile-source { display: flex; align-items: center; gap: 13px; min-width: 0; min-height: 64px; padding: 11px 15px; border: 1px solid #484a51; border-radius: 8px; background: #25272d; cursor: pointer; transition: border-color .2s, transform .2s, background .2s; }
+.profile-source:hover { border-color: #8f6564; transform: translateY(-2px); }
+.profile-source.selected { border-color: #e36a63; background: #35282b; }
+.profile-source input { flex: none; width: 17px; height: 17px; margin: 0; accent-color: #e4524d; }
+.profile-source > span { min-width: 0; flex: 1; }
+.profile-source strong, .profile-source small { display: block; }
+.profile-source strong { font-size: 14px; }
+.profile-source small { margin-top: 4px; color: #b2b4ba; font-size: 11px; }
+.profile-source em { flex: none; color: #aaaeb5; font-size: 11px; font-style: normal; }
+.profile-source.selected em { color: #f69b94; }
+.profile-jellyfin { display: flex; align-items: center; gap: 12px; min-width: 0; margin-top: 16px; padding: 13px 15px; border: 1px solid #484a51; border-radius: 8px; background: #25272d; }
+.profile-source-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #62b78e; box-shadow: 0 0 0 4px rgba(98,183,142,.13); }
+.profile-jellyfin.is-disabled .profile-source-dot { background: #999ba3; box-shadow: 0 0 0 4px rgba(153,155,163,.13); }
+.profile-jellyfin:has(+ .profile-admin-link) { margin-bottom: 14px; }
+.profile-jellyfin > div { min-width: 0; flex: 1; }
+.profile-jellyfin strong, .profile-jellyfin small { display: block; }
+.profile-jellyfin strong { font-size: 14px; }
+.profile-jellyfin small { margin-top: 4px; color: #b2b4ba; font-size: 11px; }
+.profile-jellyfin > span:last-child { color: #a9d8bd; font-size: 11px; }
+.profile-admin-link { display: inline-block; margin-top: 17px; }
+.profile-preference { min-width: 0; padding: 15px 0; border-top: 1px solid #383a40; }
+.profile-preference > strong, .profile-preference strong { font-size: 13px; }
+.netflix-profile-page .theme-picker { flex-wrap: wrap; margin: 13px 0 0; }
+.netflix-profile-page .theme-picker > span { display: none; }
+.netflix-profile-page .theme-picker button { min-height: 36px; padding: 0 13px; border: 1px solid #4b4d54; border-radius: 6px; color: #d6d7db; background: #2b2d33; font-weight: 700; }
+.netflix-profile-page .theme-picker button.active { border-color: #e4524d; color: #fff; background: #963f3b; }
+.profile-check { display: flex; align-items: center; justify-content: space-between; gap: 14px; cursor: pointer; }
+.profile-check small { display: block; margin-top: 5px; color: #b9bbc1; font-size: 11px; }
+.profile-check input { flex: none; width: 20px; height: 20px; accent-color: #e4524d; }
+.profile-account { display: grid; gap: 15px; }
+.profile-account > div { display: grid; gap: 4px; min-width: 0; }
+.profile-account span { color: #afb1b8; font-size: 11px; }
+.profile-account strong { overflow-wrap: anywhere; font-size: 13px; }
+.profile-account button { justify-self: start; margin-top: 3px; }
+.netflix-profile-page .profile-form { display: grid; gap: 13px; }
+.netflix-profile-page .profile-form label { display: grid; gap: 6px; color: #c4c6cc; font-size: 12px; }
+.netflix-profile-page .profile-form input { width: 100%; min-width: 0; min-height: 41px; padding: 0 11px; border: 1px solid #55575e; border-radius: 6px; outline: none; color: #fff; background: #27292f; font-size: 13px; }
+.netflix-profile-page .profile-form input:focus-visible { border-color: #f18b84; }
+.profile-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.profile-account button, .profile-form button, .profile-actions button, .profile-import, .profile-logout { display: inline-flex; align-items: center; justify-content: center; min-height: 39px; padding: 0 15px; border: 1px solid #5a5c63; border-radius: 6px; color: #e8e9eb; background: #2d2f35; font-size: 12px; font-weight: 750; cursor: pointer; }
+.profile-account button:hover, .profile-form button:hover:not(:disabled), .profile-actions button:hover, .profile-import:hover, .profile-logout:hover { border-color: #b5b7bd; background: #3a3c43; }
+.profile-form button[type='submit'], .profile-actions button[type='submit'] { border-color: #e4524d; color: #fff; background: #c34742; }
+.profile-form button:disabled, .profile-actions button:disabled { opacity: .55; cursor: not-allowed; }
+.profile-form > button { justify-self: start; }
+.profile-import { position: relative; overflow: hidden; }
+.profile-import input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.profile-import:focus-within { outline: 2px solid #f58a82; outline-offset: 3px; }
+.profile-logout { width: 100%; border-color: #714b4b; color: #f0b7b5; background: #302629; }
+.netflix-profile-page :is(button, a, .profile-import, input):focus-visible { outline: 2px solid #f58a82; outline-offset: 3px; }
+@media (max-width: 900px) { .profile-columns { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .profile-hero { padding: 112px 20px 38px; } .profile-content { padding: 20px 20px 95px; } .profile-section { padding: 19px; } .profile-identity { gap: 15px; } .profile-avatar { width: 76px; height: 76px; border-radius: 18px; font-size: 34px; } .profile-identity h1 { font-size: clamp(28px, 8vw, 44px); } .profile-stats-grid { gap: 7px; } .profile-stats-grid > div { padding: 13px 10px; } .profile-stats-grid strong { font-size: 27px; } .profile-stats-grid span { font-size: 10px; } }
+@media (max-width: 350px) { .profile-hero { padding-left: 14px; padding-right: 14px; } .profile-content { padding-left: 14px; padding-right: 14px; } .profile-section { padding: 16px; } .profile-section-heading { align-items: start; flex-direction: column; } .profile-identity h1 { font-size: 27px; } .profile-jellyfin { flex-wrap: wrap; } }
+@media (prefers-reduced-motion: reduce) { .profile-source { transition: none; } }
+html[data-theme='light'] .netflix-profile-shell, html[data-theme='light'] .netflix-profile-page { color: #24252b; background: #f5f4f2; }
+html[data-theme='light'] .netflix-profile-shell .topbar { background: linear-gradient(180deg, #191a1f, #222329); }
+html[data-theme='light'] .netflix-profile-shell .topbar :is(.topbar-login, .mobile-menu-button) { border-color: #55575f; color: #fff; background: #2a2c32; }
+html[data-theme='light'] .profile-hero { background: radial-gradient(ellipse 65% 100% at 84% 28%, rgba(222,112,103,.21), transparent 70%), linear-gradient(130deg, #ebe8e6, #f5f4f2 78%); }
+html[data-theme='light'] .profile-kicker { color: #a9423d; }
+html[data-theme='light'] .profile-identity p, html[data-theme='light'] .profile-identity div > span { color: #5a5c62; }
+html[data-theme='light'] .profile-role { border-color: #b9827d; color: #953c38; }
+html[data-theme='light'] .profile-section { border-color: #d3d3d5; background: #fff; }
+html[data-theme='light'] .profile-section-heading > a, html[data-theme='light'] .profile-admin-link { color: #a53d39; }
+html[data-theme='light'] .profile-stats-grid > div, html[data-theme='light'] .profile-state, html[data-theme='light'] .profile-source, html[data-theme='light'] .profile-jellyfin { border-color: #d6d6d9; color: #303137; background: #f6f5f4; }
+html[data-theme='light'] .profile-stats-grid span, html[data-theme='light'] .profile-hint, html[data-theme='light'] .profile-source small, html[data-theme='light'] .profile-jellyfin small, html[data-theme='light'] .profile-check small, html[data-theme='light'] .profile-account span { color: #61636b; }
+html[data-theme='light'] .profile-source.selected { border-color: #bd6660; background: #f9ecea; }
+html[data-theme='light'] .profile-source em { color: #55575e; }
+html[data-theme='light'] .profile-source.selected em { color: #a33c37; }
+html[data-theme='light'] .profile-jellyfin > span:last-child { color: #367651; }
+html[data-theme='light'] .profile-preference { border-color: #dedee0; }
+html[data-theme='light'] .netflix-profile-page .theme-picker button, html[data-theme='light'] .profile-account button, html[data-theme='light'] .profile-form button, html[data-theme='light'] .profile-actions button, html[data-theme='light'] .profile-import, html[data-theme='light'] .profile-logout { border-color: #c8c9cc; color: #34363b; background: #f7f7f7; }
+html[data-theme='light'] .netflix-profile-page .theme-picker button.active, html[data-theme='light'] .profile-form button[type='submit'], html[data-theme='light'] .profile-actions button[type='submit'] { border-color: #ae4540; color: #fff; background: #ae4540; }
+html[data-theme='light'] .netflix-profile-page .profile-form label { color: #55575e; }
+html[data-theme='light'] .netflix-profile-page .profile-form input { border-color: #c7c8cb; color: #24252b; background: #fff; }
+html[data-theme='light'] .profile-notice { border-color: #add4bc; color: #275a3c; background: #e7f5eb; }
+html[data-theme='light'] .profile-notice.is-error { border-color: #dfa9a6; color: #903a35; background: #fff0ef; }
