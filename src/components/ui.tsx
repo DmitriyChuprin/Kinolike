@@ -181,8 +181,11 @@ export function GenreCard({ genre }: { genre: Genre }) {
   </Link>;
 }
 
-export function RecommendationPrompt({ onSubmit: submitQuery, busy = false }: { onSubmit?: (query: string) => Promise<void>; busy?: boolean }) {
+const recommendationExamples = ['Лёгкая романтическая комедия', 'Фильмы Гая Ричи', 'Научная фантастика после 2020 года'];
+
+export function RecommendationPrompt({ onSubmit: submitQuery, busy = false, onCancel }: { onSubmit?: (query: string) => Promise<void>; busy?: boolean; onCancel?: () => void }) {
   const [query, setQuery] = useState('');
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const submit = async (event: FormEvent) => { event.preventDefault(); if (query.trim()) { await submitQuery?.(query.trim()); } };
-  return <GlassPanel className="recommendation-prompt"><div className="prompt-orb">✦</div><div><p className="eyebrow">ВАШ ПЕРСОНАЛЬНЫЙ КИНОПОДБОРЩИК</p><h2>Попросить AI подобрать фильм</h2><p>{busy ? 'Подбираем что-то особенное по вашему запросу…' : 'Расскажите, какое настроение хочется поймать сегодня'}</p></div><form onSubmit={submit}><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Например: лёгкую романтическую комедию на вечер" maxLength={500} /><button className="primary-button" type="submit" disabled={busy}>{busy ? 'Ищем…' : 'Подобрать'} <span>→</span></button></form></GlassPanel>;
+  return <section className="recommendation-prompt" aria-labelledby="ai-prompt-title"><div className="prompt-orb" aria-hidden="true">✦</div><div className="recommendation-prompt-copy"><p className="eyebrow">ВАШ ПЕРСОНАЛЬНЫЙ КИНОПОДБОРЩИК</p><h2 id="ai-prompt-title">Опишите, что хочется посмотреть</h2><p>Жанр, настроение, год или имя режиссёра — можно написать обычной фразой.</p></div><form onSubmit={submit} role="search"><label className="sr-only" htmlFor="ai-query">Запрос для AI-подбора</label><input ref={inputRef} id="ai-query" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Например, лёгкую романтическую комедию на вечер" maxLength={500} /><button className="primary-button" type="submit" disabled={busy || !query.trim()}>{busy ? 'Подбираем…' : 'Подобрать'} <span>→</span></button>{busy && onCancel && <button className="recommendation-cancel" type="button" onClick={onCancel}>Отменить ожидание</button>}</form><div className="recommendation-examples" aria-label="Примеры запросов"><span>Попробуйте:</span>{recommendationExamples.map(example => <button type="button" key={example} onClick={() => { setQuery(example); inputRef.current?.focus(); }}>{example}</button>)}</div></section>;
 }

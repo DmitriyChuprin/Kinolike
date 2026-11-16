@@ -65,8 +65,9 @@ export function AppLayout() {
   const isTitle = /^\/(movie|tv)\/\d+$/.test(location.pathname);
   const isPerson = /^\/person\/\d+$/.test(location.pathname);
   const isSearch = location.pathname === '/search';
-  const isCinematic = isHome || isTitle || isPerson || isSearch;
-  return <div className={`app-shell ${isCinematic ? 'netflix-home-shell' : ''} ${isTitle ? 'netflix-title-shell' : ''} ${isPerson ? 'netflix-person-shell' : ''} ${isSearch ? 'netflix-search-shell' : ''}`}>
+  const isRecommendations = location.pathname === '/recommendations';
+  const isCinematic = isHome || isTitle || isPerson || isSearch || isRecommendations;
+  return <div className={`app-shell ${isCinematic ? 'netflix-home-shell' : ''} ${isTitle ? 'netflix-title-shell' : ''} ${isPerson ? 'netflix-person-shell' : ''} ${isSearch ? 'netflix-search-shell' : ''} ${isRecommendations ? 'netflix-recommendations-shell' : ''}`}>
     <div className={`mobile-scrim ${menuOpen ? 'visible' : ''}`} onClick={() => setMenuOpen(false)} />
     <div className={`sidebar-wrap ${menuOpen ? 'open' : ''}`}><Sidebar user={user} onNavigate={() => setMenuOpen(false)} onLogout={logout} /></div>
     <main className="page-shell">

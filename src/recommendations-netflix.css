@@ -1,0 +1,159 @@
+.netflix-recommendations-shell .topbar { background: linear-gradient(180deg, #0c0d10, rgba(12,13,16,.83)); }
+.netflix-recommendations-page { min-height: 100vh; color: #f5f5f6; background: #101113; }
+.recommendations-hero { position: relative; display: flex; align-items: center; min-height: 385px; overflow: hidden; padding: 120px clamp(24px, 5.5vw, 92px) 110px; background: radial-gradient(ellipse 60% 95% at 83% 45%, rgba(172,59,57,.32), transparent 67%), linear-gradient(120deg, #191b22, #101113 75%); }
+.recommendations-hero::after { content: ''; position: absolute; right: -4%; bottom: -75%; width: min(56vw, 740px); aspect-ratio: 1; border: 1px solid rgba(233,105,99,.16); border-radius: 50%; box-shadow: 0 0 0 70px rgba(233,105,99,.035), 0 0 0 150px rgba(233,105,99,.02); pointer-events: none; }
+.recommendations-hero-copy { position: relative; z-index: 1; width: min(850px, 75%); }
+.recommendations-hero .eyebrow, .recommendation-prompt .eyebrow, .recommendations-section-heading .eyebrow { margin: 0 0 11px; color: #ef7971; font-size: 10px; font-weight: 800; letter-spacing: .17em; }
+.recommendations-hero h1 { max-width: 900px; margin: 0; font-family: 'Manrope', system-ui, sans-serif; font-size: clamp(43px, 5.4vw, 76px); font-weight: 800; line-height: 1.05; letter-spacing: -.065em; text-wrap: balance; }
+.recommendations-hero-copy > p:last-child { max-width: 610px; margin: 18px 0 0; color: #c1c2c8; font-size: clamp(13px, 1.2vw, 16px); line-height: 1.65; }
+.recommendations-hero-symbol { position: absolute; right: 14%; top: 24%; color: rgba(239,121,113,.22); font-size: clamp(120px, 25vw, 360px); line-height: 1; transform: rotate(-13deg); pointer-events: none; }
+.recommendations-content { position: relative; z-index: 1; padding: 0 clamp(24px, 5.5vw, 92px) 90px; margin-top: -66px; }
+.netflix-recommendations-page .recommendation-prompt { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 10px 17px; min-height: 0; padding: 26px 30px; border: 1px solid #4a3d41; border-radius: 12px; color: #f4f4f5; background: linear-gradient(120deg, rgba(39,39,45,.98), rgba(29,30,35,.98)); box-shadow: 0 22px 55px rgba(0,0,0,.29); }
+.netflix-recommendations-page .recommendation-prompt::after { display: none; }
+.netflix-recommendations-page .prompt-orb { grid-column: 1; grid-row: 1; display: grid; place-items: center; width: 46px; height: 46px; margin: 0; border-radius: 11px; color: #fff; background: #e4524d; box-shadow: 0 6px 22px rgba(228,82,77,.25); font-size: 25px; }
+.recommendation-prompt-copy { grid-column: 2; grid-row: 1; }
+.recommendation-prompt-copy h2 { margin: 0 0 5px; font-family: 'Manrope', system-ui, sans-serif; font-size: clamp(22px, 2.2vw, 30px); font-weight: 750; letter-spacing: -.045em; }
+.recommendation-prompt-copy > p:last-child { margin: 0; color: #b6b8be; font-size: 12px; line-height: 1.6; }
+.netflix-recommendations-page .recommendation-prompt form { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 9px; min-height: 62px; margin: 12px 0 0; padding: 7px; border: 1px solid #595b62; border-radius: 9px; background: #15161a; box-shadow: none; }
+.netflix-recommendations-page .recommendation-prompt form:focus-within { border-color: #f18b84; box-shadow: 0 0 0 3px rgba(228,82,77,.16); }
+.netflix-recommendations-page .recommendation-prompt input { min-width: 0; min-height: 44px; flex: 1; padding: 0 12px; border: 0; outline: 0; color: #fff; background: none; font-size: 16px; }
+.netflix-recommendations-page .recommendation-prompt input::placeholder { color: #9fa1a8; }
+.netflix-recommendations-page .recommendation-prompt .primary-button { min-height: 46px; padding: 0 23px; border-radius: 6px; color: #fff; background: #e4524d; box-shadow: none; font-size: 13px; font-weight: 800; }
+.netflix-recommendations-page .recommendation-prompt .primary-button:hover:not(:disabled) { background: #ed635d; }
+.netflix-recommendations-page .recommendation-prompt .primary-button:disabled { opacity: .56; cursor: not-allowed; }
+.recommendation-cancel { min-height: 38px; padding: 0 8px; color: #c2c4ca; background: none; font-size: 12px; }
+.recommendation-cancel:hover { color: #fff; text-decoration: underline; }
+.recommendation-examples { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 3px; }
+.recommendation-examples span { margin-right: 4px; color: #aaaeb5; font-size: 11px; }
+.recommendation-examples button { min-height: 29px; padding: 5px 10px; border: 1px solid #4b4d54; border-radius: 6px; color: #d5d6da; background: #303137; font-size: 11px; }
+.recommendation-examples button:hover { border-color: #ee8179; color: #fff; }
+.recommendations-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; align-items: center; padding: 22px 0 8px; color: #e5e5e7; font-size: 12px; }
+.recommendations-progress-bar { grid-column: 1 / -1; height: 5px; margin-bottom: 9px; border-radius: 9px; background: linear-gradient(90deg, #34363d, #e4524d, #34363d); background-size: 200% 100%; animation: recommendations-progress 1.4s linear infinite; }
+.recommendations-progress small { color: #aeb0b6; }
+@keyframes recommendations-progress { to { background-position: -200% 0; } }
+.recommendations-notice { margin: 18px 0 0; color: #b6b8be; font-size: 12px; }
+.recommendations-error { display: flex; align-items: center; gap: 16px; margin-top: 20px; padding: 18px 20px; border: 1px solid #744947; border-radius: 9px; background: #2d2224; }
+.recommendations-error svg { flex: none; color: #f18b83; }
+.recommendations-error div { min-width: 0; flex: 1; }
+.recommendations-error strong { font-size: 14px; }
+.recommendations-error p { margin: 5px 0 0; color: #d7bdbe; font-size: 12px; }
+.recommendations-error button { min-height: 35px; padding: 0 14px; border: 1px solid #ab6e68; border-radius: 6px; color: #fff; background: #70413f; font-size: 12px; }
+.netflix-recommendations-page .recommendations-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; min-height: 0; gap: 10px 20px; margin: 30px 0 24px; padding: 0 0 20px; border-bottom: 1px solid #37393f; background: none; }
+.netflix-recommendations-page .recs-tabs { display: flex; flex-wrap: wrap; gap: 7px; width: auto; }
+.netflix-recommendations-page .recs-tabs button, .recommendations-toolbar-actions button { min-height: 38px; padding: 0 16px; border: 1px solid #4b4d54; border-radius: 6px; color: #cdd0d4; background: #282a30; font-size: 12px; font-weight: 700; }
+.netflix-recommendations-page .recs-tabs button:hover, .recommendations-toolbar-actions button:hover:not(:disabled) { border-color: #96979d; color: #fff; }
+.netflix-recommendations-page .recs-tabs button.active { border-color: #e4524d; color: #fff; background: #963f3b; }
+.recommendations-toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.recommendations-toolbar-actions button { display: flex; align-items: center; gap: 6px; }
+.recommendations-toolbar-actions svg { width: 15px; height: 15px; }
+.recommendations-featured-row { margin: 0 0 28px; }
+.recommendations-section-heading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 20px; margin: 0 0 18px; }
+.recommendations-section-heading h2 { margin: 0; font-family: 'Manrope', system-ui, sans-serif; font-size: clamp(23px, 2.5vw, 31px); font-weight: 750; letter-spacing: -.045em; }
+.recommendations-section-heading > span { color: #aeb0b6; font-size: 12px; }
+.netflix-recommendations-page .active-filters { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 20px; }
+.netflix-recommendations-page .active-filters span { padding: 7px 11px; border: 1px solid #664442; border-radius: 6px; color: #f2b6af; background: #302224; font-size: 11px; }
+.netflix-recommendations-page .recommendations-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 185px), 1fr)); gap: 21px 15px; }
+.recommendation-card-wrap { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid #393b42; border-radius: 10px; background: #202126; }
+.netflix-recommendations-page .recommendation-card-wrap .movie-card { overflow: visible; flex: none; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.netflix-recommendations-page .recommendation-card-wrap .movie-card:hover { transform: none; }
+.netflix-recommendations-page .recommendation-card-wrap .poster-wrap { aspect-ratio: 2 / 3; overflow: hidden; border-radius: 8px 8px 0 0; background: #31333b; }
+.netflix-recommendations-page .recommendation-card-wrap .poster-wrap img { width: 100%; height: 100%; object-fit: cover; }
+.netflix-recommendations-page .recommendation-card-wrap .poster-shine { display: none; }
+.netflix-recommendations-page .recommendation-card-wrap .movie-card-body { min-height: 0; margin: 0; padding: 11px 12px 5px; border: 0; color: #f2f2f3; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.netflix-recommendations-page .recommendation-card-wrap .movie-card h3 { min-height: 0; margin: 0 0 5px; color: #f3f3f4; font-size: 13px; }
+.netflix-recommendations-page .recommendation-card-wrap .movie-meta, .netflix-recommendations-page .recommendation-card-wrap .movie-genres { color: #b6b8be; font-size: 11px; }
+.recommendation-card-detail { display: flex; flex: 1; flex-direction: column; padding: 5px 12px 13px; }
+.netflix-recommendations-page .recommendation-reason { flex: 1; margin: 0 0 12px; padding: 10px 0; border-top: 1px solid #3a3c43; color: #c9cbd0; font-size: 11px; line-height: 1.55; }
+.recommendation-reason::before { content: 'ПОЧЕМУ ПОДХОДИТ'; display: block; margin-bottom: 5px; color: #f18b83; font-size: 9px; font-weight: 800; letter-spacing: .1em; }
+.recommendation-quality { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; margin: 0 0 8px; }
+.recommendation-quality button { min-height: 35px; padding: 5px 7px; border: 1px solid #7b4a47; border-radius: 6px; color: #f0c0ba; background: #37282a; font-size: 10px; font-weight: 700; }
+.recommendation-quality button:hover:not(:disabled), .recommendation-quality button.active { border-color: #e4524d; color: #fff; background: #963f3b; }
+.netflix-recommendations-page .feedback-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.netflix-recommendations-page .feedback-actions button { min-height: 35px; padding: 5px 7px; border: 1px solid #51535a; border-radius: 6px; color: #dadbe0; background: #303138; font-size: 10px; font-weight: 700; }
+.netflix-recommendations-page .feedback-actions button:hover:not(:disabled) { border-color: #e4524d; color: #fff; background: #79413e; }
+.netflix-recommendations-page .feedback-actions button.active { border-color: #e4524d; color: #fff; background: #963f3b; }
+.recommendation-feedback-error { margin: 9px 0 0; color: #f7b3ae; font-size: 11px; }
+.recommendations-empty { display: grid; justify-items: start; gap: 10px; min-height: 230px; padding: 42px; border: 1px solid #383a41; border-radius: 10px; background: #202126; }
+.recommendations-empty svg { color: #ee8179; }
+.recommendations-empty h3, .recommendations-empty p { margin: 0; }
+.recommendations-empty h3 { font-size: 20px; }
+.recommendations-empty p { max-width: 520px; color: #b7b9bf; font-size: 12px; line-height: 1.6; }
+.recommendations-collections { margin: 44px 0 0; }
+.netflix-recommendations-page .smart-collections { display: flex; gap: 11px; overflow-x: auto; padding: 2px 1px 12px; scroll-snap-type: x proximity; scroll-behavior: smooth; }
+.netflix-recommendations-page .smart-collections button { flex: 0 0 210px; min-height: 92px; padding: 15px; border: 1px solid #46484f; border-radius: 9px; color: #f4f4f5; background: linear-gradient(135deg, #33343b, #24252b); font-size: 13px; font-weight: 700; scroll-snap-align: start; }
+.netflix-recommendations-page .smart-collections button:hover { border-color: #e4524d; }
+.netflix-recommendations-page .smart-collections small { color: #b4b6bc; font-size: 11px; font-weight: 400; }
+.netflix-recommendations-page button:focus-visible, .netflix-recommendations-page a:focus-visible, .netflix-recommendations-page input:focus-visible { outline: 2px solid #f18b83; outline-offset: 3px; }
+.netflix-recommendations-page .recommendation-prompt input:focus-visible { outline: 0; }
+.netflix-recommendations-page .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+html[data-theme='light'] .netflix-recommendations-shell, html[data-theme='light'] .netflix-recommendations-page { color: #22242a; background: #f5f4f2; }
+html[data-theme='light'] .netflix-recommendations-shell .topbar { background: linear-gradient(180deg, #191a1f, #222329); }
+html[data-theme='light'] .netflix-recommendations-shell .topbar .topbar-login, html[data-theme='light'] .netflix-recommendations-shell .topbar .mobile-menu-button { border-color: #55575f; color: #fff; background: #2a2c32; }
+html[data-theme='light'] .recommendations-hero { background: radial-gradient(ellipse 60% 95% at 83% 45%, rgba(229,120,113,.23), transparent 67%), linear-gradient(120deg, #e9e5e3, #f5f4f2 75%); }
+html[data-theme='light'] .recommendations-hero .eyebrow, html[data-theme='light'] .recommendations-section-heading .eyebrow { color: #ae3834; }
+html[data-theme='light'] .recommendations-hero-copy > p:last-child, html[data-theme='light'] .recommendations-section-heading > span { color: #65666e; }
+html[data-theme='light'] .netflix-recommendations-page .recommendation-prompt, html[data-theme='light'] .recommendation-card-wrap, html[data-theme='light'] .recommendations-empty { border-color: #d4d2d2; color: #22242a; background: #fff; box-shadow: 0 16px 40px rgba(25,25,30,.07); }
+html[data-theme='light'] .recommendation-prompt-copy > p:last-child, html[data-theme='light'] .recommendations-empty p { color: #65676f; }
+html[data-theme='light'] .netflix-recommendations-page .recommendation-prompt form { border-color: #c8c8cc; background: #f7f7f8; }
+html[data-theme='light'] .netflix-recommendations-page .recommendation-prompt input { color: #24252b; }
+html[data-theme='light'] .recommendation-examples span { color: #65676f; }
+html[data-theme='light'] .recommendation-examples button, html[data-theme='light'] .netflix-recommendations-page .recs-tabs button, html[data-theme='light'] .recommendations-toolbar-actions button { border-color: #c6c7ca; color: #46474e; background: #fff; }
+html[data-theme='light'] .netflix-recommendations-page .recs-tabs button.active { border-color: #af4541; color: #fff; background: #af4541; }
+html[data-theme='light'] .netflix-recommendations-page .recommendations-toolbar { border-color: #d6d6d8; }
+html[data-theme='light'] .netflix-recommendations-page .active-filters span { border-color: #e6b9b5; color: #9d3c38; background: #f8e7e5; }
+html[data-theme='light'] .netflix-recommendations-page .recommendation-card-wrap .movie-card-body, html[data-theme='light'] .netflix-recommendations-page .recommendation-card-wrap .movie-card h3 { color: #24252b; background: none; }
+html[data-theme='light'] .netflix-recommendations-page .recommendation-card-wrap .movie-meta, html[data-theme='light'] .netflix-recommendations-page .recommendation-card-wrap .movie-genres { color: #696b73; }
+html[data-theme='light'] .netflix-recommendations-page .recommendation-card-wrap .movie-meta .rating { color: #595b63; }
+html[data-theme='light'] .netflix-recommendations-page .recommendation-reason { border-color: #d8d8da; color: #51535b; }
+html[data-theme='light'] .recommendation-quality button { border-color: #e6b9b5; color: #973e39; background: #faefee; }
+html[data-theme='light'] .recommendation-quality button.active { border-color: #af4541; color: #fff; background: #af4541; }
+html[data-theme='light'] .netflix-recommendations-page .feedback-actions button { border-color: #d2d3d6; color: #45474e; background: #f8f8f9; }
+html[data-theme='light'] .netflix-recommendations-page .feedback-actions button.active { border-color: #af4541; color: #fff; background: #af4541; }
+html[data-theme='light'] .netflix-recommendations-page .smart-collections button { border-color: #d2d3d5; color: #2b2d33; background: #fff; }
+html[data-theme='light'] .netflix-recommendations-page .smart-collections small { color: #676971; }
+@media (max-width: 760px) {
+  .recommendations-hero { min-height: 370px; padding: 102px 20px 115px; }
+  .recommendations-hero-copy { width: 100%; }
+  .recommendations-hero-symbol { right: 2%; top: 30%; opacity: .55; }
+  .recommendations-content { padding: 0 20px 90px; margin-top: -85px; }
+  .netflix-recommendations-page .recommendation-prompt { grid-template-columns: 38px minmax(0,1fr); padding: 19px; gap: 9px 12px; }
+  .netflix-recommendations-page .prompt-orb { width: 38px; height: 38px; font-size: 21px; }
+  .netflix-recommendations-page .recommendation-prompt form { margin-top: 8px; }
+  .netflix-recommendations-page .recommendations-results { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 11px; }
+  .netflix-recommendations-page .recommendation-card-wrap .movie-card-body { padding: 8px 9px 3px; }
+  .recommendation-card-detail { padding: 5px 9px 10px; }
+  .recommendation-quality button { padding: 4px 3px; font-size: 9px; }
+  .netflix-recommendations-page .feedback-actions button { padding: 4px 3px; font-size: 9px; }
+}
+@media (max-width: 480px) {
+  .recommendations-hero { min-height: 355px; padding: 94px 16px 114px; }
+  .recommendations-hero h1 { font-size: clamp(35px, 10vw, 51px); }
+  .recommendations-hero-copy > p:last-child { font-size: 12px; }
+  .recommendations-content { padding: 0 16px 92px; }
+  .netflix-recommendations-page .recommendation-prompt { padding: 16px; }
+  .recommendation-prompt-copy h2 { font-size: 20px; }
+  .netflix-recommendations-page .recommendation-prompt form { display: grid; grid-template-columns: 1fr; }
+  .netflix-recommendations-page .recommendation-prompt input { width: 100%; padding: 0 9px; font-size: 13px; }
+  .netflix-recommendations-page .recommendation-prompt .primary-button { width: 100%; }
+  .recommendation-cancel { justify-self: center; }
+  .recommendations-error { flex-wrap: wrap; }
+  .recommendations-progress { grid-template-columns: 1fr; }
+  .netflix-recommendations-page .recommendations-toolbar { margin-top: 22px; }
+  .recommendations-toolbar-actions { width: 100%; }
+  .recommendations-toolbar-actions button { flex: 1; justify-content: center; }
+  .recommendation-examples button { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+}
+@media (max-width: 350px) {
+  .recommendations-hero { padding-right: 13px; padding-left: 13px; }
+  .recommendations-content { padding-right: 13px; padding-left: 13px; }
+  .netflix-recommendations-page .recommendation-prompt { padding: 13px; }
+  .netflix-recommendations-page .recommendations-results { gap: 7px; }
+  .netflix-recommendations-page .feedback-actions { gap: 4px; }
+  .recommendation-quality { gap: 4px; }
+  .recommendation-quality button { min-height: 40px; font-size: 10px; }
+  .netflix-recommendations-page .feedback-actions button { min-height: 40px; font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .recommendations-progress-bar { animation: none; }
+  .netflix-recommendations-page .smart-collections { scroll-behavior: auto; }
+}
