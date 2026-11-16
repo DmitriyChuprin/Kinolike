@@ -1,10 +1,26 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { MovieCard } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { api, imageUrl, toMovie, type TmdbItem } from '../services/api';
 import { useAuth } from '../App';
 import type { Movie } from '../types';
+
+const searchTypes = [
+  { value: 'multi', label: 'Все' },
+  { value: 'movie', label: 'Фильмы' },
+  { value: 'tv', label: 'Сериалы' },
+  { value: 'person', label: 'Персоны' },
+];
+
+function PersonSearchCard({ item }: { item: TmdbItem }) {
+  const [broken, setBroken] = useState(false);
+  const photo = !broken && item.profile_path ? imageUrl(item.profile_path, 'w342') : '';
+  return <Link className="person-search-card" to={`/person/${item.id}`}>
+    <span className="person-search-photo">{photo ? <img src={photo} alt="" loading="lazy" onError={() => setBroken(true)} /> : <span className="poster-placeholder"><Icon name="user" /></span>}</span>
+    <span className="person-search-copy"><strong>{item.name || 'Имя не указано'}</strong><small>{item.known_for_department === 'Acting' ? 'Актёр / актриса' : item.known_for_department || 'Персона'}</small></span>
+  </Link>;
+}
 
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
@@ -23,10 +39,31 @@ export function SearchPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
   const key = JSON.stringify([query, type, year, sort]);
   const [loadedKey, setLoadedKey] = useState(key);
   useEffect(() => { setInput(query); }, [query]);
   useEffect(() => { setYearInput(year); }, [year]);
+  useEffect(() => {
+    const focus = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault(); inputRef.current?.focus(); inputRef.current?.select();
+      }
+    };
+    window.addEventListener('keydown', focus);
+    return () => window.removeEventListener('keydown', focus);
+  }, []);
+  useEffect(() => {
+    const nextQuery = input.trim();
+    if (nextQuery === query) return;
+    const timer = window.setTimeout(() => {
+      const next = new URLSearchParams(params);
+      if (nextQuery.length >= 2) next.set('q', nextQuery);
+      else next.delete('q');
+      if (next.toString() !== params.toString()) setParams(next, { replace: true });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [input, query, params, setParams]);
   useEffect(() => { setResults([]); setTotal(0); setPage(1); setLoadedKey(key); }, [key]);
   useEffect(() => {
     if (loadedKey !== key) return;
@@ -35,34 +72,66 @@ export function SearchPage() {
     setLoading(true); setError('');
     api.tmdb.search(query, type, page, { year, sort }).then(data => {
       if (cancelled) return;
-      setResults(current => page === 1 ? data.results : [...current, ...data.results].filter((item, index, all) => all.findIndex(other => other.id === item.id && other.media_type === item.media_type) === index));
+      const valid = data.results.map(item => ({
+        ...item,
+        media_type: item.media_type || (type === 'movie' || type === 'tv' || type === 'person' ? type : item.known_for_department ? 'person' : item.title ? 'movie' : 'tv'),
+      })).filter(item => ['movie', 'tv', 'person'].includes(item.media_type));
+      setResults(current => page === 1 ? valid : [...current, ...valid].filter((item, index, all) => all.findIndex(other => other.id === item.id && other.media_type === item.media_type) === index));
       setTotal(data.total_results); setTotalPages(data.total_pages);
     }).catch(error => { if (!cancelled) setError(error instanceof Error ? error.message : 'Ошибка поиска'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [query, type, page, year, sort, retry, key, loadedKey]);
-  const update = (values: Record<string, string>) => { const next = new URLSearchParams(params); Object.entries(values).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key)); setParams(next); };
+  const update = (values: Record<string, string>, replace = false) => {
+    const next = new URLSearchParams(params);
+    if (input.trim() !== query) {
+      if (input.trim().length >= 2) next.set('q', input.trim());
+      else next.delete('q');
+    }
+    Object.entries(values).forEach(([name, value]) => value ? next.set(name, value) : next.delete(name));
+    if (next.toString() !== params.toString()) setParams(next, { replace });
+  };
   const submit = (event: FormEvent) => { event.preventDefault(); if (input.trim().length >= 2) update({ q: input.trim() }); };
+  const clear = () => { setInput(''); update({ q: '' }, true); inputRef.current?.focus(); };
   const requireLogin = () => { navigate(`/login?next=${encodeURIComponent('/search?' + params.toString())}`); };
   const add = async (movie: Movie) => { if (!user) { requireLogin(); return; } await api.lists.add(movie.id, movie.mediaType); };
-  return <div className="search-page">
-    <form className="search-page-form glass-panel" onSubmit={submit}><input value={input} onChange={event => setInput(event.target.value)} placeholder="Фильмы, сериалы, актёры…" aria-label="Поисковый запрос" minLength={2} maxLength={200} autoFocus /><button className="primary-button"><Icon name="search" /> Найти</button></form>
-    <p className="eyebrow">РЕЗУЛЬТАТЫ ПОИСКА</p><h1>Поиск{query && `: ${query}`}</h1>
-    <p className="page-subtitle" role="status">{loading && !results.length ? 'Ищем совпадения…' : query ? `Найдено: ${total.toLocaleString('ru-RU')} · показано: ${results.length}` : 'Введите название фильма, сериала или имя актёра'}</p>
-    <div className="search-toolbar glass-panel">
-      <select aria-label="Тип результата" value={type} onChange={event => update({ type: event.target.value, ...(event.target.value === 'person' ? { year: '', sort: 'relevance' } : {}) })}><option value="multi">Все типы</option><option value="movie">Фильмы</option><option value="tv">Сериалы</option><option value="person">Люди</option></select>
-      {type !== 'person' && <input className="year-filter" value={yearInput} onChange={event => { const value = event.target.value.replace(/\D/g, '').slice(0, 4); setYearInput(value); if (!value || /^[1-9]\d{3}$/.test(value)) update({ year: value }); }} placeholder="Год" aria-label="Год выхода" inputMode="numeric" />}
-      <select aria-label="Сортировка" value={sort} onChange={event => update({ sort: event.target.value })}><option value="relevance">По совпадению</option><option value="popularity">По популярности</option>{type !== 'person' && <><option value="rating">По рейтингу</option><option value="year">По дате выхода</option></>}</select>
-      {(year || type !== 'multi' || sort !== 'relevance') && <button className="filter-reset" onClick={() => update({ year: '', type: '', sort: '' })}>Сбросить</button>}
-    </div>
-    {yearInput && yearInput !== year && <p className="form-message">Введите год полностью — четыре цифры.</p>}
-    {error && <div className="empty-inline glass-panel" role="alert"><p>{error}</p><button className="secondary-button" onClick={() => setRetry(value => value + 1)}>Повторить</button></div>}
-    <div className="list-grid search-results" aria-busy={loading}>{results.map(item => item.media_type === 'person'
-      ? <Link className="person-search-card glass-panel" key={`person-${item.id}`} to={`/person/${item.id}`}>{item.profile_path ? <img src={imageUrl(item.profile_path)} alt={item.name} loading="lazy" /> : <span className="poster-placeholder"><Icon name="film" /></span>}<h3>{item.name}</h3><p>{item.known_for_department === 'Acting' ? 'Актёр / актриса' : 'Персона'}</p></Link>
-      : <MovieCard movie={toMovie(item)} key={`${item.media_type}-${item.id}`} onAdd={add} />)}</div>
-    {loading && results.length > 0 && <p className="loading-status" role="status">Загружаем…</p>}
-    {!loading && query.length >= 2 && !results.length && !error && <div className="empty-page glass-panel"><Icon name="search" /><h2>Ничего не найдено</h2><p>Попробуйте другой запрос или сбросьте фильтры.</p></div>}
-    {page < totalPages && !error && <div className="load-more"><button className="secondary-button" onClick={() => setPage(value => value + 1)} disabled={loading}>{loading ? 'Загружаем…' : 'Загрузить ещё'}</button></div>}
+  const pendingInput = input.trim() !== query;
+  const currentResults = loadedKey === key && !pendingInput ? results : [];
+  const busy = query.trim().length >= 2 && (loading || pendingInput || loadedKey !== key);
+  const shortcutKey = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
+  return <div className="search-page netflix-search-page">
+    <section className="search-hero" aria-labelledby="search-title">
+      <p className="eyebrow">ОТКРОЙТЕ СВОЁ КИНО</p><h1 id="search-title">Поиск</h1>
+      <p className="search-intro">Фильмы, сериалы и люди, благодаря которым их хочется смотреть.</p>
+      <form className="search-page-form" role="search" onSubmit={submit}>
+        <Icon name="search" className="search-page-icon" />
+        <input ref={inputRef} value={input} onChange={event => setInput(event.target.value)} placeholder="Название, имя или фраза…" aria-label="Поисковый запрос" minLength={2} maxLength={200} autoFocus autoComplete="off" />
+        {input && <button type="button" className="search-clear" onClick={clear} aria-label="Очистить поиск">×</button>}
+        <button type="submit" className="search-submit">Найти</button>
+      </form>
+      <p className="search-shortcut">Нажмите <kbd>{shortcutKey}</kbd> + <kbd>K</kbd>, чтобы вернуться к поиску</p>
+    </section>
+    <section className="search-content" aria-label="Результаты поиска">
+      <div className="search-controls">
+        <div className="search-type-tabs" role="group" aria-label="Тип результата">{searchTypes.map(item => <button type="button" key={item.value} aria-pressed={type === item.value} className={type === item.value ? 'active' : ''} onClick={() => update({ type: item.value === 'multi' ? '' : item.value, ...(item.value === 'person' ? { year: '', sort: 'relevance' } : {}) })}>{item.label}</button>)}</div>
+        <div className="search-filters">
+          {type !== 'person' && <input className="year-filter" value={yearInput} onChange={event => { const value = event.target.value.replace(/\D/g, '').slice(0, 4); setYearInput(value); if (!value || /^[1-9]\d{3}$/.test(value)) update({ year: value }); }} placeholder="Год" aria-label="Год выхода" inputMode="numeric" />}
+          <select aria-label="Сортировка" value={sort} onChange={event => update({ sort: event.target.value })}><option value="relevance">По совпадению</option><option value="popularity">По популярности</option>{type !== 'person' && <><option value="rating">По рейтингу</option><option value="year">По дате выхода</option></>}</select>
+          {(year || type !== 'multi' || sort !== 'relevance') && <button type="button" className="filter-reset" onClick={() => { setYearInput(''); update({ year: '', type: '', sort: '' }); }}>Сбросить фильтры</button>}
+        </div>
+      </div>
+      {yearInput && yearInput !== year && <p className="form-message">Введите год полностью — четыре цифры.</p>}
+      <div className="search-results-heading"><h2>{query ? `Результаты по запросу «${query}»` : 'Найдите историю для себя'}</h2><p role="status">{busy ? 'Ищем совпадения…' : query ? `Найдено: ${total.toLocaleString('ru-RU')} · показано: ${currentResults.length}` : 'Введите название фильма, сериала или имя актёра'}</p></div>
+      {!pendingInput && error && <div className="search-state" role="alert"><Icon name="search" /><h3>Не удалось выполнить поиск</h3><p>{error}</p><button type="button" className="secondary-button" onClick={() => setRetry(value => value + 1)}>Повторить</button></div>}
+      <div className="list-grid search-results" aria-busy={busy}>{currentResults.map(item => item.media_type === 'person'
+        ? <PersonSearchCard item={item} key={`person-${item.id}`} />
+        : <MovieCard movie={toMovie(item)} key={`${item.media_type}-${item.id}`} onAdd={add} />)}</div>
+      {busy && currentResults.length === 0 && <div className="search-skeletons" aria-hidden="true">{Array.from({ length: 6 }, (_, index) => <span key={index} />)}</div>}
+      {loading && currentResults.length > 0 && <p className="loading-status" role="status">Загружаем…</p>}
+      {!busy && !error && query.length >= 2 && !currentResults.length && <div className="search-state"><Icon name="search" /><h3>Ничего не найдено</h3><p>Попробуйте другую фразу или сбросьте фильтры.</p></div>}
+      {!query && !pendingInput && <div className="search-state search-empty-prompt"><Icon name="film" /><h3>Что посмотрим сегодня?</h3><p>Начните вводить название, имя или любимую фразу.</p></div>}
+      {page < totalPages && !error && !pendingInput && <div className="load-more"><button type="button" className="secondary-button" onClick={() => setPage(value => value + 1)} disabled={loading}>{loading ? 'Загружаем…' : 'Загрузить ещё'}</button></div>}
+    </section>
   </div>;
 }
 
