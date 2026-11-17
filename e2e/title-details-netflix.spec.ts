@@ -12,13 +12,18 @@ function art(path: string) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${base}"/><stop offset=".58" stop-color="#151c25"/><stop offset="1" stop-color="#0a0d12"/></linearGradient><radialGradient id="glow"><stop stop-color="${accent}" stop-opacity=".7"/><stop offset="1" stop-color="${accent}" stop-opacity="0"/></radialGradient></defs><rect width="${w}" height="${h}" fill="url(#g)"/><ellipse cx="${w*.68}" cy="${h*.23}" rx="${w*.35}" ry="${h*.55}" fill="url(#glow)"/><path d="M0 ${h*.85} Q${w*.35} ${h*.51} ${w*.63} ${h*.75} Q${w*.8} ${h*.35} ${w} ${h*.52}V${h}H0Z" fill="#10131a" opacity=".7"/><path d="M${w*.54} ${h*.89}q${w*.04}-${h*.35} ${w*.08}-${h*.37}q${w*.06}-${h*.04} ${w*.1} ${h*.07}l${w*.07} ${h*.3}Z" fill="#090c11" opacity=".8"/><circle cx="${w*.63}" cy="${h*.4}" r="${Math.min(w,h)*.048}" fill="#0a0d12"/></svg>`;
 }
 
-async function mockTitle(page: Page, options: { empty?: boolean; detailError?: boolean; similarError?: boolean; signedOut?: boolean; emptyEpisodesSeason?: number; delayedEpisodesSeason?: number; onlineError?: boolean; brokenBackdrop?: boolean; continueSource?: 'phantom' | 'videohub' } = {}) {
+async function mockTitle(page: Page, options: { empty?: boolean; detailError?: boolean; similarError?: boolean; signedOut?: boolean; emptyEpisodesSeason?: number; delayedEpisodesSeason?: number; onlineError?: boolean; brokenBackdrop?: boolean; continueSource?: 'phantom' | 'videohub'; playable?: boolean; segments?: boolean; savedPosition?: number; jellyfinPlaybackError?: boolean } = {}) {
   const requests: { path: string; method: string; body: Record<string, unknown> | null }[] = [];
+  let jellyfinPlaybackAttempts = 0;
   await page.route('**/api/**', async route => {
     const request = route.request(); const url = new URL(request.url()); const path = url.pathname;
     const body = request.postData() ? request.postDataJSON() as Record<string, unknown> : null;
     requests.push({ path, method: request.method(), body });
     const json = (value: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
+    if (options.playable && (path === '/api/streaming/phantom/hls/fixture' || path === '/api/streaming/jellyfin/proxy')) return route.fulfill({ path: 'e2e/fixtures/player/stream.m3u8', contentType: 'application/vnd.apple.mpegurl' });
+    if (options.playable && path.endsWith('/segment0.m2ts')) return route.fulfill({ path: 'e2e/fixtures/player/segment0.m2ts', contentType: 'video/mp2t' });
+    if (options.playable && path.endsWith('/subtitle.vtt')) return route.fulfill({ contentType: 'text/vtt', body: 'WEBVTT\n\n00:00:00.500 --> 00:00:02.000\nLocal English subtitle\n' });
+    if (options.segments && path === '/api/streaming/segments') return json({ intro: { start: 0, end: 2 }, credits: { start: 3, end: 4 } });
     if (path === '/api/tmdb/image') {
       if (options.brokenBackdrop && url.searchParams.get('path') === '/movie-backdrop.jpg') return route.fulfill({ status: 404, body: '' });
       return route.fulfill({ contentType: 'image/svg+xml', body: art(url.searchParams.get('path') || '') });
@@ -32,12 +37,15 @@ async function mockTitle(page: Page, options: { empty?: boolean; detailError?: b
     if (path === '/api/streaming/progress/continue') return json({ items: options.continueSource ? [{ tmdbId: 550, mediaType: 'movie', season: null, episode: null, position: 900, duration: 3600, translationId: 'voice-1', updatedAt: '2026-11-15T00:00:00Z', source: options.continueSource }] : [] });
     if (path === '/api/streaming/phantom/check') return json(options.onlineError ? { error: 'Провайдер недоступен' } : { available: true, source: 'phantom', type: 'series', seasons: [1, 2, 3], voices: [{ id: 'voice-1', name: 'Оригинал' }] }, options.onlineError ? 502 : 200);
     if (path === '/api/streaming/phantom/voices') return json({ available: true, source: 'phantom', voices: [{ id: 'voice-1', name: 'Оригинал' }] });
-    if (path === '/api/streaming/phantom/playback') return json({ url: '/api/streaming/phantom/hls/fixture', type: 'm3u8', source: body?.source || 'phantom' });
+    if (path === '/api/streaming/phantom/playback') return json({ url: '/api/streaming/phantom/hls/fixture', type: 'm3u8', source: body?.source || 'phantom', ...(options.playable ? { subtitle: { url: '/api/streaming/phantom/subtitle.vtt' } } : {}) });
     if (path === '/api/streaming/phantom/episodes') { const season = Number(url.searchParams.get('season')); if (season === options.delayedEpisodesSeason) await new Promise(resolve => setTimeout(resolve, 500)); return json({ available: true, source: 'phantom', episodes: season === options.emptyEpisodesSeason ? [] : [1, 2, 3].map(episode => ({ episode, name: `Эпизод ${episode} · ${season} сезон` })) }); }
-    if (path === '/api/streaming/progress') { const episode = Number(url.searchParams.get('episode')); return json({ position: episode === 2 ? 3600 : episode === 3 ? 900 : 0, duration: 3600, revision: 1, completed: episode === 2, translationId: null }); }
+    if (path === '/api/streaming/progress') { const episode = Number(url.searchParams.get('episode')); return json({ position: options.savedPosition ?? (episode === 2 ? 3600 : episode === 3 ? 900 : 0), duration: options.savedPosition ? 12 : 3600, revision: 1, completed: options.savedPosition ? false : episode === 2, translationId: null }); }
     if (path === '/api/streaming/jellyfin/check') return json({ found: true, itemId: url.searchParams.get('media_type') === 'tv' ? 'series-1399' : 'movie-550', title: 'Jellyfin' });
     if (path === '/api/streaming/jellyfin/series/series-1399/seasons') return json({ seasons: [1, 2, 3].map(number => ({ id: `season-${number}`, number, name: `Сезон ${number}` })) });
     if (path.includes('/api/streaming/jellyfin/series/series-1399/seasons/')) { const season = Number(path.match(/season-(\d+)/)?.[1] || 1); return json({ episodes: [1, 2, 3].map(episode => ({ id: `s${season}e${episode}`, season, episode, seasonId: `season-${season}`, name: `Серия ${episode} · ${season} сезон` })) }); }
+    if (path === '/api/streaming/jellyfin/series/series-1399/episodes') return json({ episodes: [1, 2, 3].flatMap(season => [1, 2, 3].map(episode => ({ id: `s${season}e${episode}`, season, episode, seasonId: `season-${season}`, name: `Серия ${episode} · ${season} сезон` }))) });
+    if (path.startsWith('/api/streaming/jellyfin/progress/')) return json({ position: 60, duration: 240 });
+    if (path.startsWith('/api/streaming/jellyfin/playback/')) { if (options.jellyfinPlaybackError && ++jellyfinPlaybackAttempts === 1) return json({ error: 'Jellyfin временно недоступен' }, 502); return json({ url: '/api/streaming/jellyfin/proxy?fixture=1', type: 'm3u8', mediaSourceId: 'source-1', playSessionId: `session-${path.split('/').at(-1)}`, startSeconds: Number(body?.startTimeTicks || 0) / 10_000_000, runtimeSeconds: 240, audioStreamIndex: 0, subtitleStreamIndex: -1, audioTracks: [{ index: 0, label: 'Original', codec: 'aac' }], subtitleTracks: [{ index: 1, label: 'English', codec: 'srt', language: 'eng' }], subtitleUrl: null, diagnostics: { item: '', browser: '', container: '', video: '', videoMode: '', audioMode: '', protocol: 'HLS', reasons: [] } }); }
     if (path.startsWith('/api/trailers/')) return json({ found: false, trailer: null });
     return json({});
   });
@@ -59,8 +67,8 @@ for (const [kind, route] of [['movie', '/movie/550'], ['tv', '/tv/1399']] as con
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       if (kind === 'tv') {
         await page.getByRole('button', { name: 'Проверить онлайн' }).click();
-        await expect(page.getByRole('button', { name: /СЕРИЯ 2.*Эпизод 2/ })).toBeVisible();
-        await expect(page.getByRole('button', { name: /СЕРИЯ 2.*Эпизод 2/ })).toContainText('Просмотрено');
+        await expect(page.locator('.title-episode-section')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Смотреть онлайн' })).toBeEnabled();
       }
       await page.screenshot({ path: `docs/screenshots/title-details-${kind}-${size}.png`, fullPage: true, animations: 'disabled' });
     });
@@ -101,11 +109,16 @@ test('online series keeps the selected source and episode without a previous act
   const requests = await mockTitle(page);
   await page.goto('/tv/1399');
   await page.getByRole('button', { name: 'Проверить онлайн' }).click();
-  await page.getByRole('button', { name: /СЕРИЯ 2.*Эпизод 2/ }).click();
+  await expect(page.locator('.title-episode-section, .jellyfin-selectors select:has(option:text-is("Сезон 1"))')).toHaveCount(0);
   await page.getByRole('button', { name: 'Смотреть онлайн' }).click();
   await expect(page.getByRole('dialog', { name: /Онлайн-просмотр/ })).toBeVisible();
-  await expect(page.locator('button[aria-label="Предыдущая серия"]:enabled')).toHaveCount(0);
-  await expect.poll(() => requests.find(item => item.path === '/api/streaming/phantom/playback')?.body).toMatchObject({ source: 'phantom', season: 1, episode: 2 });
+  await page.getByRole('button', { name: 'Серии' }).click();
+  await expect(page.getByRole('button', { name: /Серия 2.*Эпизод 2/ })).toBeVisible();
+  await page.getByRole('button', { name: /Серия 2.*Эпизод 2/ }).click();
+  await expect.poll(() => requests.filter(item => item.path === '/api/streaming/phantom/playback').at(-1)?.body).toMatchObject({ source: 'phantom', strict_source: true, season: 1, episode: 2 });
+  await expect(page.getByText(/Сезон 1, серия 2/)).toBeVisible();
+  await page.getByRole('button', { name: 'Следующая серия' }).click();
+  await expect.poll(() => requests.filter(item => item.path === '/api/streaming/phantom/playback').at(-1)?.body).toMatchObject({ source: 'phantom', strict_source: true, season: 1, episode: 3 });
 });
 
 test('missing TMDB fields and similar results render honest empty states', async ({ page }) => {
@@ -124,19 +137,16 @@ test('TMDB error presents a usable retry state for a series', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Повторить' })).toBeVisible();
 });
 
-test('empty season disables playback and delayed prior season cannot replace current episodes', async ({ page }) => {
-  await mockTitle(page, { emptyEpisodesSeason: 1, delayedEpisodesSeason: 2 });
+test('empty first season opens the first available episode and menu reports empty seasons', async ({ page }) => {
+  const requests = await mockTitle(page, { emptyEpisodesSeason: 1 });
   await page.goto('/tv/1399');
   await page.getByRole('button', { name: 'Проверить онлайн' }).click();
+  await page.getByRole('button', { name: 'Смотреть онлайн' }).click();
+  await expect.poll(() => requests.find(item => item.path === '/api/streaming/phantom/playback')?.body).toMatchObject({ season: 2, episode: 1 });
+  await page.getByRole('button', { name: 'Серии' }).click();
+  await page.getByRole('button', { name: 'Сезон 1' }).click();
   await expect(page.getByText('Серий для этого сезона пока нет.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Смотреть онлайн' })).toBeDisabled();
-  const season = page.locator('.jellyfin-availability select').first();
-  await season.selectOption('2');
-  await season.selectOption('3');
-  await expect(page.getByRole('button', { name: /СЕРИЯ 3.*3 сезон/ })).toBeVisible();
-  await page.waitForTimeout(650);
-  await expect(page.getByRole('button', { name: /СЕРИЯ 3.*3 сезон/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /2 сезон/ })).toHaveCount(0);
+  await expect(page.locator('.title-episode-section')).toHaveCount(0);
 });
 
 test('source error offers retry and a broken backdrop keeps readable hero', async ({ page }) => {
@@ -147,4 +157,153 @@ test('source error offers retry and a broken backdrop keeps readable hero', asyn
   await page.getByRole('button', { name: 'Проверить онлайн' }).click();
   await expect(page.getByText('Phantom, VideoHUB и Rezka временно недоступны')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Повторить' })).toBeVisible();
+});
+
+test('Jellyfin switches season and episode inside the player without opening an online source', async ({ page }) => {
+  const requests = await mockTitle(page, { playable: true });
+  await page.goto('/tv/1399');
+  await page.getByRole('button', { name: 'Проверить в Jellyfin' }).click();
+  await page.getByRole('button', { name: 'Смотреть', exact: true }).last().click();
+  await expect(page.getByRole('dialog', { name: /Просмотр:/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Серии' }).click();
+  await page.getByRole('button', { name: 'Сезон 2' }).click();
+  await page.getByRole('button', { name: /Серия 3.*Серия 3/ }).click();
+  await expect.poll(() => requests.find(item => item.path === '/api/streaming/jellyfin/playback/s2e3')?.body).toMatchObject({ season: 2, episode: 3 });
+  await page.getByRole('button', { name: 'Настройки' }).click();
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect.poll(() => requests.filter(item => item.path === '/api/streaming/jellyfin/playback/s2e3').at(-1)?.body?.subtitleStreamIndex).toBe(1);
+  expect(requests.some(item => item.path === '/api/streaming/phantom/playback')).toBe(false);
+  await expect(page.locator('.title-episode-section')).toHaveCount(0);
+});
+
+test('online stream error offers retry of the same provider', async ({ page }) => {
+  const requests = await mockTitle(page);
+  await page.goto('/tv/1399');
+  await page.getByRole('button', { name: 'Проверить онлайн' }).click();
+  await page.getByRole('button', { name: 'Смотреть онлайн' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Не удалось воспроизвести поток' })).toBeVisible();
+  const before = requests.filter(item => item.path === '/api/streaming/phantom/playback').length;
+  await page.getByRole('button', { name: 'Повторить' }).click();
+  await expect.poll(() => requests.filter(item => item.path === '/api/streaming/phantom/playback').length).toBeGreaterThan(before);
+  const latest = requests.filter(item => item.path === '/api/streaming/phantom/playback').at(-1);
+  expect(latest?.body).toMatchObject({ source: 'phantom', strict_source: true, season: 1, episode: 1 });
+});
+
+test('Jellyfin PlaybackInfo error retries the same item and saved position', async ({ page }) => {
+  const requests = await mockTitle(page, { playable: true, jellyfinPlaybackError: true });
+  await page.goto('/movie/550');
+  await page.getByRole('button', { name: 'Проверить в Jellyfin' }).click();
+  await page.getByRole('button', { name: 'Смотреть', exact: true }).last().click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Не удалось начать воспроизведение' })).toBeVisible();
+  await page.getByRole('button', { name: 'Повторить' }).click();
+  await expect.poll(() => requests.filter(item => item.path === '/api/streaming/jellyfin/playback/movie-550').length).toBe(2);
+  const attempts = requests.filter(item => item.path === '/api/streaming/jellyfin/playback/movie-550');
+  expect(attempts[1].body).toMatchObject({ tmdbId: 550, mediaType: 'movie', startTimeTicks: 600_000_000 });
+  expect(requests.some(item => item.path === '/api/streaming/phantom/playback')).toBe(false);
+});
+
+test('online episode resumes from its saved position without changing provider', async ({ page }) => {
+  const requests = await mockTitle(page, { playable: true, savedPosition: 7 });
+  await page.goto('/tv/1399');
+  await page.getByRole('button', { name: 'Проверить онлайн' }).click();
+  await page.getByRole('button', { name: 'Смотреть онлайн' }).click();
+  await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(6);
+  const playback = requests.find(item => item.path === '/api/streaming/phantom/playback');
+  expect(playback?.body).toMatchObject({ source: 'phantom', season: 1, episode: 1 });
+  expect(requests.some(item => item.path.startsWith('/api/streaming/jellyfin/playback/'))).toBe(false);
+});
+
+test('Escape closes a menu before the player and restores focus', async ({ page }) => {
+  await mockTitle(page, { playable: true });
+  await page.goto('/tv/1399');
+  await page.getByRole('button', { name: 'Проверить онлайн' }).click();
+  const watch = page.getByRole('button', { name: 'Смотреть онлайн' });
+  await watch.click();
+  const dialog = page.getByRole('dialog', { name: /Онлайн-просмотр/ });
+  await expect(dialog.getByRole('button', { name: 'Закрыть плеер' })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Серии' }).click();
+  await expect(dialog.getByRole('button', { name: 'Закрыть меню' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog.getByRole('button', { name: 'Серии' })).toBeFocused();
+  await expect(dialog.getByRole('button', { name: 'Закрыть меню' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(watch).toBeFocused();
+});
+
+for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844], ['mobile-320', 320, 568]] as const) {
+  test(`player ${name} layout and screenshot with local HLS`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await mockTitle(page, { playable: true });
+    await page.goto('/tv/1399');
+    await page.getByRole('button', { name: 'Проверить онлайн' }).click();
+    await page.getByRole('button', { name: 'Смотреть онлайн' }).click();
+    const dialog = page.getByRole('dialog', { name: /Онлайн-просмотр/ });
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).readyState)).toBeGreaterThan(0);
+    await page.locator('video').evaluate(video => (video as HTMLVideoElement).pause());
+    await dialog.getByRole('button', { name: 'Настройки' }).click();
+    await dialog.getByLabel('Скорость').selectOption('1.25');
+    await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).playbackRate)).toBe(1.25);
+    await expect(dialog.getByRole('button', { name: 'English' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'English' }).click();
+    await expect(dialog.locator('video track[srclang="en"]')).toHaveCount(1);
+    await expect.poll(() => dialog.locator('video track[srclang="en"]').evaluate(track => (track as HTMLTrackElement).track.mode)).toBe('showing');
+    await dialog.getByRole('button', { name: 'Закрыть меню' }).click();
+    await dialog.getByRole('button', { name: 'Серии' }).click();
+    await expect(dialog.getByRole('button', { name: /Серия 1.*Эпизод 1/ })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: `docs/screenshots/player-netflix-${name}.png`, animations: 'disabled' });
+  });
+}
+
+test('fullscreen keeps title and episode controls visible and first Escape exits only fullscreen', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockTitle(page, { playable: true });
+  await page.goto('/tv/1399');
+  await page.getByRole('button', { name: 'Проверить онлайн' }).click();
+  await page.getByRole('button', { name: 'Смотреть онлайн' }).click();
+  const dialog = page.getByRole('dialog', { name: /Онлайн-просмотр/ });
+  await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).readyState)).toBeGreaterThan(0);
+  await page.locator('video').evaluate(video => (video as HTMLVideoElement).pause());
+  await dialog.getByRole('button', { name: 'Полный экран' }).click();
+  await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement) || Boolean(document.querySelector('.player-fullscreen-fallback')))).toBe(true);
+  await expect(dialog.getByRole('heading', { name: 'Северная линия' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Серии' })).toBeVisible();
+  await page.screenshot({ path: 'docs/screenshots/player-netflix-fullscreen.png', animations: 'disabled' });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement) || Boolean(document.querySelector('.player-fullscreen-fallback')))).toBe(false);
+});
+
+test('real Kino API segment markers produce usable skip controls inside Artplayer', async ({ page }) => {
+  const requests = await mockTitle(page, { playable: true, segments: true });
+  await page.goto('/tv/1399');
+  await page.getByRole('button', { name: 'Проверить онлайн' }).click();
+  await page.getByRole('button', { name: 'Смотреть онлайн' }).click();
+  await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).readyState)).toBeGreaterThan(0);
+  await page.locator('video').evaluate(video => { const media = video as HTMLVideoElement; media.pause(); media.currentTime = 0.5; });
+  await expect(page.getByRole('button', { name: 'Пропустить заставку' })).toBeVisible();
+  await page.screenshot({ path: 'docs/screenshots/player-netflix-skip.png', animations: 'disabled' });
+  await page.getByRole('button', { name: 'Пропустить заставку' }).click();
+  await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(1.8);
+  expect(requests.some(item => item.path === '/api/streaming/segments')).toBe(true);
+});
+
+test('skip control remains reachable at 320px without covering episode navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await mockTitle(page, { playable: true, segments: true });
+  await page.goto('/tv/1399');
+  await page.getByRole('button', { name: 'Проверить онлайн' }).click();
+  await page.getByRole('button', { name: 'Смотреть онлайн' }).click();
+  await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).readyState)).toBeGreaterThan(0);
+  await page.locator('video').evaluate(video => { const media = video as HTMLVideoElement; media.pause(); media.currentTime = 0.5; });
+  const skip = page.getByRole('button', { name: 'Пропустить заставку' });
+  await expect(skip).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Серии' })).toBeVisible();
+  const skipBox = await skip.boundingBox();
+  const navigationBox = await page.getByRole('button', { name: 'Серии' }).boundingBox();
+  await page.screenshot({ path: 'docs/screenshots/player-netflix-skip-mobile.png', animations: 'disabled' });
+  expect(skipBox && navigationBox && (skipBox.y + skipBox.height <= navigationBox.y || navigationBox.y + navigationBox.height <= skipBox.y)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

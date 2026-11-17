@@ -13,7 +13,7 @@ import type { ListStatus, MediaType, Movie, PersonWork } from '../types';
 
 type Raw = Record<string, any>;
 type PlaybackItem = { id: string; title: string; seriesId?: string; seasonId?: string; season?: number; episode?: number };
-type PhantomWatchRequest = { playback: PhantomPlayback; resumeKey: string; season?: number; episode?: number; episodeTitle?: string; translationId?: string; strictSource?: boolean; onNextEpisode?: () => Promise<void>; nextEpisodeLabel?: string };
+type PhantomWatchRequest = { playback: PhantomPlayback; resumeKey: string; season?: number; episode?: number; episodeTitle?: string; translationId?: string; strictSource?: boolean; onNextEpisode?: () => Promise<void>; nextEpisodeLabel?: string; episodeSeasons?: number[]; loadEpisodes?: (season: number) => Promise<{ episode: number; name: string }[]>; onSelectEpisode?: (season: number, episode: number) => Promise<void> };
 type ContinuePlaybackIntent = { tmdbId: number; mediaType: MediaType; season: number | null; episode: number | null; translationId: string | null; source?: 'phantom' | 'videohub' | 'rezka' | 'jellyfin' | 'unknown' };
 type PhantomMetadata = { tmdbId: number; mediaType: MediaType; title: string; originalTitle?: string; imdbId?: string; year?: number };
 export type EpisodeIdentity = { season: number; episode: number };
@@ -141,6 +141,7 @@ export function DetailPage() {
     const isCurrent = () => continueOperationRef.current.isCurrent(operation);
     if (!isCurrent()) return;
     const playback = await api.streaming.phantomPlayback({ ...metadata, tmdb_id: intent.tmdbId, media_type: intent.mediaType, source, strict_source: true, translation_id: translationId, season: identity.season, episode: identity.episode });
+    if (source && playback.source !== source) throw new Error('Источник просмотра изменился. Выберите его вручную.');
     if (!isCurrent()) return;
     const current = episodes.find((candidate) => candidate.episode === identity.episode);
     const next = episodes.find((candidate) => candidate.episode > identity.episode);
@@ -160,6 +161,9 @@ export function DetailPage() {
     if (!isCurrent()) return;
     setPhantomPlayback({
       playback, resumeKey: phantomResumeKey(intent.tmdbId, intent.mediaType, identity), season: identity.season, episode: identity.episode, translationId, episodeTitle: current?.name, strictSource: true,
+      episodeSeasons: seasons,
+      loadEpisodes: async (targetSeason) => (await api.streaming.phantomEpisodes({ ...metadata, season: targetSeason, translationId, source, strictSource: true })).episodes,
+      onSelectEpisode: async (targetSeason, targetEpisode) => { const nextOperation = continueOperationRef.current.start(); const result = await api.streaming.phantomEpisodes({ ...metadata, season: targetSeason, translationId, source, strictSource: true }); if (source && result.source !== source) throw new Error('Источник просмотра изменился. Выберите его вручную.'); if (!continueOperationRef.current.isCurrent(nextOperation)) return; await startContinueEpisode(intent, metadata, translationId, result.episodes, { season: targetSeason, episode: targetEpisode }, seasons, nextOperation, source); },
       ...(nextAction ? { onNextEpisode: nextAction, nextEpisodeLabel: next ? `${next.episode}. ${next.name}` : `Сезон ${nextSeason}, серия 1` } : {}),
     });
   };
@@ -290,7 +294,7 @@ export function DetailPage() {
       <section className="title-related" aria-label="Похожие фильмы и сериалы"><span className="title-section-kicker">ДЛЯ СЛЕДУЮЩЕГО ВЕЧЕРА</span>{similarState === 'ready' ? <MovieRow title={movie.mediaType === 'tv' ? 'Похожие сериалы' : 'Похожие фильмы'} movies={similar} showActions={false} /> : <><h2>{movie.mediaType === 'tv' ? 'Похожие сериалы' : 'Похожие фильмы'}</h2><p className="title-empty" role={similarState === 'loading' ? 'status' : undefined}>{similarState === 'loading' ? 'Подбираем похожее…' : similarState === 'error' ? 'Не удалось загрузить похожие произведения.' : 'Похожих произведений пока нет.'}</p></>}</section>
     </div>
     {playbackItem && <Suspense fallback={<PlayerLoading />}><JellyfinPlayer mediaType={movie.mediaType} tmdbId={movie.id} imdbId={movie.imdbId || details.external_ids?.imdb_id || details.imdb_id} season={playbackItem.season} episode={playbackItem.episode} itemId={playbackItem.id} title={playbackItem.title} seriesTitle={movie.title} seriesId={playbackItem.seriesId} poster={movie.backdrop || movie.poster} onEpisodeChange={(episode) => setPlaybackItem({ id: episode.id, title: episode.name, seriesId: playbackItem.seriesId, seasonId: episode.seasonId, season: episode.season, episode: episode.episode })} onClose={() => setPlaybackItem(null)} /></Suspense>}
-    {phantomPlayback && <Suspense fallback={<PlayerLoading />}><PhantomPlayer url={phantomPlayback.playback.url} source={phantomPlayback.playback.source} strictSource={phantomPlayback.strictSource} subtitleUrl={phantomPlayback.playback.subtitle?.url} subtitlesAuto={Boolean(user?.english_subtitles_enabled)} resumeKey={phantomPlayback.resumeKey} tmdbId={movie.id} imdbId={movie.imdbId || details.external_ids?.imdb_id || details.imdb_id} mediaType={movie.mediaType} season={phantomPlayback.season} episode={phantomPlayback.episode} translationId={phantomPlayback.translationId} title={movie.title} episodeTitle={phantomPlayback.episodeTitle} poster={movie.backdrop || movie.poster} onNextEpisode={phantomPlayback.onNextEpisode} nextEpisodeLabel={phantomPlayback.nextEpisodeLabel} onClose={() => setPhantomPlayback(null)} /></Suspense>}
+    {phantomPlayback && <Suspense fallback={<PlayerLoading />}><PhantomPlayer url={phantomPlayback.playback.url} source={phantomPlayback.playback.source} strictSource={phantomPlayback.strictSource} subtitleUrl={phantomPlayback.playback.subtitle?.url} subtitlesAuto={Boolean(user?.english_subtitles_enabled)} resumeKey={phantomPlayback.resumeKey} tmdbId={movie.id} imdbId={movie.imdbId || details.external_ids?.imdb_id || details.imdb_id} mediaType={movie.mediaType} season={phantomPlayback.season} episode={phantomPlayback.episode} translationId={phantomPlayback.translationId} title={movie.title} episodeTitle={phantomPlayback.episodeTitle} poster={movie.backdrop || movie.poster} onNextEpisode={phantomPlayback.onNextEpisode} nextEpisodeLabel={phantomPlayback.nextEpisodeLabel} episodeSeasons={phantomPlayback.episodeSeasons} loadEpisodes={phantomPlayback.loadEpisodes} onSelectEpisode={phantomPlayback.onSelectEpisode} onClose={() => setPhantomPlayback(null)} /></Suspense>}
     {statusDialog && <Modal className="status-dialog" title={statusDialog === 'want_to_watch' ? 'Хочу посмотреть' : statusDialog === 'watched' ? 'Отметить просмотренным' : 'Не интересно'} onClose={() => setStatusDialog(null)}>{statusDialog === 'watched' ? <WatchedDialog busy={busy} onClose={() => setStatusDialog(null)} onSubmit={(rating, notes) => void changeStatus('watched', rating || undefined, notes)} /> : <div className="dialog-actions"><button className="primary-button" disabled={busy} onClick={() => void changeStatus(statusDialog)}>Подтвердить</button><button className="secondary-button" onClick={() => setStatusDialog(null)}>Отмена</button></div>}</Modal>}
   </div>;
 }
@@ -331,40 +335,6 @@ function TrailerButton({ movie }: { movie: Movie }) {
   return <div className="trailer-action"><button className="secondary-button" onClick={() => void show()}>▶ Трейлер</button>{open && <div className="trailer-modal"><button className="modal-close" onClick={() => setOpen(false)}>×</button>{loading ? <p>Ищем лучший трейлер…</p> : trailer ? <TrailerPlayer mediaType={movie.mediaType} tmdbId={movie.id} trailer={trailer} onTrailerChange={setTrailer} /> : <p>{message || 'Трейлер не найден'}</p>}</div>}</div>;
 }
 
-type EpisodeCardItem = { key: string; episode: number; name: string };
-
-function EpisodeRail({ movie, season, items, selected, onSelect, approxMinutes }: { movie: Movie; season: number; items: EpisodeCardItem[]; selected: string; onSelect: (key: string) => void; approxMinutes?: number }) {
-  const [progress, setProgress] = useState<Record<number, { position: number; duration: number; completed: boolean }>>({});
-  useEffect(() => {
-    let active = true;
-    setProgress({});
-    if (!season || !items.length) return () => { active = false; };
-    void (async () => {
-      const queue = [...new Set(items.map(item => item.episode).filter(number => number > 0))];
-      const positions: Record<number, { position: number; duration: number; completed: boolean }> = {};
-      await Promise.all(Array.from({ length: Math.min(5, queue.length) }, async () => {
-        while (queue.length && active) {
-          const number = queue.shift();
-          if (!number) continue;
-          try {
-            const saved = await api.streaming.phantomProgress({ tmdbId: movie.id, mediaType: 'tv', season, episode: number });
-            positions[number] = { position: saved.position, duration: saved.duration, completed: saved.completed };
-          } catch { /* A failed progress lookup must not block episode selection. */ }
-        }
-      }));
-      if (active) setProgress(positions);
-    })();
-    return () => { active = false; };
-  }, [movie.id, season, items]);
-
-  if (!items.length) return <p className="title-episode-empty">Серий для этого сезона пока нет.</p>;
-  return <div className="title-episode-section"><div className="title-episode-heading"><span className="title-section-kicker">ВЫБЕРИТЕ СЕРИЮ</span><h3>Сезон {season}</h3></div><div className="title-episode-list">{items.map(item => {
-    const saved = progress[item.episode];
-    const percent = saved?.duration > 0 ? Math.min(100, Math.round(saved.position / saved.duration * 100)) : 0;
-    return <button type="button" key={item.key} className={`title-episode-card ${selected === item.key ? 'selected' : ''}`} aria-pressed={selected === item.key} onClick={() => onSelect(item.key)}><span className="title-episode-image"><Icon name="film" />{movie.backdrop && <img src={movie.backdrop} alt="" loading="lazy" onError={event => { event.currentTarget.hidden = true; }} />}{saved?.completed && <span className="title-episode-done"><Icon name="check" /></span>}</span><span className="title-episode-copy"><span className="title-episode-number">СЕРИЯ {item.episode}</span><strong>{item.name}</strong><small>{approxMinutes && approxMinutes > 0 ? `≈ ${approxMinutes} мин` : 'Время не указано'}{saved?.completed ? ' · Просмотрено' : percent > 2 ? ` · Продолжить ${percent}%` : ''}</small>{percent > 2 && !saved?.completed && <span className="title-episode-progress"><i style={{ width: `${percent}%` }} /></span>}</span><Icon name="play" className="title-episode-play" /></button>;
-  })}</div></div>;
-}
-
 function PhantomAvailability({ movie, details, onWatch, onStart }: { movie: Movie; details: Raw; onWatch: (playback: PhantomWatchRequest) => void; onStart: () => void }) {
   const [state, setState] = useState<'idle' | 'checking' | 'missing' | 'found' | 'error'>('idle');
   const [voices, setVoices] = useState<{ id: string; name: string; quality?: string }[]>([]);
@@ -397,35 +367,37 @@ function PhantomAvailability({ movie, details, onWatch, onStart }: { movie: Movi
       if (!result.available) { setState(result.unavailable ? 'error' : 'missing'); return; }
       setOnlineSource(result.source);
       if (movie.mediaType === 'movie') { setVoices(result.voices || []); setTranslationId(result.voices?.[0]?.id || ''); }
-      else { const nextSeasons = result.seasons || []; setSeasons(nextSeasons); if (nextSeasons[0] && !await loadVoices(nextSeasons[0], result.source)) return; }
+      else { const nextSeasons = result.seasons || []; setSeasons(nextSeasons); for (const number of nextSeasons) { if (!await loadVoices(number, result.source)) return; if ([...episodeListsRef.current].some(([key, items]) => key.endsWith(`:${number}`) && items.length > 0)) break; } }
       setState('found');
     } catch { setState('error'); }
   };
-  const episodesForSeason = async (targetSeason: number) => {
-    const cacheKey = `${onlineSource}:${translationId}:${targetSeason}`;
+  const episodesForSeason = async (targetSeason: number, sourceOverride = onlineSource, strictSource = false) => {
+    const cacheKey = `${sourceOverride}:${translationId}:${targetSeason}`;
     const cached = episodeListsRef.current.get(cacheKey); if (cached) return cached;
-    const result = await api.streaming.phantomEpisodes({ ...metadata, season: targetSeason, translationId, source: onlineSource });
+    const result = await api.streaming.phantomEpisodes({ ...metadata, season: targetSeason, translationId, source: sourceOverride, strictSource });
+    if (strictSource && result.source !== sourceOverride) throw new Error('Источник просмотра изменился. Выберите его вручную.');
     setOnlineSource(result.source); episodeListsRef.current.set(`${result.source}:${translationId}:${targetSeason}`, result.episodes); return result.episodes;
   };
-  const adjacentEpisode = async (targetSeason: number, targetEpisode: number, direction: -1 | 1) => {
-    const current = await episodesForSeason(targetSeason); const index = current.findIndex((item) => item.episode === targetEpisode);
+  const adjacentEpisode = async (targetSeason: number, targetEpisode: number, direction: -1 | 1, sourceOverride = onlineSource) => {
+    const current = await episodesForSeason(targetSeason, sourceOverride, true); const index = current.findIndex((item) => item.episode === targetEpisode);
     if (index >= 0 && current[index + direction]) return { season: targetSeason, ...current[index + direction] };
     const orderedSeasons = [...seasons].sort((a, b) => a - b); const seasonIndex = orderedSeasons.indexOf(targetSeason);
-    for (let i = seasonIndex + direction; i >= 0 && i < orderedSeasons.length; i += direction) { const candidates = await episodesForSeason(orderedSeasons[i]); if (candidates.length) return { season: orderedSeasons[i], ...(direction > 0 ? candidates[0] : candidates[candidates.length - 1]) }; }
+    for (let i = seasonIndex + direction; i >= 0 && i < orderedSeasons.length; i += direction) { const candidates = await episodesForSeason(orderedSeasons[i], sourceOverride, true); if (candidates.length) return { season: orderedSeasons[i], ...(direction > 0 ? candidates[0] : candidates[candidates.length - 1]) }; }
     return undefined;
   };
-  const start = async (targetSeason = season, episodeToPlay = episode) => {
+  const start = async (targetSeason = season, episodeToPlay = episode, sourceOverride = onlineSource, strictSource = false) => {
     if (switchingRef.current) return;
     onStart();
     switchingRef.current = true; setStarting(true);
     try {
-      const currentEpisodes = movie.mediaType === 'tv' ? await episodesForSeason(targetSeason) : []; const current = currentEpisodes.find((item) => item.episode === episodeToPlay);
-      const playback = await api.streaming.phantomPlayback({ ...metadata, tmdb_id: movie.id, media_type: movie.mediaType, source: onlineSource, translation_id: translationId || undefined, season: movie.mediaType === 'tv' ? targetSeason : undefined, episode: movie.mediaType === 'tv' ? episodeToPlay : undefined, episode_title: current?.name });
-      const next = movie.mediaType === 'tv' ? await adjacentEpisode(targetSeason, episodeToPlay, 1) : undefined;
+      const currentEpisodes = movie.mediaType === 'tv' ? await episodesForSeason(targetSeason, sourceOverride, strictSource) : []; const current = currentEpisodes.find((item) => item.episode === episodeToPlay);
+      const playback = await api.streaming.phantomPlayback({ ...metadata, tmdb_id: movie.id, media_type: movie.mediaType, source: sourceOverride, strict_source: strictSource, translation_id: translationId || undefined, season: movie.mediaType === 'tv' ? targetSeason : undefined, episode: movie.mediaType === 'tv' ? episodeToPlay : undefined, episode_title: current?.name });
+      if (strictSource && playback.source !== sourceOverride) throw new Error('Источник просмотра изменился. Выберите его вручную.');
+      const next = movie.mediaType === 'tv' ? await adjacentEpisode(targetSeason, episodeToPlay, 1, playback.source) : undefined;
       if (movie.mediaType === 'tv') { setSeason(targetSeason); setEpisodes(currentEpisodes); setEpisode(episodeToPlay); }
       const label = (item?: { season: number; episode: number; name: string }) => item ? `S${String(item.season).padStart(2, '0')}E${String(item.episode).padStart(2, '0')} — ${item.name}` : undefined;
-      onWatch({ playback, resumeKey: `${movie.id}:${movie.mediaType}:${movie.mediaType === 'tv' ? targetSeason : 0}:${movie.mediaType === 'tv' ? episodeToPlay : 0}`, translationId: translationId || undefined, ...(movie.mediaType === 'tv' ? { season: targetSeason, episode: episodeToPlay, episodeTitle: current?.name } : {}), ...(next ? { onNextEpisode: () => start(next.season, next.episode), nextEpisodeLabel: label(next) } : {}) });
-    } catch { setState('error'); } finally { switchingRef.current = false; setStarting(false); }
+      onWatch({ playback, strictSource, episodeSeasons: seasons, loadEpisodes: (selectedSeason) => episodesForSeason(selectedSeason, playback.source, true), onSelectEpisode: (selectedSeason, selectedEpisode) => start(selectedSeason, selectedEpisode, playback.source, true), resumeKey: `${movie.id}:${movie.mediaType}:${movie.mediaType === 'tv' ? targetSeason : 0}:${movie.mediaType === 'tv' ? episodeToPlay : 0}`, translationId: translationId || undefined, ...(movie.mediaType === 'tv' ? { season: targetSeason, episode: episodeToPlay, episodeTitle: current?.name } : {}), ...(next ? { onNextEpisode: () => start(next.season, next.episode, playback.source, true), nextEpisodeLabel: label(next) } : {}) });
+    } catch (reason) { setState('error'); if (strictSource) throw reason; } finally { switchingRef.current = false; setStarting(false); }
   };
   return <section className="jellyfin-availability" aria-live="polite">
     <div className="jellyfin-availability-heading"><span className="eyebrow">ОНЛАЙН</span>{state === 'found' && <strong>✓ {movie.mediaType === 'tv' ? 'Сериал найден' : 'Фильм найден'}</strong>}</div>
@@ -433,14 +405,9 @@ function PhantomAvailability({ movie, details, onWatch, onStart }: { movie: Movi
     {state === 'checking' && <span className="jellyfin-message">Проверяем онлайн-источник…</span>}
     {state === 'missing' && <span className="jellyfin-message">Онлайн-версия не найдена</span>}
     {state === 'error' && <div className="jellyfin-error"><span>Phantom, VideoHUB и Rezka временно недоступны</span><button className="secondary-button" onClick={() => void check()}>Повторить</button></div>}
-    {state === 'found' && movie.mediaType === 'tv' && <div className="jellyfin-selectors">
-      <label><span>Сезон</span><select value={season} onChange={(event) => void loadVoices(Number(event.target.value))}>{seasons.map((number) => <option key={number} value={number}>Сезон {number}</option>)}</select></label>
-      <label><span>Озвучка</span><select value={translationId} onChange={(event) => { setTranslationId(event.target.value); void loadEpisodes(season, event.target.value); }} disabled={loadingSelection || !voices.length}>{voices.map((voice) => <option key={voice.id} value={voice.id}>{voice.name}{voice.quality ? ` · ${voice.quality}` : ''}</option>)}</select></label>
-      <label><span>Серия</span><select value={episode} onChange={(event) => setEpisode(Number(event.target.value))} disabled={loadingSelection || !episodes.length}>{episodes.map((item) => <option key={item.episode} value={item.episode}>{item.episode}. {item.name}</option>)}</select></label>
-    </div>}
+    {state === 'found' && movie.mediaType === 'tv' && <div className="jellyfin-selectors"><label><span>Озвучка</span><select value={translationId} onChange={(event) => { setTranslationId(event.target.value); void loadEpisodes(season, event.target.value); }} disabled={loadingSelection || !voices.length}>{voices.map((voice) => <option key={voice.id} value={voice.id}>{voice.name}{voice.quality ? ` · ${voice.quality}` : ''}</option>)}</select></label></div>}
     {state === 'found' && movie.mediaType === 'movie' && <div className="jellyfin-selectors"><label><span>Озвучка</span><select value={translationId} onChange={(event) => setTranslationId(event.target.value)}>{voices.map((voice) => <option key={voice.id} value={voice.id}>{voice.name}{voice.quality ? ` · ${voice.quality}` : ''}</option>)}</select></label></div>}
     {state === 'found' && movie.mediaType === 'movie' && !voices.length && <p className="title-episode-empty">Доступных озвучек пока нет.</p>}
-    {state === 'found' && movie.mediaType === 'tv' && <EpisodeRail movie={movie} season={season} items={episodes.map(item => ({ key: String(item.episode), episode: item.episode, name: item.name }))} selected={String(episode)} onSelect={value => setEpisode(Number(value))} approxMinutes={Number(details.episode_run_time?.[0]) || undefined} />}
     {state === 'found' && <button className="primary-button jellyfin-watch" disabled={starting || !translationId || (movie.mediaType === 'tv' && (!season || !episode || loadingSelection))} onClick={() => void start()}><Icon name="play" /> {starting ? 'Запускаем…' : 'Смотреть онлайн'}</button>}
   </section>;
 }
@@ -460,16 +427,18 @@ function JellyfinAvailability({ movie, onWatch, activePlayback, approxMinutes }:
     setState('idle'); setItemId(''); setItemTitle(''); setSeasons([]); setSeasonId(''); setEpisodes([]); setEpisodeId('');
   }, [movie.id, movie.mediaType]);
 
-  const loadEpisodes = async (seriesId: string, nextSeasonId: string, preferredEpisodeId?: string) => {
+  const loadEpisodes = async (seriesId: string, nextSeasonId: string, preferredEpisodeId?: string): Promise<number> => {
     const requestId = ++episodesRequestRef.current;
     setSeasonId(nextSeasonId); setEpisodes([]); setEpisodeId(''); setLoadingEpisodes(true);
     try {
       const result = await api.streaming.jellyfinEpisodes(seriesId, nextSeasonId, movie.id);
-      if (requestId !== episodesRequestRef.current) return;
+      if (requestId !== episodesRequestRef.current) return 0;
       setEpisodes(result.episodes);
       setEpisodeId(result.episodes.some((episode) => episode.id === preferredEpisodeId) ? preferredEpisodeId! : (result.episodes[0]?.id || ''));
+      return result.episodes.length;
     } catch {
       if (requestId === episodesRequestRef.current) setState('error');
+      return 0;
     } finally { if (requestId === episodesRequestRef.current) setLoadingEpisodes(false); }
   };
 
@@ -491,7 +460,7 @@ function JellyfinAvailability({ movie, onWatch, activePlayback, approxMinutes }:
       if (movie.mediaType === 'tv') {
         const seasonResult = await api.streaming.jellyfinSeasons(result.itemId, movie.id);
         setSeasons(seasonResult.seasons);
-        if (seasonResult.seasons[0]) await loadEpisodes(result.itemId, seasonResult.seasons[0].id);
+        for (const season of seasonResult.seasons) { if (await loadEpisodes(result.itemId, season.id)) break; }
       }
     } catch { setState('error'); }
   };
@@ -506,11 +475,6 @@ function JellyfinAvailability({ movie, onWatch, activePlayback, approxMinutes }:
     {state === 'checking' && <span className="jellyfin-message">Проверяем…</span>}
     {state === 'missing' && <span className="jellyfin-message">Нет в Jellyfin</span>}
     {state === 'error' && <div className="jellyfin-error"><span>Не удалось подключиться к Jellyfin</span><button className="secondary-button" onClick={() => void check()}>Повторить</button></div>}
-    {state === 'found' && movie.mediaType === 'tv' && <div className="jellyfin-selectors">
-      <label><span>Сезон</span><select value={seasonId} onChange={(event) => void loadEpisodes(itemId, event.target.value)} disabled={!seasons.length || loadingEpisodes}>{seasons.length ? seasons.map((season) => <option key={season.id} value={season.id}>{season.name}</option>) : <option>Нет доступных сезонов</option>}</select></label>
-      <label><span>Серия</span><select value={episodeId} onChange={(event) => setEpisodeId(event.target.value)} disabled={loadingEpisodes || !episodes.length}><option value="">{loadingEpisodes ? 'Загружаем серии…' : 'Выберите серию'}</option>{episodes.map((episode) => <option key={episode.id} value={episode.id}>{episodeLabel(episode)}</option>)}</select></label>
-    </div>}
-    {state === 'found' && movie.mediaType === 'tv' && !loadingEpisodes && <EpisodeRail movie={movie} season={seasons.find(item => item.id === seasonId)?.number || selectedEpisode?.season || 0} items={episodes.map(item => ({ key: item.id, episode: item.episode, name: item.name }))} selected={episodeId} onSelect={setEpisodeId} approxMinutes={approxMinutes} />}
     {state === 'found' && <button className="primary-button jellyfin-watch" disabled={!watchId || loadingEpisodes} onClick={() => onWatch({ id: watchId, title: watchTitle, seriesId: movie.mediaType === 'tv' ? itemId : undefined, seasonId: selectedEpisode?.seasonId, season: selectedEpisode?.season, episode: selectedEpisode?.episode })}><Icon name="play" /> Смотреть</button>}
   </section>;
 }

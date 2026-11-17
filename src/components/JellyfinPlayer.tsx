@@ -3,6 +3,8 @@ import Artplayer from 'artplayer';
 import Hls from 'hls.js';
 import { api, type JellyfinEpisode, type JellyfinPlayback } from '../services/api';
 import { attachSegmentSkip } from '../services/segmentSkip';
+import { usePlayerDialog } from './usePlayerDialog';
+import { Icon } from './Icon';
 import { buildDeviceProfile, detectBrowserCapabilities, getDeviceId, type BrowserCapabilities } from '../services/jellyfinPlayback';
 import type { MediaType } from '../types';
 
@@ -84,6 +86,11 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
   const artRef = useRef<Artplayer | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const activeSessionRef = useRef<ActivePlaybackSession | null>(null);
+  const switchTrackRef = useRef<(kind: 'audio' | 'subtitle', index: number) => Promise<void>>(async () => {});
+  const playbackRateRef = useRef(1);
+  const aspectRatioRef = useRef<'default' | '16:9' | '4:3'>('default');
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [aspectRatio, setAspectRatio] = useState<'default' | '16:9' | '4:3'>('default');
   // A source that WebKit has explicitly discarded is negotiated again, but
   // never autoplayed: the next play must remain the user's gesture.
   const requiresUserPlayRef = useRef(false);
@@ -106,6 +113,8 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
   const [activeEpisode, setActiveEpisode] = useState({ season, episode });
   const [capabilities, setCapabilities] = useState<BrowserCapabilities | null>(null);
   const [seriesEpisodes, setSeriesEpisodes] = useState<JellyfinEpisode[]>([]);
+  const [episodeListState, setEpisodeListState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [episodeListAttempt, setEpisodeListAttempt] = useState(0);
   const [mediaSourceId, setMediaSourceId] = useState<string | undefined>();
   const [audioStreamIndex, setAudioStreamIndex] = useState<number | undefined>();
   const [subtitleStreamIndex, setSubtitleStreamIndex] = useState(-1);
@@ -117,6 +126,7 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
   const [nextPrompt, setNextPrompt] = useState<NextPrompt | null>(null);
   const [completionMessage, setCompletionMessage] = useState('');
   const [autoplayNext, setAutoplayNext] = useState(() => localStorage.getItem(AUTOPLAY_STORAGE_KEY) !== 'false');
+  const [menuSeason, setMenuSeason] = useState(season || 1);
 
   const profile = useMemo(() => capabilities ? buildDeviceProfile(capabilities) : null, [capabilities]);
 
@@ -226,6 +236,8 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
     onClose();
   }, [clearNextEpisodeTimer, onClose, stopPlayback]);
 
+  const { dialogRef, menu, setMenu, visible, fullscreen, fullscreenFallback, toggleFullscreen } = usePlayerDialog(closePlayer, artRef);
+
   useEffect(() => {
     autoplayNextRef.current = autoplayNext;
     localStorage.setItem(AUTOPLAY_STORAGE_KEY, String(autoplayNext));
@@ -244,11 +256,12 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
   useEffect(() => {
     if (mediaType !== 'tv' || !seriesId) return;
     let active = true;
+    setEpisodeListState('loading');
     api.streaming.jellyfinSeriesEpisodes(seriesId, tmdbId)
-      .then((result) => { if (active) setSeriesEpisodes(result.episodes); })
-      .catch((reason) => console.warn('[Jellyfin Player] Не удалось подготовить следующую серию:', reason));
+      .then((result) => { if (active) { setSeriesEpisodes(result.episodes); setEpisodeListState('ready'); } })
+      .catch((reason) => { if (active) { setEpisodeListState('error'); console.warn('[Jellyfin Player] Не удалось загрузить серии:', reason); } });
     return () => { active = false; };
-  }, [mediaType, seriesId, tmdbId]);
+  }, [mediaType, seriesId, tmdbId, episodeListAttempt]);
 
   useEffect(() => {
     let active = true;
@@ -322,6 +335,7 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
   }, [activeItemId, profile, capabilities, activeTitle, activeEpisode.episode, activeEpisode.season, tmdbId, mediaType, audioStreamIndex, subtitleStreamIndex, playbackAttempt]);
 
   const startEpisode = useCallback(async (episode: JellyfinEpisode) => {
+    setMenu(null);
     if (isSwitchingEpisodeRef.current || episode.id === activeItemId) return;
     isSwitchingEpisodeRef.current = true;
     clearNextEpisodeTimer();
@@ -389,6 +403,7 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
       if (kind === 'audio') setAudioStreamIndex(index);
       else setSubtitleStreamIndex(index);
     };
+    switchTrackRef.current = switchTrack;
     const applyResumePosition = () => {
       if (resumeApplied || resumeTimeRef.current <= 0) return;
       const art = artRef.current;
@@ -410,8 +425,8 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
     try {
       art = new Artplayer({
         container: containerRef.current, url: playback.url, type: playback.type === 'm3u8' ? 'm3u8' : undefined,
-        poster, autoplay: !requiresUserPlayRef.current, setting: true, playbackRate: true, aspectRatio: true, fullscreen: true,
-        fullscreenWeb: true, pip: true, hotkey: true, playsInline: true, mutex: true, backdrop: true, theme: '#e8b95c',
+        poster, autoplay: !requiresUserPlayRef.current, setting: false, playbackRate: false, aspectRatio: false, fullscreen: false,
+        fullscreenWeb: false, pip: true, hotkey: true, playsInline: true, mutex: true, backdrop: true, theme: '#e50935',
         ...(playback.subtitleUrl ? { subtitle: { url: playback.subtitleUrl, type: 'vtt', encoding: 'utf-8' } } : {}),
         settings: [
           {
@@ -447,6 +462,8 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
           },
         },
       });
+      art.playbackRate = playbackRateRef.current;
+      art.aspectRatio = aspectRatioRef.current;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Artplayer не удалось инициализировать');
       void api.streaming.stopJellyfinPlayback({
@@ -576,11 +593,6 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
   }, [playback, activeItemId, activeEpisode, poster, tmdbId, imdbId, mediaType, seriesId, offerNextEpisode, stopPlayback, recoverDiscardedMedia]);
 
   useEffect(() => {
-    const keydown = (event: KeyboardEvent) => { if (event.key === 'Escape') void closePlayer(); };
-    window.addEventListener('keydown', keydown);
-    return () => window.removeEventListener('keydown', keydown);
-  }, [closePlayer]);
-  useEffect(() => {
     const inspectReturnedMedia = (event: string, persisted?: boolean) => {
       const session = activeSessionRef.current;
       if (!session) return;
@@ -640,22 +652,41 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
     setNextPlaybackFailed(false); setError(''); setPlaybackAttempt((attempt) => attempt + 1);
   };
 
-  return <div className="modal-backdrop jellyfin-player-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) void closePlayer(); }}>
-    <div className="jellyfin-player-dialog glass-panel" role="dialog" aria-modal="true" aria-label={`Просмотр: ${seriesTitle}`}>
-      <button className="modal-close jellyfin-player-close" onClick={closePlayer} aria-label="Закрыть">×</button>
-      <div className="jellyfin-player-heading">
-        <div><p className="eyebrow">JELLYFIN · {capabilities?.name || 'определяем браузер'}</p><h2 className="jellyfin-player-title">{seriesTitle}{mediaType === 'tv' && activeEpisode.season && activeEpisode.episode ? ` — Сезон ${activeEpisode.season}, серия ${activeEpisode.episode}` : ''}</h2></div>
-        {mediaType === 'tv' && <label className="jellyfin-autoplay-toggle"><input type="checkbox" checked={autoplayNext} onChange={(event) => setAutoplayNext(event.target.checked)} /><span>Автовоспроизведение следующей серии</span><strong>{autoplayNext ? 'Включено' : 'Выключено'}</strong></label>}
+  const seasons = [...new Set(seriesEpisodes.map(item => item.season))].sort((a, b) => a - b);
+  const currentIndex = seriesEpisodes.findIndex(item => item.id === activeItemId);
+  const nextEpisode = currentIndex >= 0 ? seriesEpisodes[currentIndex + 1] : undefined;
+  const retryPlayback = () => {
+    setError('');
+    requiresUserPlayRef.current = false;
+    void stopPlayback('error').finally(() => { setPlayback(null); setPlaybackAttempt(attempt => attempt + 1); });
+  };
+  const episodeName = activeTitle.replace(/^S\d+E\d+\s*[—-]\s*/, '');
+  return <div className="modal-backdrop jellyfin-player-backdrop player-netflix-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) void closePlayer(); }}>
+    <div ref={dialogRef} className={`jellyfin-player-dialog player-netflix-dialog ${visible || menu ? 'controls-visible' : 'controls-hidden'} ${menu ? 'menu-open' : ''} ${fullscreenFallback ? 'player-fullscreen-fallback' : ''}`} role="dialog" aria-modal="true" aria-label={`Просмотр: ${seriesTitle}`}>
+      <div className="jellyfin-player-heading player-netflix-heading">
+        <div className="player-netflix-heading-copy"><p className="eyebrow">JELLYFIN</p><h2 className="jellyfin-player-title">{seriesTitle}</h2>{mediaType === 'tv' && <p className="jellyfin-current-episode">Сезон {activeEpisode.season}, серия {activeEpisode.episode}{episodeName ? ` · ${episodeName}` : ''}</p>}</div>
+        <button className="modal-close jellyfin-player-close" onClick={closePlayer} aria-label="Закрыть плеер">×</button>
       </div>
-      <div className="jellyfin-player-stage">
+      <div className="jellyfin-player-stage player-netflix-stage">
         <div ref={containerRef} className="jellyfin-artplayer" />
-        {loading && <div className="jellyfin-player-state">Подготавливаем совместимый поток…</div>}
-        {error && !nextPlaybackFailed && <div className="jellyfin-player-state error"><strong>Не удалось начать воспроизведение</strong><span>{error}</span></div>}
-        {nextPlaybackFailed && <div className="jellyfin-player-state error"><strong>Не удалось запустить следующую серию</strong><span>{error}</span><div className="jellyfin-next-actions"><button className="primary-button" onClick={retryNext}>Повторить</button><button className="secondary-button" onClick={closePlayer}>Закрыть</button></div></div>}
-        {nextPrompt && <div className="jellyfin-next-overlay"><span>{nextPrompt.timed ? `Следующая серия через ${nextPrompt.countdown} сек.` : 'Следующая серия'}</span><strong>{episodeLabel(nextPrompt.episode)}</strong><div className="jellyfin-next-actions"><button className="primary-button" onClick={() => startEpisode(nextPrompt.episode)}>{nextPrompt.timed ? 'Смотреть сейчас' : 'Смотреть'}</button>{nextPrompt.timed && <button className="secondary-button" onClick={cancelNext}>Отмена</button>}</div></div>}
+        {loading && <div className="jellyfin-player-state" role="status">Подготавливаем поток…</div>}
+        {error && !nextPlaybackFailed && <div className="jellyfin-player-state error" role="alert"><strong>Не удалось начать воспроизведение</strong><span>{error}</span><button className="primary-button" onClick={retryPlayback}>Повторить</button></div>}
+        {nextPlaybackFailed && <div className="jellyfin-player-state error" role="alert"><strong>Не удалось запустить следующую серию</strong><span>{error}</span><div className="jellyfin-next-actions"><button className="primary-button" onClick={retryNext}>Повторить</button><button className="secondary-button" onClick={closePlayer}>Закрыть</button></div></div>}
+        {nextPrompt && <div className="jellyfin-next-overlay"><span>{nextPrompt.timed ? `Следующая серия через ${nextPrompt.countdown} сек.` : 'Следующая серия'}</span><strong>{episodeLabel(nextPrompt.episode)}</strong><div className="jellyfin-next-actions"><button className="primary-button" onClick={() => void startEpisode(nextPrompt.episode)}>{nextPrompt.timed ? 'Смотреть сейчас' : 'Смотреть'}</button>{nextPrompt.timed && <button className="secondary-button" onClick={cancelNext}>Отмена</button>}</div></div>}
         {completionMessage && <div className="jellyfin-next-overlay jellyfin-complete"><strong>{completionMessage}</strong></div>}
+        <nav className="player-netflix-toolbar" aria-label="Управление сериями и дорожками">
+          {mediaType === 'tv' && seriesId && <button type="button" data-player-menu="episodes" aria-expanded={menu === 'episodes'} onClick={() => { setMenu(menu === 'episodes' ? null : 'episodes'); setMenuSeason(activeEpisode.season || seasons[0] || 1); }}>Серии</button>}
+          {nextEpisode && <button type="button" onClick={() => void startEpisode(nextEpisode)}>Следующая серия</button>}
+          {playback && <button type="button" data-player-menu="settings" aria-expanded={menu === 'settings'} onClick={() => setMenu(menu === 'settings' ? null : 'settings')}>Настройки</button>}
+          <button type="button" className="player-netflix-fullscreen" aria-label={fullscreen ? 'Выйти из полноэкранного режима' : 'Полный экран'} onClick={() => void toggleFullscreen()}><Icon name="fullscreen" /></button>
+        </nav>
+        {menu && <aside className="player-netflix-menu" aria-label={menu === 'episodes' ? 'Выбор серии' : 'Аудио и субтитры'}>
+          <div className="player-netflix-menu-header"><h3>{menu === 'episodes' ? 'Серии' : 'Аудио и субтитры'}</h3><button className="player-menu-close" onClick={() => setMenu(null)} aria-label="Закрыть меню">×</button></div>
+          {menu === 'episodes' && <>{episodeListState === 'loading' ? <p role="status">Загружаем серии…</p> : episodeListState === 'error' ? <div role="alert"><p>Не удалось загрузить серии.</p><button className="secondary-button" onClick={() => setEpisodeListAttempt(value => value + 1)}>Повторить</button></div> : <><div className="player-netflix-seasons" role="group" aria-label="Сезоны">{seasons.map(number => <button key={number} className={menuSeason === number ? 'selected' : ''} aria-pressed={menuSeason === number} onClick={() => setMenuSeason(number)}>Сезон {number}</button>)}</div>{seriesEpisodes.some(item => item.season === menuSeason) ? <div className="player-netflix-episodes">{seriesEpisodes.filter(item => item.season === menuSeason).map(item => <button key={item.id} className={item.id === activeItemId ? 'selected' : ''} aria-current={item.id === activeItemId ? 'true' : undefined} onClick={() => void startEpisode(item)}><span>Серия {item.episode}</span><strong>{item.name}</strong></button>)}</div> : <p>Серий для этого сезона пока нет.</p>}</>}<label className="player-netflix-setting"><input type="checkbox" checked={autoplayNext} onChange={event => setAutoplayNext(event.target.checked)} /> Автовоспроизведение следующей серии</label></>}
+          {menu === 'settings' && playback && <div className="player-netflix-settings"><label className="player-netflix-setting">Скорость<select value={playbackRate} onChange={event => { const value = Number(event.target.value); playbackRateRef.current = value; setPlaybackRate(value); if (artRef.current) artRef.current.playbackRate = value; }}>{[0.5, 0.75, 1, 1.25, 1.5, 2].map(value => <option key={value} value={value}>{value}×</option>)}</select></label><label className="player-netflix-setting">Формат кадра<select value={aspectRatio} onChange={event => { const value = event.target.value as 'default' | '16:9' | '4:3'; aspectRatioRef.current = value; setAspectRatio(value); if (artRef.current) artRef.current.aspectRatio = value; }}><option value="default">Оригинальный</option><option value="16:9">16:9</option><option value="4:3">4:3</option></select></label>{playback.audioTracks.length > 1 && <div><h4>Аудио</h4>{playback.audioTracks.map(track => <button key={track.index} className={track.index === playback.audioStreamIndex ? 'selected' : ''} onClick={() => { setMenu(null); void switchTrackRef.current('audio', track.index); }}>{track.label}</button>)}</div>}<div><h4>Субтитры</h4><button className={playback.subtitleStreamIndex < 0 ? 'selected' : ''} onClick={() => { setMenu(null); void switchTrackRef.current('subtitle', -1); }}>Выключены</button>{playback.subtitleTracks.map(track => <button key={track.index} className={track.index === playback.subtitleStreamIndex ? 'selected' : ''} onClick={() => { setMenu(null); void switchTrackRef.current('subtitle', track.index); }}>{track.label}</button>)}</div></div>}
+        </aside>}
       </div>
-      {playback && <div className="jellyfin-playback-debug"><strong>Режим: {playback.diagnostics.protocol}</strong><span>Видео: {playback.diagnostics.video} · {playback.diagnostics.videoMode}</span><span>Аудио: {playback.diagnostics.audio} · {playback.diagnostics.audioMode}</span></div>}
+      {import.meta.env.DEV && playback && <div className="jellyfin-playback-debug"><strong>Режим: {playback.diagnostics.protocol}</strong><span>Видео: {playback.diagnostics.video} · {playback.diagnostics.videoMode}</span><span>Аудио: {playback.diagnostics.audio} · {playback.diagnostics.audioMode}</span></div>}
     </div>
   </div>;
 }

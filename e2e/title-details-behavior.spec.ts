@@ -44,7 +44,7 @@ async function mockCatalog(page: Page, initial: ContinueItem[], options: { jelly
     if (path.startsWith('/api/streaming/jellyfin/progress/')) return json({ position: path.endsWith(episode.id) ? 900 : 1200, duration: 3600 });
     if (path.startsWith('/api/streaming/jellyfin/playback/')) return json({ url: '/api/streaming/jellyfin/proxy?fixture=1', type: 'm3u8', mediaSourceId: 'source-00000001', playSessionId: 'session-00000001', startSeconds: Number(body?.startTimeTicks || 0) / 10_000_000, runtimeSeconds: 3600, audioStreamIndex: null, subtitleStreamIndex: -1, audioTracks: [], subtitleTracks: [], subtitleUrl: null, diagnostics: { item: '', browser: '', container: '', video: '', audio: '', videoMode: '', audioMode: '', protocol: '', reasons: [] } });
     if (path === '/api/streaming/phantom/check') return json({ available: true, source: url.searchParams.get('source') || 'phantom', seasons: [2], voices: [{ id: 'saved-voice', name: 'Сохранённая' }] });
-    if (path === '/api/streaming/phantom/episodes') return json({ available: true, source: url.searchParams.get('source') || 'phantom', episodes: [{ episode: 5, name: 'Пятая серия' }] });
+    if (path === '/api/streaming/phantom/episodes') return json({ available: true, source: url.searchParams.get('source') || 'phantom', episodes: [{ episode: 5, name: 'Пятая серия' }, { episode: 6, name: 'Шестая серия' }] });
     if (path === '/api/streaming/phantom/playback') return json({ url: '/api/streaming/phantom/hls/fixture', type: 'm3u8', source: body?.source || 'phantom' });
     if (path === '/api/streaming/progress') return json({ position: 900, duration: 3600, revision: 1, completed: false, translationId: 'saved-voice' });
     return json({});
@@ -111,3 +111,15 @@ for (const source of ['phantom', 'videohub'] as const) {
     expect(requests.some(item => item.path.startsWith('/api/streaming/jellyfin/'))).toBe(false);
   });
 }
+
+test('VideoHUB Continue keeps the provider and voice after in-player episode selection', async ({ page }) => {
+  const requests = await mockCatalog(page, [saved('tv', 'videohub')]);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Продолжить: Сериал для проверки, 2 сезон · 5 серия' }).click();
+  const dialog = page.getByRole('dialog', { name: /Онлайн-просмотр/ });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Серии' }).click();
+  await dialog.getByRole('button', { name: /Серия 6.*Шестая серия/ }).click();
+  await expect.poll(() => requests.filter(item => item.path === '/api/streaming/phantom/playback').at(-1)?.body).toMatchObject({ source: 'videohub', strict_source: true, season: 2, episode: 6, translation_id: 'saved-voice' });
+  expect(requests.some(item => item.path.startsWith('/api/streaming/jellyfin/playback/'))).toBe(false);
+});

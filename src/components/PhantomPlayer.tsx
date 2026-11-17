@@ -4,11 +4,13 @@ import Artplayer from 'artplayer';
 import Hls from 'hls.js';
 import { api, phantomProgressFromConflict } from '../services/api';
 import { attachSegmentSkip } from '../services/segmentSkip';
+import { usePlayerDialog } from './usePlayerDialog';
+import { Icon } from './Icon';
 import type { MediaType } from '../types';
 
 const AUTOPLAY_STORAGE_KEY = 'kinolike.phantom.autoplayNextEpisode';
 type EpisodeAction = () => Promise<void> | void;
-type Props = { url: string; source?: 'phantom' | 'videohub' | 'rezka'; strictSource?: boolean; subtitleUrl?: string; subtitlesAuto?: boolean; title: string; episodeTitle?: string; poster?: string; resumeKey: string; tmdbId: number; imdbId?: string; mediaType: MediaType; season?: number; episode?: number; translationId?: string; onNextEpisode?: EpisodeAction; nextEpisodeLabel?: string; onClose: () => void };
+type Props = { episodeSeasons?: number[]; loadEpisodes?: (season: number) => Promise<{ episode: number; name: string }[]>; onSelectEpisode?: (season: number, episode: number) => Promise<void>; url: string; source?: 'phantom' | 'videohub' | 'rezka'; strictSource?: boolean; subtitleUrl?: string; subtitlesAuto?: boolean; title: string; episodeTitle?: string; poster?: string; resumeKey: string; tmdbId: number; imdbId?: string; mediaType: MediaType; season?: number; episode?: number; translationId?: string; onNextEpisode?: EpisodeAction; nextEpisodeLabel?: string; onClose: () => void };
 
 // HLS manifests often report duration only after Artplayer's `ready` event.
 // Keep this independent of the provider: both Phantom and VideoHUB use HLS.
@@ -43,8 +45,37 @@ function restoreWhenMediaReady(player: Artplayer, position: number, isCurrent: (
 export function PhantomPlayer(props: Props) {
   const { url, source = 'phantom', subtitleUrl, subtitlesAuto = false, title, episodeTitle, poster, resumeKey, tmdbId, imdbId, mediaType, season, episode, translationId, onNextEpisode, nextEpisodeLabel, onClose } = props;
   const container = useRef<HTMLDivElement>(null); const playerRef = useRef<Artplayer | null>(null); const hlsRef = useRef<Hls | null>(null); const propsRef = useRef(props); propsRef.current = props;
-  const activeKeyRef = useRef(''); const identityRef = useRef({ tmdbId, mediaType, season, episode, translationId, source, key: '', revision: 0, sessionId: '', claimToken: '', eventSequence: 0 }); const saveRef = useRef<(keepalive?: boolean) => Promise<void>>(async () => {}); const refreshStreamRef = useRef<(reason: string) => void>(() => {}); const switchingRef = useRef(false); const transitioningRef = useRef(false); const timerRef = useRef<number | null>(null); const autoplayNextRef = useRef(true); const segmentSkipRef = useRef<ReturnType<typeof attachSegmentSkip> | null>(null); const subtitleTrackRef = useRef<HTMLTrackElement | null>(null); const subtitleDelayRef = useRef(0); const ccEnabledRef = useRef(subtitlesAuto); const ccActionRef = useRef<() => void>(() => {});
+  const activeKeyRef = useRef(''); const identityRef = useRef({ tmdbId, mediaType, season, episode, translationId, source, key: '', revision: 0, sessionId: '', claimToken: '', eventSequence: 0 }); const saveRef = useRef<(keepalive?: boolean) => Promise<void>>(async () => {}); const refreshStreamRef = useRef<(reason: string) => void>(() => {}); const switchingRef = useRef(false); const transitioningRef = useRef(false); const timerRef = useRef<number | null>(null); const autoplayNextRef = useRef(true); const segmentSkipRef = useRef<ReturnType<typeof attachSegmentSkip> | null>(null); const subtitleTrackRef = useRef<HTMLTrackElement | null>(null); const subtitleDelayRef = useRef(0); const ccEnabledRef = useRef(subtitlesAuto); const manualRetryRef = useRef<() => void>(() => {});
   const [error, setError] = useState(''); const [subtitleMessage, setSubtitleMessage] = useState(''); const [ccEnabled, setCcEnabled] = useState(subtitlesAuto); const [subtitleDelay, setSubtitleDelay] = useState(0); const [autoplayNext, setAutoplayNext] = useState(() => localStorage.getItem(AUTOPLAY_STORAGE_KEY) !== 'false'); const [qualityLevels, setQualityLevels] = useState<{ level: number; label: string }[]>([]); const [selectedQuality, setSelectedQuality] = useState(-1); const [nextPrompt, setNextPrompt] = useState(false); const [nextCountdown, setNextCountdown] = useState(10);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [aspectRatio, setAspectRatio] = useState<'default' | '16:9' | '4:3'>('default');
+  const { dialogRef, menu, setMenu, visible, fullscreen, fullscreenFallback, toggleFullscreen } = usePlayerDialog(onClose, playerRef);
+  const [menuSeason, setMenuSeason] = useState(season || 1);
+  const [menuEpisodes, setMenuEpisodes] = useState<{ episode: number; name: string }[]>([]);
+  const [episodeBusy, setEpisodeBusy] = useState(false);
+  const [episodeError, setEpisodeError] = useState('');
+  const [episodeLoadAttempt, setEpisodeLoadAttempt] = useState(0);
+  const loadEpisodesRef = useRef(props.loadEpisodes);
+  const selectEpisodeRef = useRef(props.onSelectEpisode);
+  loadEpisodesRef.current = props.loadEpisodes;
+  selectEpisodeRef.current = props.onSelectEpisode;
+  useEffect(() => {
+    if (menu !== 'episodes' || !loadEpisodesRef.current) return;
+    let active = true;
+    setEpisodeBusy(true);
+    setEpisodeError('');
+    setMenuEpisodes([]);
+    void loadEpisodesRef.current(menuSeason).then(items => { if (active) setMenuEpisodes(items); }).catch(() => { if (active) setEpisodeError('Не удалось загрузить серии. Повторите попытку.'); }).finally(() => { if (active) setEpisodeBusy(false); });
+    return () => { active = false; };
+  }, [menu, menuSeason, resumeKey, episodeLoadAttempt]);
+  const chooseEpisode = async (selectedEpisode: number) => {
+    if (!selectEpisodeRef.current || episodeBusy || switchingRef.current) return;
+    setEpisodeBusy(true);
+    setEpisodeError('');
+    try { await saveRef.current(); await selectEpisodeRef.current(menuSeason, selectedEpisode); setMenu(null); }
+    catch (reason) { setEpisodeError(reason instanceof Error ? reason.message : 'Не удалось открыть серию'); }
+    finally { setEpisodeBusy(false); }
+  };
   const playbackKey = `${url}|${resumeKey}`;
   const clearNextTimer = () => { if (timerRef.current !== null) { window.clearInterval(timerRef.current); timerRef.current = null; } };
   useEffect(() => { autoplayNextRef.current = autoplayNext; localStorage.setItem(AUTOPLAY_STORAGE_KEY, String(autoplayNext)); }, [autoplayNext]);
@@ -98,10 +129,7 @@ export function PhantomPlayer(props: Props) {
     saveRef.current = async (keepalive = false) => { await queueSave(keepalive); };
     const initial = propsRef.current; const initialKey = `${initial.url}|${initial.resumeKey}`; const sessionId = `online-${crypto.randomUUID?.() || Math.random().toString(36).slice(2)}`; identityRef.current = { tmdbId: initial.tmdbId, mediaType: initial.mediaType, season: initial.season, episode: initial.episode, translationId: initial.translationId, source: initial.source || 'phantom', key: initialKey, revision: 0, sessionId, claimToken: '', eventSequence: 0 }; activeKeyRef.current = initialKey;
     void api.streaming.claimPhantomProgress({ tmdbId: initial.tmdbId, mediaType: initial.mediaType, ...(initial.mediaType === 'tv' ? { season: initial.season, episode: initial.episode } : {}), sessionId, requestId: `open-${crypto.randomUUID?.() || Math.random().toString(36).slice(2)}` }).then(({ claimToken }) => { if (identityRef.current.key === initialKey && identityRef.current.sessionId === sessionId) identityRef.current = { ...identityRef.current, claimToken }; }).catch((reason) => !disposed && console.warn('[Phantom] Не удалось получить ownership:', reason));
-    const controls = [
-      { name: 'phantom-cc', position: 'right' as const, index: 15, html: 'CC', tooltip: 'English subtitles', click: () => ccActionRef.current() },
-    ];
-    const player = new Artplayer({ container: container.current, url: initial.url, type: 'm3u8', poster: initial.poster, autoplay: false, setting: true, playbackRate: true, aspectRatio: true, fullscreen: true, fullscreenWeb: true, pip: true, hotkey: true, playsInline: true, mutex: true, backdrop: true, theme: '#e8b95c', customType: { m3u8: createHls }, controls,
+    const player = new Artplayer({ container: container.current, url: initial.url, type: 'm3u8', poster: initial.poster, autoplay: false, setting: false, playbackRate: false, aspectRatio: false, fullscreen: false, fullscreenWeb: false, pip: true, hotkey: true, playsInline: true, mutex: true, backdrop: true, theme: '#e50935', customType: { m3u8: createHls },
     }); playerRef.current = player;
     // A device lock can leave an HLS element with a valid-looking `src`, but
     // with its loader/decoder already discarded. This is especially common
@@ -132,9 +160,10 @@ export function PhantomPlayer(props: Props) {
           await queueSave();
           const freshPlayback = await api.streaming.phantomPlayback({
             tmdb_id: current.tmdbId, media_type: current.mediaType, title: current.title,
-            imdb_id: current.imdbId, source: current.source, strict_source: current.strictSource === true, translation_id: current.translationId,
+            imdb_id: current.imdbId, source: current.source, strict_source: true, translation_id: current.translationId,
             season: current.season, episode: current.episode, episode_title: current.episodeTitle,
           });
+          if (freshPlayback.source !== (current.source || 'phantom')) throw new Error('Источник потока изменился. Выберите его вручную.');
           await currentPlayer.switchUrl(freshPlayback.url);
           if (disposed || playerRef.current !== currentPlayer || activeKeyRef.current !== recoveryKey) return;
           identityRef.current = { ...identityRef.current, source: freshPlayback.source || current.source || 'phantom' };
@@ -148,6 +177,7 @@ export function PhantomPlayer(props: Props) {
       })();
     };
     refreshStreamRef.current = (reason) => refreshStream(reason);
+    manualRetryRef.current = () => { refreshTimestamps = []; setError(''); refreshStream('manual retry', false); };
     const recoverPausedStream = () => {
       if (!wasPausedBeforeBackground || recoveringPausedStream || disposed) return;
       wasPausedBeforeBackground = false;
@@ -173,7 +203,7 @@ export function PhantomPlayer(props: Props) {
       void player.play();
     }).catch(() => { if (!disposed && playerRef.current === player) setError('Не удалось восстановить сохранённую позицию. Попробуйте ещё раз или начните просмотр вручную.'); });
     segmentSkip = attachSegmentSkip(player, { tmdbId: initial.tmdbId, imdbId: initial.imdbId, mediaType: initial.mediaType, season: initial.season, episode: initial.episode }); segmentSkipRef.current = segmentSkip;
-    const advance = async (action?: EpisodeAction) => { if (!action || switchingRef.current) return; switchingRef.current = true; clearNextTimer(); setNextPrompt(false); try { await queueSave(); await action(); } finally { window.setTimeout(() => { switchingRef.current = false; }, 300); } };
+    const advance = async (action?: EpisodeAction) => { if (!action || switchingRef.current) return; switchingRef.current = true; clearNextTimer(); setNextPrompt(false); try { await queueSave(); await action(); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Не удалось открыть следующую серию'); } finally { window.setTimeout(() => { switchingRef.current = false; }, 300); } };
     const startProgressTimer = () => { if (progressTimer !== null) return; progressTimer = window.setInterval(() => { void queueSave(); }, 15_000); };
     const stopProgressTimer = () => { if (progressTimer !== null) { window.clearInterval(progressTimer); progressTimer = null; } };
     player.on('video:play', startProgressTimer);
@@ -251,10 +281,29 @@ export function PhantomPlayer(props: Props) {
     subtitleTrackRef.current = track; video.append(track); return () => { track.remove(); if (subtitleTrackRef.current === track) subtitleTrackRef.current = null; };
   }, [playbackKey, subtitleUrl]);
 
-  ccActionRef.current = () => { if (!subtitleTrackRef.current) { setSubtitleMessage('Английские субтитры не найдены'); return; } setSubtitleMessage(''); setCcEnabled((value) => !value); };
 
-  const startNextEpisode = () => { if (!onNextEpisode || switchingRef.current) return; switchingRef.current = true; clearNextTimer(); setNextPrompt(false); void saveRef.current().finally(() => Promise.resolve(onNextEpisode()).finally(() => window.setTimeout(() => { switchingRef.current = false; }, 300))); };
+  const startNextEpisode = () => { if (!onNextEpisode || switchingRef.current) return; switchingRef.current = true; clearNextTimer(); setNextPrompt(false); void saveRef.current().then(() => onNextEpisode()).catch(reason => setError(reason instanceof Error ? reason.message : 'Не удалось открыть следующую серию')).finally(() => window.setTimeout(() => { switchingRef.current = false; }, 300)); };
   const cancelNext = () => { clearNextTimer(); setNextPrompt(false); }; const serial = mediaType === 'tv';
-  const episodeMarker = serial && season && episode ? ` — Сезон ${season}, серия ${episode}` : '';
-  return <div className="modal-backdrop jellyfin-player-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><div className="jellyfin-player-dialog glass-panel" role="dialog" aria-modal="true" aria-label={`Онлайн-просмотр: ${title}`}><button className="modal-close jellyfin-player-close" onClick={onClose} aria-label="Закрыть">×</button><div className="jellyfin-player-heading"><div><p className="eyebrow">ОНЛАЙН · {source === 'videohub' ? 'VIDEOHUB' : source === 'rezka' ? 'REZKA · 720P' : 'PHANTOM'}</p><h2 className="jellyfin-player-title">{title}{episodeMarker}</h2></div><div>{qualityLevels.length > 1 && <label className="jellyfin-autoplay-toggle"><span>Качество</span><select value={selectedQuality} onChange={(event) => { const level = Number(event.target.value); setSelectedQuality(level); if (hlsRef.current) hlsRef.current.currentLevel = level; }}><option value={-1}>Авто</option>{qualityLevels.map((quality) => <option key={quality.level} value={quality.level}>{quality.label}</option>)}</select></label>}<label className="jellyfin-autoplay-toggle"><input type="checkbox" checked={ccEnabled} onChange={(event) => setCcEnabled(event.target.checked)} /><span>CC English</span><strong>{ccEnabled ? 'Включено' : 'Выключено'}</strong></label>{ccEnabled && <label className="jellyfin-autoplay-toggle"><span>Задержка CC</span><select value={subtitleDelay} onChange={(event) => setSubtitleDelay(Number(event.target.value))}>{Array.from({ length: 41 }, (_, i) => -10 + i * .5).map((value) => <option key={value} value={value}>{value > 0 ? '+' : ''}{value.toFixed(1)} c</option>)}</select></label>}{serial && onNextEpisode && <label className="jellyfin-autoplay-toggle"><input type="checkbox" checked={autoplayNext} onChange={(event) => setAutoplayNext(event.target.checked)} /><span>Автовоспроизведение следующей серии</span><strong>{autoplayNext ? 'Включено' : 'Выключено'}</strong></label>}</div></div><div className="jellyfin-player-stage"><div ref={container} className="jellyfin-artplayer" />{nextPrompt && onNextEpisode && <div className="jellyfin-next-overlay"><span>{autoplayNext ? `Следующая серия через ${nextCountdown} сек.` : 'Следующая серия'}</span><strong>{nextEpisodeLabel}</strong><div className="jellyfin-next-actions"><button className="primary-button" onClick={startNextEpisode}>Смотреть сейчас</button>{autoplayNext && <button className="secondary-button" onClick={cancelNext}>Отмена</button>}</div></div>}{subtitleMessage && <div className="jellyfin-player-state">{subtitleMessage}</div>}{error && <div className="jellyfin-player-state error">{error}</div>}</div></div></div>;
+  const seasons = [...new Set(props.episodeSeasons || [])].sort((a, b) => a - b);
+  return <div className="modal-backdrop jellyfin-player-backdrop player-netflix-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div ref={dialogRef} className={`jellyfin-player-dialog player-netflix-dialog ${visible || menu ? 'controls-visible' : 'controls-hidden'} ${menu ? 'menu-open' : ''} ${fullscreenFallback ? 'player-fullscreen-fallback' : ''}`} role="dialog" aria-modal="true" aria-label={`Онлайн-просмотр: ${title}`}>
+      <div className="jellyfin-player-heading player-netflix-heading"><div className="player-netflix-heading-copy"><p className="eyebrow">{source === 'videohub' ? 'VIDEOHUB' : source === 'rezka' ? 'REZKA' : 'PHANTOM'}</p><h2 className="jellyfin-player-title">{title}</h2>{serial && <p className="jellyfin-current-episode">Сезон {season}, серия {episode}{episodeTitle ? ` · ${episodeTitle}` : ''}</p>}</div><button className="modal-close jellyfin-player-close" onClick={onClose} aria-label="Закрыть плеер">×</button></div>
+      <div className="jellyfin-player-stage player-netflix-stage"><div ref={container} className="jellyfin-artplayer" />
+        {nextPrompt && onNextEpisode && <div className="jellyfin-next-overlay"><span>{autoplayNext ? `Следующая серия через ${nextCountdown} сек.` : 'Следующая серия'}</span><strong>{nextEpisodeLabel}</strong><div className="jellyfin-next-actions"><button className="primary-button" onClick={startNextEpisode}>Смотреть сейчас</button>{autoplayNext && <button className="secondary-button" onClick={cancelNext}>Отмена</button>}</div></div>}
+        {subtitleMessage && !error && <div className="player-netflix-notice" role="status">{subtitleMessage}</div>}
+        {error && <div className="jellyfin-player-state error" role="alert"><strong>Не удалось воспроизвести поток</strong><span>{error}</span><button className="primary-button" onClick={() => manualRetryRef.current()}>Повторить</button></div>}
+        <nav className="player-netflix-toolbar" aria-label="Управление сериями и настройками">
+          {serial && seasons.length > 0 && props.onSelectEpisode && <button type="button" data-player-menu="episodes" aria-expanded={menu === 'episodes'} onClick={() => { setMenuSeason(season || seasons[0]); setMenu(menu === 'episodes' ? null : 'episodes'); }}>Серии</button>}
+          {serial && onNextEpisode && <button type="button" onClick={startNextEpisode}>Следующая серия</button>}
+          <button type="button" data-player-menu="settings" aria-expanded={menu === 'settings'} onClick={() => setMenu(menu === 'settings' ? null : 'settings')}>Настройки</button>
+          <button type="button" className="player-netflix-fullscreen" aria-label={fullscreen ? 'Выйти из полноэкранного режима' : 'Полный экран'} onClick={() => void toggleFullscreen()}><Icon name="fullscreen" /></button>
+        </nav>
+        {menu && <aside className="player-netflix-menu" aria-label={menu === 'episodes' ? 'Выбор серии' : 'Настройки воспроизведения'}>
+          <div className="player-netflix-menu-header"><h3>{menu === 'episodes' ? 'Серии' : 'Настройки'}</h3><button className="player-menu-close" onClick={() => setMenu(null)} aria-label="Закрыть меню">×</button></div>
+          {menu === 'episodes' && <><div className="player-netflix-seasons" role="group" aria-label="Сезоны">{seasons.map(number => <button key={number} className={menuSeason === number ? 'selected' : ''} aria-pressed={menuSeason === number} onClick={() => setMenuSeason(number)}>Сезон {number}</button>)}</div>{episodeBusy ? <p role="status">Загружаем серии…</p> : episodeError ? <div role="alert"><p>{episodeError}</p><button className="secondary-button" onClick={() => setEpisodeLoadAttempt(value => value + 1)}>Повторить</button></div> : menuEpisodes.length ? <div className="player-netflix-episodes">{menuEpisodes.map(item => <button key={item.episode} className={menuSeason === season && item.episode === episode ? 'selected' : ''} aria-current={menuSeason === season && item.episode === episode ? 'true' : undefined} onClick={() => void chooseEpisode(item.episode)}><span>Серия {item.episode}</span><strong>{item.name}</strong></button>)}</div> : <p>Серий для этого сезона пока нет.</p>}</>}
+          {menu === 'settings' && <div className="player-netflix-settings"><label className="player-netflix-setting">Скорость<select value={playbackRate} onChange={event => { const value = Number(event.target.value); setPlaybackRate(value); if (playerRef.current) playerRef.current.playbackRate = value; }}>{[0.5, 0.75, 1, 1.25, 1.5, 2].map(value => <option key={value} value={value}>{value}×</option>)}</select></label><label className="player-netflix-setting">Формат кадра<select value={aspectRatio} onChange={event => { const value = event.target.value as 'default' | '16:9' | '4:3'; setAspectRatio(value); if (playerRef.current) playerRef.current.aspectRatio = value; }}><option value="default">Оригинальный</option><option value="16:9">16:9</option><option value="4:3">4:3</option></select></label>{qualityLevels.length > 1 && <label className="player-netflix-setting">Качество<select value={selectedQuality} onChange={event => { const level = Number(event.target.value); setSelectedQuality(level); if (hlsRef.current) hlsRef.current.currentLevel = level; }}><option value={-1}>Авто</option>{qualityLevels.map(quality => <option key={quality.level} value={quality.level}>{quality.label}</option>)}</select></label>}{subtitleUrl && <><h4>Субтитры</h4><button className={!ccEnabled ? 'selected' : ''} onClick={() => setCcEnabled(false)}>Выключены</button><button className={ccEnabled ? 'selected' : ''} onClick={() => setCcEnabled(true)}>English</button>{ccEnabled && <label className="player-netflix-setting">Задержка<select value={subtitleDelay} onChange={event => setSubtitleDelay(Number(event.target.value))}>{Array.from({ length: 41 }, (_, i) => -10 + i * .5).map(value => <option key={value} value={value}>{value > 0 ? '+' : ''}{value.toFixed(1)} с</option>)}</select></label>}</>}{serial && onNextEpisode && <label className="player-netflix-setting"><input type="checkbox" checked={autoplayNext} onChange={event => setAutoplayNext(event.target.checked)} /> Автовоспроизведение следующей серии</label>}</div>}
+        </aside>}
+      </div>
+    </div>
+  </div>;
 }

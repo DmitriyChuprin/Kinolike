@@ -14,6 +14,7 @@ const paths = {
   right: 'm9 5 7 7-7 7',
   refresh: 'M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M5 16a8 8 0 0 0 13 2',
   film: 'M4 3h16v18H4ZM4 8h16M4 16h16M8 3v18M16 3v18',
+  fullscreen: 'M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0',
 } as const;
 
