@@ -678,22 +678,6 @@ function sourceOrder(preferred, strict = false) {
   return strict ? [preferred] : [preferred, ...ONLINE_SOURCES.filter((source) => source !== preferred)];
 }
 
-async function lookupOnline(input, preferred, strict = false) {
-  const failures = [];
-  for (const source of sourceOrder(preferred, strict)) {
-    try {
-      console.info(`[Streaming] Trying ${onlineLabel(source)}... mediaType=${input.mediaType} tmdbId=${input.tmdbId || 'unknown'}${input.season ? ` season=${input.season}` : ''}${input.episode ? ` episode=${input.episode}` : ''} source=${source}`);
-      const result = source === 'phantom' ? { data: await phantom.lookup(input) } : source === 'videohub' ? await videohub.lookup(input) : { data: await rezka.lookup(input) };
-      return { source, ...result, failures };
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
-      failures.push(`${source}: ${reason}`);
-      console.warn(`[Streaming] ${onlineLabel(source)} failed: ${reason}; mediaType=${input.mediaType} tmdbId=${input.tmdbId || 'unknown'}${input.season ? ` season=${input.season}` : ''}${input.episode ? ` episode=${input.episode}` : ''} source=${source}`);
-    }
-  }
-  const error = new Error('No online stream source is available'); error.failures = failures; throw error;
-}
-
 function onlineResult(source, data, input, kind) {
   const adapter = onlineNormalizer(source);
   if (kind === 'check') {
@@ -714,14 +698,17 @@ async function resolveOnline(input, kind, preferred, strict = false) {
   const failures = [];
   for (const source of sourceOrder(preferred, strict)) {
     try {
-      const result = await lookupOnline(input, source, strict);
-      const normalized = onlineResult(result.source, result.data, input, kind);
-      if (normalized.available) return { source: result.source, ...normalized };
-      failures.push(`${result.source}: no ${kind}`);
-      console.warn(`[Streaming] ${onlineLabel(result.source)} failed: no ${kind}`);
-      // lookupOnline may have succeeded while the requested season/translation
-      // is absent.  Do not mistake that for a playable source.
-    } catch (err) { failures.push(...(err.failures || [err.message])); }
+      const data = source === 'phantom' ? await phantom.lookup(input) : source === 'videohub' ? (await videohub.lookup(input)).data : await rezka.lookup(input);
+      const normalized = onlineResult(source, data, input, kind);
+      if (normalized.available) return { source, ...normalized };
+      failures.push(`${source}: no ${kind}`);
+      console.warn(`[Streaming] ${onlineLabel(source)} has no ${kind}; mediaType=${input.mediaType} tmdbId=${input.tmdbId || 'unknown'}`);
+      // Metadata can exist while the requested season/translation is absent.
+      // Continue to the next provider instead of returning an empty choice.
+    } catch (err) {
+      failures.push(`${source}: ${err.message}`);
+      console.warn(`[Streaming] ${onlineLabel(source)} ${kind} lookup failed: ${err.message}; mediaType=${input.mediaType} tmdbId=${input.tmdbId || 'unknown'}`);
+    }
   }
   const error = new Error('No matching online source'); error.failures = failures; throw error;
 }

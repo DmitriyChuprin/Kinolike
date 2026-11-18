@@ -4,6 +4,7 @@
 const crypto = require('node:crypto');
 const http = require('node:http');
 const https = require('node:https');
+const fetch = require('node-fetch');
 // The proxy is optional.  Keeping this lazy also lets a deployment start
 // while an older image is being refreshed; direct Rezka access needs no agent.
 let HttpsProxyAgent;
@@ -26,7 +27,7 @@ function cached(key, minutes, factory) {
 }
 function cookieHeader() { return [...jar.entries()].map(([name, value]) => `${name}=${value}`).join('; '); }
 function absorbCookies(response) {
-  const values = response.headers.getSetCookie ? response.headers.getSetCookie() : [];
+  const values = response.headers.raw()['set-cookie'] || [];
   for (const cookie of values) {
     const match = String(cookie).match(/^([^=;]+)=([^;]*)/);
     if (!match) continue;
@@ -38,11 +39,12 @@ async function request(url, options = {}) {
   try {
     const response = await fetch(url, {
       method: options.method || 'GET', body: options.body, redirect: 'follow', signal: controller.signal,
+      agent: proxyAgent,
       headers: { 'user-agent': UA, 'accept-language': 'ru-RU,ru;q=0.9', accept: options.accept || 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', ...(jar.size ? { cookie: cookieHeader() } : {}), ...(options.headers || {}) },
     });
     absorbCookies(response);
     return { status: response.status, body: await response.text() };
-  } catch (error) { if (error.name === 'AbortError') throw new Error('Rezka request timed out'); throw error; }
+  } catch (error) { if (error.name === 'AbortError') throw new Error('Rezka request timed out'); throw new Error(`Rezka network request failed${error.code ? ` (${error.code})` : ''}`); }
   finally { clearTimeout(timer); }
 }
 async function solveAnubis(html, redirect) {
@@ -61,10 +63,10 @@ async function solveAnubis(html, redirect) {
   }
   jar.set('techaro.lol-anubis-cookie-verification', id);
   const url = `${HOST}/.within.website/x/cmd/anubis/api/pass-challenge?id=${encodeURIComponent(id)}&response=${encodeURIComponent(hash.toString('hex'))}&nonce=${nonce}&redir=${encodeURIComponent(redirect)}&elapsedTime=5`;
-  const response = await fetch(url, { redirect: 'manual', headers: { 'user-agent': UA, referer: `${HOST}/`, ...(jar.size ? { cookie: cookieHeader() } : {}) } });
+  const response = await fetch(url, { redirect: 'manual', agent: proxyAgent, headers: { 'user-agent': UA, referer: `${HOST}/`, ...(jar.size ? { cookie: cookieHeader() } : {}) } });
   absorbCookies(response); return true;
 }
-async function get(url, options) { let result = await request(url, options); if (result.body.includes('anubis_challenge') && await solveAnubis(result.body, url)) result = await request(url, options); return result; }
+async function get(url, options) { let result = await request(url, options); if (result.body.includes('anubis_challenge') && await solveAnubis(result.body, url)) result = await request(url, options); if (result.status < 200 || result.status >= 300) throw new Error(`Rezka HTTP ${result.status}`); return result; }
 function ajax(href, body) {
   const nonce = `${Math.floor(Date.now() / 1000)}${101 + Math.floor(Math.random() * 899)}`;
   return get(`${HOST}/ajax/get_cdn_series/?t=${nonce}`, { method: 'POST', body, accept: 'application/json, text/javascript, */*; q=0.01', headers: { origin: HOST, referer: `${HOST}/${href}`, 'x-requested-with': 'XMLHttpRequest', 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8' } }).then(({ body: text }) => { try { return JSON.parse(text); } catch { return null; } });

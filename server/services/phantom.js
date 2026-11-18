@@ -32,8 +32,9 @@ function parseDataJson(html) {
       const label = after.match(/^\s*>([^<]{1,300})<\//)?.[1];
       if (label && value && typeof value === 'object' && !Array.isArray(value)) value.__label = decodeHtml(label).trim();
       return value;
-    } catch (err) {
-      throw new Error(`Phantom data-json is invalid: ${err.message}`);
+    } catch {
+      // JSON parser errors can include a fragment of Lampac's capability URL.
+      throw new Error('Phantom data-json is invalid');
     }
   });
   // A movie response renders one data-json element per translation, while
@@ -118,7 +119,13 @@ function normalizeEpisodes(data) {
 }
 
 function findStream(data, { translationId, season, episode } = {}) {
-  const candidates = walk(data).filter((item) => typeof item?.stream === 'string' && asUrl(item.stream));
+  const candidates = walk(data).map((item) => {
+    if (typeof item?.stream === 'string' && asUrl(item.stream)) return item;
+    // CDNvideohub movie cards use `url`, whereas season/voice selectors also
+    // use `url`. Only a video endpoint can be treated as playable media.
+    const url = asUrl(item?.url);
+    return url && /\/video(?:\.m3u8)?$/i.test(url.pathname) ? { ...item, stream: item.url } : null;
+  }).filter(Boolean);
   const matchesTranslation = (item, index) => !translationId || urlParam(item, 't') === String(translationId)
     || String(item.translate_id || '') === String(translationId)
     || String(item.id || '') === String(translationId)
@@ -135,7 +142,7 @@ function findStream(data, { translationId, season, episode } = {}) {
     && (!episode || Number(urlParam(item, 'e') ?? item.episode) === Number(episode)));
   // A selected episode is an exact request. Never silently substitute the
   // first card: that makes a missing/misparsed S01E05 play S01E01 instead.
-  return stream || (episode ? null : candidates[0] || null);
+  return stream || (episode || (translationId && hasPerCardTranslation) ? null : candidates[0] || null);
 }
 
 function buildLookupQuery({ tokenMovie, imdbId, kinopoiskId, title, originalTitle, year, mediaType, season, translationId, originalLanguage }) {
@@ -158,20 +165,16 @@ function buildLookupQuery({ tokenMovie, imdbId, kinopoiskId, title, originalTitl
 async function lookup(input) {
   const query = buildLookupQuery(input);
   const lookupUrl = `${LAMPAC_URL}/lite/phantom?${query}`;
-  const logQuery = new URLSearchParams(query);
-  // token_movie is a capability returned by Lampac; diagnostics must not turn
-  // it into a reusable server-log credential.
-  if (logQuery.has('orid')) logQuery.set('orid', '<redacted>');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    console.info(`[Phantom] lookup ${input.mediaType} ${input.tmdbId || input.imdbId || input.title || 'unknown'}${input.season ? ` season ${input.season}` : ''}`);
-    if (DIAGNOSTICS) console.info(`[Phantom] request ${LAMPAC_URL}/lite/phantom?${logQuery}`);
+    console.info(`[Phantom] lookup mediaType=${input.mediaType} tmdbId=${input.tmdbId || 'unknown'}${input.season ? ` season=${input.season}` : ''}`);
+    if (DIAGNOSTICS) console.info(`[Phantom] lookup identifiers imdb=${Boolean(input.imdbId)} kinopoisk=${Boolean(input.kinopoiskId)} title=${Boolean(input.title)} tokenMovie=${Boolean(input.tokenMovie)} timeoutMs=${TIMEOUT_MS}`);
     const response = await fetch(lookupUrl, { signal: controller.signal });
     if (!response.ok) {
       // Log the lookup identity (but never a stream URL/token), as a
       // 503 for a title-only fallback looks identical to a provider outage.
-      console.warn(`[Phantom] lookup failed status=${response.status} query=${logQuery}`);
+      console.warn(`[Phantom] lookup failed status=${response.status} mediaType=${input.mediaType} tmdbId=${input.tmdbId || 'unknown'}`);
       throw new Error(`Phantom HTTP ${response.status}`);
     }
     const html = await response.text();

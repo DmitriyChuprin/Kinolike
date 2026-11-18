@@ -54,7 +54,11 @@ function lampacStreamUrl(stream) {
   const url = asUrl(stream); const base = new URL(LAMPAC_URL);
   const loopback = /^(?:127\.0\.0\.1|localhost|::1)$/i.test(url?.hostname || '') && url.port === (base.port || '80');
   if (!url || (url.origin !== base.origin && !loopback) || !/^(?:\/lite\/cdnvideohub\/|\/proxy\/)/.test(url.pathname)) throw new Error('VideoHUB returned an unsafe stream URL');
-  return url.origin === base.origin ? url : new URL(`${url.pathname}${url.search}`, base);
+  const result = url.origin === base.origin ? url : new URL(`${url.pathname}${url.search}`, base);
+  // Lampac's CDNvideohub route requires play=true when its relay is enabled.
+  // Its movie cards omit the flag, while episode cards already include it.
+  if (result.pathname === '/lite/cdnvideohub/video.m3u8') result.searchParams.set('play', 'true');
+  return result;
 }
 
 const references = new Map(); const REF_TTL_MS = 6 * 60 * 60 * 1000;
