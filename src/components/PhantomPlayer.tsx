@@ -49,7 +49,7 @@ export function PhantomPlayer(props: Props) {
   const [error, setError] = useState(''); const [subtitleMessage, setSubtitleMessage] = useState(''); const [ccEnabled, setCcEnabled] = useState(subtitlesAuto); const [subtitleDelay, setSubtitleDelay] = useState(0); const [autoplayNext, setAutoplayNext] = useState(() => localStorage.getItem(AUTOPLAY_STORAGE_KEY) !== 'false'); const [qualityLevels, setQualityLevels] = useState<{ level: number; label: string }[]>([]); const [selectedQuality, setSelectedQuality] = useState(-1); const [nextPrompt, setNextPrompt] = useState(false); const [nextCountdown, setNextCountdown] = useState(10);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [aspectRatio, setAspectRatio] = useState<'default' | '16:9' | '4:3'>('default');
-  const { dialogRef, menu, setMenu, visible, fullscreen, fullscreenFallback, toggleFullscreen } = usePlayerDialog(onClose, playerRef);
+  const { dialogRef, menu, setMenu, visible, fullscreen, fullscreenFallback, iosFullscreen, iosRotated, toggleFullscreen } = usePlayerDialog(onClose, playerRef);
   const [menuSeason, setMenuSeason] = useState(season || 1);
   const [menuEpisodes, setMenuEpisodes] = useState<{ episode: number; name: string }[]>([]);
   const [episodeBusy, setEpisodeBusy] = useState(false);
@@ -286,7 +286,7 @@ export function PhantomPlayer(props: Props) {
   const cancelNext = () => { clearNextTimer(); setNextPrompt(false); }; const serial = mediaType === 'tv';
   const seasons = [...new Set(props.episodeSeasons || [])].sort((a, b) => a - b);
   return <div className="modal-backdrop jellyfin-player-backdrop player-netflix-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-    <div ref={dialogRef} className={`jellyfin-player-dialog player-netflix-dialog ${visible || menu ? 'controls-visible' : 'controls-hidden'} ${menu ? 'menu-open' : ''} ${fullscreenFallback ? 'player-fullscreen-fallback' : ''}`} role="dialog" aria-modal="true" aria-label={`Онлайн-просмотр: ${title}`}>
+    <div ref={dialogRef} className={`jellyfin-player-dialog player-netflix-dialog ${visible || menu ? 'controls-visible' : 'controls-hidden'} ${menu ? 'menu-open' : ''} ${fullscreenFallback ? 'player-fullscreen-fallback' : ''} ${iosFullscreen ? 'player-ios-landscape' : ''} ${iosFullscreen && iosRotated ? 'player-ios-rotated' : ''}`} role="dialog" aria-modal="true" aria-label={`Онлайн-просмотр: ${title}`}>
       <div className="jellyfin-player-heading player-netflix-heading"><div className="player-netflix-heading-copy"><p className="eyebrow">{source === 'videohub' ? 'VIDEOHUB' : source === 'rezka' ? 'REZKA' : 'PHANTOM'}</p><h2 className="jellyfin-player-title">{title}</h2>{serial && <p className="jellyfin-current-episode">Сезон {season}, серия {episode}{episodeTitle ? ` · ${episodeTitle}` : ''}</p>}</div><button className="modal-close jellyfin-player-close" onClick={onClose} aria-label="Закрыть плеер">×</button></div>
       <div className="jellyfin-player-stage player-netflix-stage"><div ref={container} className="jellyfin-artplayer" />
         {nextPrompt && onNextEpisode && <div className="jellyfin-next-overlay"><span>{autoplayNext ? `Следующая серия через ${nextCountdown} сек.` : 'Следующая серия'}</span><strong>{nextEpisodeLabel}</strong><div className="jellyfin-next-actions"><button className="primary-button" onClick={startNextEpisode}>Смотреть сейчас</button>{autoplayNext && <button className="secondary-button" onClick={cancelNext}>Отмена</button>}</div></div>}

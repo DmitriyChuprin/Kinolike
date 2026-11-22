@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { devices, expect, test, type Page } from '@playwright/test';
 
 const film = { id: 550, title: 'Пределы ночи', original_title: 'The Edge of Night', release_date: '2024-05-11', runtime: 128, vote_average: 8.4, vote_count: 10425, overview: 'После неожиданной встречи двое незнакомцев отправляются через ночной город, где каждый поворот меняет их представление о прошлом и будущем.', genres: [{ name: 'Драма' }, { name: 'Триллер' }], backdrop_path: '/movie-backdrop.jpg', poster_path: '/movie-poster.jpg', credits: { cast: [{ id: 11, name: 'Алексей Миронов', character: 'Илья', profile_path: '/actor-a.jpg' }, { id: 12, name: 'Мария Волкова', character: 'Анна', profile_path: '/actor-b.jpg' }], crew: [{ id: 13, name: 'Ирина Соколова', job: 'Director' }, { id: 14, name: 'Денис Лебедев', job: 'Writer' }] }, similar: { results: [{ id: 551, title: 'Тихий берег', release_date: '2023-01-01', poster_path: '/similar-a.jpg', vote_average: 7.6 }, { id: 552, title: 'Красная линия', release_date: '2022-01-01', poster_path: '/similar-b.jpg', vote_average: 7.2 }] } };
 const show = { id: 1399, name: 'Северная линия', original_name: 'Northern Line', first_air_date: '2023-02-03', number_of_seasons: 3, number_of_episodes: 24, episode_run_time: [48], vote_average: 8.9, vote_count: 2460, overview: 'В маленьком северном городе исчезновение поезда становится началом истории о памяти, доверии и выборе, который определит судьбу каждого героя.', genres: [{ name: 'Драма' }, { name: 'Детектив' }], backdrop_path: '/show-backdrop.jpg', poster_path: '/show-poster.jpg', credits: { cast: [{ id: 21, name: 'Елена Березина', character: 'Лена', profile_path: '/actor-c.jpg' }, { id: 22, name: 'Павел Орлов', character: 'Михаил', profile_path: '/actor-d.jpg' }], crew: [{ id: 23, name: 'Олег Ветров', job: 'Creator' }] }, similar: { results: [{ id: 1400, name: 'Зимний путь', first_air_date: '2022-01-01', poster_path: '/similar-c.jpg', vote_average: 7.9 }] } };
@@ -274,6 +274,104 @@ test('fullscreen keeps title and episode controls visible and first Escape exits
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
   await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement) || Boolean(document.querySelector('.player-fullscreen-fallback')))).toBe(false);
+});
+
+test('iPhone portrait fullscreen rotates the inline player and keeps episode controls touchable', async ({ browser }) => {
+  const context = await browser.newContext({ ...devices['iPhone 13'] });
+  const page = await context.newPage();
+  try {
+    const requests = await mockTitle(page, { playable: true });
+    await page.goto('/tv/1399');
+    await page.getByRole('button', { name: 'Проверить онлайн' }).tap();
+    await page.getByRole('button', { name: 'Смотреть онлайн' }).tap();
+    const dialog = page.getByRole('dialog', { name: /Онлайн-просмотр/ });
+    const video = dialog.locator('video');
+    await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).readyState)).toBeGreaterThan(0);
+    await page.screenshot({ path: 'docs/screenshots/player-iphone-portrait-before.png', animations: 'disabled' });
+
+    await dialog.getByRole('button', { name: 'Полный экран' }).tap();
+    await expect(dialog).toHaveClass(/player-ios-landscape.*player-ios-rotated/);
+    const viewport = page.viewportSize()!;
+    const rect = await dialog.boundingBox();
+    expect(rect).not.toBeNull();
+    expect(Math.abs(rect!.width - viewport.width)).toBeLessThan(2);
+    expect(Math.abs(rect!.height - viewport.height)).toBeLessThan(2);
+    expect(Math.abs(rect!.x)).toBeLessThan(2);
+    expect(Math.abs(rect!.y)).toBeLessThan(2);
+    expect(await video.evaluate(element => getComputedStyle(element).objectFit)).toBe('contain');
+    expect(await video.evaluate(element => (element as HTMLVideoElement).videoWidth)).toBeGreaterThan(0);
+    await dialog.getByRole('button', { name: 'Настройки' }).tap();
+    await dialog.getByLabel('Формат кадра').selectOption('16:9');
+    await dialog.getByRole('button', { name: 'English' }).tap();
+    await expect(dialog.locator('video track[srclang="en"]')).toHaveCount(1);
+    await expect.poll(() => dialog.locator('video track[srclang="en"]').evaluate(track => (track as HTMLTrackElement).track.mode)).toBe('showing');
+    await dialog.getByRole('button', { name: 'Закрыть меню' }).tap();
+    expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
+    await page.screenshot({ path: 'docs/screenshots/player-iphone-landscape-css.png', animations: 'disabled' });
+
+    await dialog.getByRole('button', { name: 'Серии' }).tap();
+    await expect(dialog.getByRole('complementary', { name: 'Выбор серии' })).toBeVisible();
+    await page.screenshot({ path: 'docs/screenshots/player-iphone-landscape-episodes.png', animations: 'disabled' });
+    await dialog.getByRole('button', { name: /Серия 2.*Эпизод 2/ }).tap();
+    await expect.poll(() => requests.filter(item => item.path === '/api/streaming/phantom/playback').at(-1)?.body).toMatchObject({ season: 1, episode: 2 });
+    await expect(dialog.getByText(/Сезон 1, серия 2/)).toBeVisible();
+
+    // An actual device rotation must remove the CSS transform while keeping
+    // the custom fullscreen controls available in the wider visual viewport.
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(dialog).toHaveClass(/player-ios-landscape/);
+    await expect(dialog).not.toHaveClass(/player-ios-rotated/);
+    await page.screenshot({ path: 'docs/screenshots/player-iphone-landscape-native.png', animations: 'disabled' });
+    await page.setViewportSize({ width: 390, height: 664 });
+    await expect(dialog).toHaveClass(/player-ios-rotated/);
+    await dialog.getByRole('button', { name: 'Выйти из полноэкранного режима' }).tap();
+    await expect(dialog).not.toHaveClass(/player-ios-landscape/);
+    expect(await dialog.evaluate(element => getComputedStyle(element).transform)).toBe('none');
+    await expect(video).toBeVisible();
+    await page.screenshot({ path: 'docs/screenshots/player-iphone-portrait-restored.png', animations: 'disabled' });
+  } finally { await context.close(); }
+});
+
+test('iPhone Jellyfin player uses the same touchable landscape dialog', async ({ browser }) => {
+  const context = await browser.newContext({ ...devices['iPhone 13'] });
+  const page = await context.newPage();
+  try {
+    await mockTitle(page, { playable: true });
+    await page.goto('/tv/1399');
+    const panel = page.locator('.jellyfin-availability').filter({ hasText: 'JELLYFIN' });
+    await panel.getByRole('button', { name: 'Проверить в Jellyfin' }).tap();
+    await panel.getByRole('button', { name: 'Смотреть', exact: true }).tap();
+    const dialog = page.getByRole('dialog', { name: 'Просмотр: Северная линия' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Полный экран' }).tap();
+    await expect(dialog).toHaveClass(/player-ios-landscape.*player-ios-rotated/);
+    await dialog.getByRole('button', { name: 'Серии' }).tap();
+    await expect(dialog.getByRole('complementary', { name: 'Выбор серии' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Закрыть меню' }).tap();
+    await dialog.getByRole('button', { name: 'Выйти из полноэкранного режима' }).tap();
+    await expect(dialog).not.toHaveClass(/player-ios-landscape/);
+    await expect(dialog.locator('video')).toBeVisible();
+  } finally { await context.close(); }
+});
+
+test('Android TV keeps native dialog fullscreen', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 1920, height: 1080 },
+    userAgent: 'Mozilla/5.0 (Linux; Android 11; Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+  });
+  const page = await context.newPage();
+  try {
+    await mockTitle(page, { playable: true });
+    await page.goto('/tv/1399');
+    await page.getByRole('button', { name: 'Проверить онлайн' }).click();
+    await page.getByRole('button', { name: 'Смотреть онлайн' }).click();
+    const dialog = page.getByRole('dialog', { name: /Онлайн-просмотр/ });
+    await dialog.getByRole('button', { name: 'Полный экран' }).click();
+    await expect.poll(() => dialog.evaluate(element => document.fullscreenElement === element)).toBe(true);
+    await expect(dialog).not.toHaveClass(/player-ios-landscape/);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+  } finally { await context.close(); }
 });
 
 test('real Kino API segment markers produce usable skip controls inside Artplayer', async ({ page }) => {

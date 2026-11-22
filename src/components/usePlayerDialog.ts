@@ -8,6 +8,10 @@ export function usePlayerDialog(onClose: () => void | Promise<void>, player: Ref
   const [visible, setVisible] = useState(true);
   const [fullscreenFallback, setFullscreenFallback] = useState(false);
   const [fullscreenNative, setFullscreenNative] = useState(false);
+  const [iosFullscreen, setIosFullscreen] = useState(false);
+  const [iosRotated, setIosRotated] = useState(false);
+  const iosFullscreenRef = useRef(false);
+  iosFullscreenRef.current = iosFullscreen;
   const fallbackRef = useRef(false);
   fallbackRef.current = fullscreenFallback;
   const menuRef = useRef(menu);
@@ -32,6 +36,7 @@ export function usePlayerDialog(onClose: () => void | Promise<void>, player: Ref
         event.stopImmediatePropagation();
         if (menuRef.current) { setMenu(null); return; }
         if (document.fullscreenElement) { void document.exitFullscreen(); return; }
+        if (iosFullscreenRef.current) { setIosFullscreen(false); return; }
         if (fallbackRef.current) { setFullscreenFallback(false); return; }
         if (player.current?.fullscreenWeb) { player.current.fullscreenWeb = false; return; }
         void closeRef.current();
@@ -59,11 +64,48 @@ export function usePlayerDialog(onClose: () => void | Promise<void>, player: Ref
     return () => document.removeEventListener('fullscreenchange', sync);
   }, []);
 
+  useEffect(() => {
+    if (!iosFullscreen) return;
+    const dialog = dialogRef.current;
+    const viewport = window.visualViewport;
+    const update = () => {
+      if (!dialog) return;
+      const width = viewport?.width ?? window.innerWidth;
+      const height = viewport?.height ?? window.innerHeight;
+      dialog.style.setProperty('--player-viewport-width', `${width}px`);
+      dialog.style.setProperty('--player-viewport-height', `${height}px`);
+      dialog.style.setProperty('--player-viewport-left', `${viewport?.offsetLeft ?? 0}px`);
+      dialog.style.setProperty('--player-viewport-top', `${viewport?.offsetTop ?? 0}px`);
+      setIosRotated(width < height);
+    };
+    update();
+    viewport?.addEventListener('resize', update);
+    viewport?.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    return () => {
+      viewport?.removeEventListener('resize', update);
+      viewport?.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+      for (const property of ['--player-viewport-width', '--player-viewport-height', '--player-viewport-left', '--player-viewport-top']) dialog?.style.removeProperty(property);
+    };
+  }, [iosFullscreen]);
+
   const toggleFullscreen = async () => {
     if (document.fullscreenElement === dialogRef.current) { await document.exitFullscreen(); return; }
+    if (iosFullscreen) { setIosFullscreen(false); return; }
     if (fullscreenFallback) { setFullscreenFallback(false); return; }
     const dialog = dialogRef.current;
     if (!dialog) return;
+    // iPhone Safari only exposes video fullscreen. That native player removes
+    // the episode, subtitle and source controls, so keep the video inline and
+    // rotate the whole dialog inside the visual viewport instead.
+    if (/iPhone|iPod/i.test(navigator.userAgent) && navigator.maxTouchPoints > 0) {
+      setVisible(true);
+      setIosFullscreen(true);
+      return;
+    }
     try {
       if (!dialog.requestFullscreen) throw new Error('Fullscreen API unavailable');
       await dialog.requestFullscreen();
@@ -90,5 +132,5 @@ export function usePlayerDialog(onClose: () => void | Promise<void>, player: Ref
     return () => { window.clearTimeout(timer); dialog?.removeEventListener('pointermove', activity); dialog?.removeEventListener('pointerdown', activity); dialog?.removeEventListener('focusin', activity); };
   }, [menu]);
 
-  return { dialogRef, menu, setMenu, visible, fullscreen: fullscreenNative || fullscreenFallback, fullscreenFallback, toggleFullscreen };
+  return { dialogRef, menu, setMenu, visible, fullscreen: fullscreenNative || fullscreenFallback || iosFullscreen, fullscreenFallback, iosFullscreen, iosRotated, toggleFullscreen };
 }

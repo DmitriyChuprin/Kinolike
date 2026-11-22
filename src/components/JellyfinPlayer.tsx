@@ -236,7 +236,7 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
     onClose();
   }, [clearNextEpisodeTimer, onClose, stopPlayback]);
 
-  const { dialogRef, menu, setMenu, visible, fullscreen, fullscreenFallback, toggleFullscreen } = usePlayerDialog(closePlayer, artRef);
+  const { dialogRef, menu, setMenu, visible, fullscreen, fullscreenFallback, iosFullscreen, iosRotated, toggleFullscreen } = usePlayerDialog(closePlayer, artRef);
 
   useEffect(() => {
     autoplayNextRef.current = autoplayNext;
@@ -662,7 +662,7 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
   };
   const episodeName = activeTitle.replace(/^S\d+E\d+\s*[—-]\s*/, '');
   return <div className="modal-backdrop jellyfin-player-backdrop player-netflix-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) void closePlayer(); }}>
-    <div ref={dialogRef} className={`jellyfin-player-dialog player-netflix-dialog ${visible || menu ? 'controls-visible' : 'controls-hidden'} ${menu ? 'menu-open' : ''} ${fullscreenFallback ? 'player-fullscreen-fallback' : ''}`} role="dialog" aria-modal="true" aria-label={`Просмотр: ${seriesTitle}`}>
+    <div ref={dialogRef} className={`jellyfin-player-dialog player-netflix-dialog ${visible || menu ? 'controls-visible' : 'controls-hidden'} ${menu ? 'menu-open' : ''} ${fullscreenFallback ? 'player-fullscreen-fallback' : ''} ${iosFullscreen ? 'player-ios-landscape' : ''} ${iosFullscreen && iosRotated ? 'player-ios-rotated' : ''}`} role="dialog" aria-modal="true" aria-label={`Просмотр: ${seriesTitle}`}>
       <div className="jellyfin-player-heading player-netflix-heading">
         <div className="player-netflix-heading-copy"><p className="eyebrow">JELLYFIN</p><h2 className="jellyfin-player-title">{seriesTitle}</h2>{mediaType === 'tv' && <p className="jellyfin-current-episode">Сезон {activeEpisode.season}, серия {activeEpisode.episode}{episodeName ? ` · ${episodeName}` : ''}</p>}</div>
         <button className="modal-close jellyfin-player-close" onClick={closePlayer} aria-label="Закрыть плеер">×</button>

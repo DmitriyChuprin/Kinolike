@@ -55,3 +55,71 @@
 @media(max-width:700px){.player-netflix-backdrop{padding:0}.player-netflix-dialog{width:100vw;max-height:100dvh;min-height:100dvh;border:0;border-radius:0}.player-netflix-dialog .jellyfin-player-stage{height:100dvh;min-height:0}.player-netflix-heading{min-height:105px;padding:18px 15px 34px}.player-netflix-heading h2{font-size:20px}.player-netflix-toolbar{left:10px;right:10px;bottom:max(80px,env(safe-area-inset-bottom))}.player-netflix-toolbar button{font-size:12px;padding:8px 11px}.player-netflix-menu{width:100%;top:0;padding-bottom:max(25px,env(safe-area-inset-bottom))}.player-netflix-dialog .jellyfin-next-overlay{right:10px;bottom:140px;width:calc(100% - 20px)}.player-netflix-dialog .segment-skip-button{position:fixed;top:110px;right:10px;bottom:auto}.player-netflix-dialog .art-bottom{padding-bottom:max(10px,env(safe-area-inset-bottom))}}
 @media(max-width:390px){.player-netflix-heading h2{font-size:18px}.player-netflix-heading .jellyfin-current-episode{font-size:12px}.player-netflix-toolbar{bottom:115px}.player-netflix-toolbar button{min-height:44px}}
 @media(prefers-reduced-motion:reduce){.player-netflix-heading,.player-netflix-toolbar{transition:none}}
+
+/* iPhone cannot fullscreen a dialog while keeping web controls. Fill the
+   visual viewport and rotate the entire inline player in portrait. */
+.player-netflix-dialog.player-ios-landscape{
+  --player-safe-top:env(safe-area-inset-top,0px);
+  --player-safe-right:env(safe-area-inset-right,0px);
+  --player-safe-bottom:env(safe-area-inset-bottom,0px);
+  --player-safe-left:env(safe-area-inset-left,0px);
+  position:fixed;
+  inset:auto;
+  left:var(--player-viewport-left,0px);
+  top:var(--player-viewport-top,0px);
+  z-index:110;
+  box-sizing:border-box;
+  width:var(--player-viewport-width,100vw);
+  height:var(--player-viewport-height,100dvh);
+  min-height:0;
+  max-height:none;
+  margin:0;
+  padding:0;
+  overflow:hidden;
+  border:0;
+  border-radius:0;
+  transform:none;
+}
+.player-netflix-dialog.player-ios-landscape.player-ios-rotated{
+  /* After clockwise rotation: top→right, right→bottom, bottom→left,
+     left→top. Remap the physical safe areas into player coordinates. */
+  --player-safe-top:env(safe-area-inset-right,0px);
+  --player-safe-right:env(safe-area-inset-bottom,0px);
+  --player-safe-bottom:env(safe-area-inset-left,0px);
+  --player-safe-left:env(safe-area-inset-top,0px);
+  width:var(--player-viewport-height,100dvh);
+  height:var(--player-viewport-width,100vw);
+  transform-origin:top left;
+  transform:translateX(var(--player-viewport-width,100vw)) rotate(90deg);
+}
+.player-netflix-dialog.player-ios-landscape .jellyfin-player-stage{
+  width:100%;height:100%;min-height:0;border-radius:0;
+}
+.player-netflix-dialog.player-ios-landscape .player-netflix-heading{
+  min-height:0;
+  padding:max(12px,var(--player-safe-top)) max(16px,var(--player-safe-right)) 30px max(16px,var(--player-safe-left));
+}
+.player-netflix-dialog.player-ios-landscape .player-netflix-toolbar{
+  left:max(12px,var(--player-safe-left));
+  right:max(12px,var(--player-safe-right));
+  bottom:calc(62px + var(--player-safe-bottom));
+  flex-wrap:nowrap;
+  overflow-x:auto;
+  scrollbar-width:none;
+}
+.player-netflix-dialog.player-ios-landscape .player-netflix-toolbar::-webkit-scrollbar{display:none}
+.player-netflix-dialog.player-ios-landscape .player-netflix-toolbar button{flex:none;touch-action:manipulation}
+.player-netflix-dialog.player-ios-landscape .player-netflix-menu{
+  top:0;right:0;bottom:0;
+  width:min(420px,100%);
+  max-width:100%;
+  padding:max(16px,var(--player-safe-top)) max(16px,var(--player-safe-right)) max(16px,var(--player-safe-bottom)) max(16px,var(--player-safe-left));
+  -webkit-overflow-scrolling:touch;
+}
+.player-netflix-dialog.player-ios-landscape .segment-skip-button{
+  position:absolute;top:auto;right:max(12px,var(--player-safe-right));bottom:calc(118px + var(--player-safe-bottom));
+}
+.player-netflix-dialog.player-ios-landscape .jellyfin-next-overlay{
+  right:max(12px,var(--player-safe-right));bottom:calc(118px + var(--player-safe-bottom));width:min(410px,calc(100% - 24px));
+}
+.player-netflix-dialog.player-ios-landscape .art-bottom{padding-bottom:max(10px,var(--player-safe-bottom))}
