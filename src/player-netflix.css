@@ -16,6 +16,8 @@
 .player-netflix-dialog .art-progress-played,.player-netflix-dialog .art-progress-indicator{background:#e50935!important}
 .player-netflix-dialog .art-control{min-width:40px;min-height:40px}
 .player-netflix-dialog .art-control svg{width:22px;height:22px}
+.player-netflix-dialog .player-art-fullscreen{display:grid;place-items:center;width:44px;height:44px;padding:8px;border:0;background:transparent;color:inherit;cursor:pointer;touch-action:manipulation}
+.player-netflix-dialog .player-art-fullscreen:focus-visible{outline:2px solid #fff;outline-offset:-3px;border-radius:5px}
 .player-netflix-dialog.controls-hidden:not(:focus-within) .player-netflix-heading,.player-netflix-dialog.controls-hidden:not(:focus-within) .player-netflix-toolbar{opacity:0;transform:translateY(-8px);pointer-events:none}
 .player-netflix-dialog.controls-hidden:not(:focus-within) .player-netflix-toolbar{transform:translateY(8px)}
 .player-netflix-dialog .jellyfin-player-state{z-index:8;background:rgba(0,0,0,.83);font-size:16px}
@@ -24,7 +26,6 @@
 .player-netflix-toolbar{position:absolute;z-index:9;left:20px;right:20px;bottom:75px;display:flex;gap:8px;flex-wrap:wrap;transition:opacity .28s ease,transform .28s ease}
 .player-netflix-toolbar button,.player-netflix-seasons button,.player-netflix-settings button{min-height:44px;padding:8px 15px;border:1px solid rgba(255,255,255,.24);border-radius:999px;background:rgba(10,10,12,.8);color:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .player-netflix-toolbar button:hover,.player-netflix-toolbar button:focus-visible,.player-netflix-seasons button:hover,.player-netflix-settings button:hover{border-color:#f33957;background:rgba(229,9,53,.25)}
-.player-netflix-toolbar .player-netflix-fullscreen{min-width:44px;padding:8px;font-size:22px;line-height:1}
 .player-netflix-toolbar button:focus-visible,.player-netflix-menu button:focus-visible,.player-netflix-heading button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .player-netflix-menu{position:absolute;z-index:10;top:0;right:0;bottom:0;width:min(420px,100%);display:flex;flex-direction:column;gap:15px;overflow-y:auto;padding:22px 20px 25px;background:rgba(16,16,19,.98);box-shadow:-24px 0 65px rgba(0,0,0,.6);color:#fff}
 .player-netflix-menu-header{display:flex;align-items:center;justify-content:space-between;gap:12px}

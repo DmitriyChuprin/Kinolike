@@ -5,7 +5,7 @@ import Hls from 'hls.js';
 import { api, phantomProgressFromConflict } from '../services/api';
 import { attachSegmentSkip } from '../services/segmentSkip';
 import { usePlayerDialog } from './usePlayerDialog';
-import { Icon } from './Icon';
+import { createArtplayerFullscreenControl, updateArtplayerFullscreenControl } from './artplayerFullscreenControl';
 import type { MediaType } from '../types';
 
 const AUTOPLAY_STORAGE_KEY = 'kinolike.phantom.autoplayNextEpisode';
@@ -50,6 +50,10 @@ export function PhantomPlayer(props: Props) {
   const [playbackRate, setPlaybackRate] = useState(1);
   const [aspectRatio, setAspectRatio] = useState<'default' | '16:9' | '4:3'>('default');
   const { dialogRef, menu, setMenu, visible, fullscreen, fullscreenFallback, iosFullscreen, iosRotated, toggleFullscreen } = usePlayerDialog(onClose, playerRef);
+  const fullscreenButtonRef = useRef<HTMLButtonElement | null>(null);
+  const toggleFullscreenRef = useRef(toggleFullscreen);
+  toggleFullscreenRef.current = toggleFullscreen;
+  useEffect(() => updateArtplayerFullscreenControl(fullscreenButtonRef.current, fullscreen), [fullscreen]);
   const [menuSeason, setMenuSeason] = useState(season || 1);
   const [menuEpisodes, setMenuEpisodes] = useState<{ episode: number; name: string }[]>([]);
   const [episodeBusy, setEpisodeBusy] = useState(false);
@@ -129,7 +133,7 @@ export function PhantomPlayer(props: Props) {
     saveRef.current = async (keepalive = false) => { await queueSave(keepalive); };
     const initial = propsRef.current; const initialKey = `${initial.url}|${initial.resumeKey}`; const sessionId = `online-${crypto.randomUUID?.() || Math.random().toString(36).slice(2)}`; identityRef.current = { tmdbId: initial.tmdbId, mediaType: initial.mediaType, season: initial.season, episode: initial.episode, translationId: initial.translationId, source: initial.source || 'phantom', key: initialKey, revision: 0, sessionId, claimToken: '', eventSequence: 0 }; activeKeyRef.current = initialKey;
     void api.streaming.claimPhantomProgress({ tmdbId: initial.tmdbId, mediaType: initial.mediaType, ...(initial.mediaType === 'tv' ? { season: initial.season, episode: initial.episode } : {}), sessionId, requestId: `open-${crypto.randomUUID?.() || Math.random().toString(36).slice(2)}` }).then(({ claimToken }) => { if (identityRef.current.key === initialKey && identityRef.current.sessionId === sessionId) identityRef.current = { ...identityRef.current, claimToken }; }).catch((reason) => !disposed && console.warn('[Phantom] Не удалось получить ownership:', reason));
-    const player = new Artplayer({ container: container.current, url: initial.url, type: 'm3u8', poster: initial.poster, autoplay: false, setting: false, playbackRate: false, aspectRatio: false, fullscreen: false, fullscreenWeb: false, pip: true, hotkey: true, playsInline: true, mutex: true, backdrop: true, theme: '#e50935', customType: { m3u8: createHls },
+    const player = new Artplayer({ container: container.current, url: initial.url, type: 'm3u8', poster: initial.poster, autoplay: false, setting: false, playbackRate: false, fullscreen: false, fullscreenWeb: false, pip: true, hotkey: true, playsInline: true, mutex: true, backdrop: true, theme: '#e50935', customType: { m3u8: createHls }, controls: [createArtplayerFullscreenControl(() => void toggleFullscreenRef.current(), button => { fullscreenButtonRef.current = button; })],
     }); playerRef.current = player;
     // A device lock can leave an HLS element with a valid-looking `src`, but
     // with its loader/decoder already discarded. This is especially common
@@ -296,7 +300,6 @@ export function PhantomPlayer(props: Props) {
           {serial && seasons.length > 0 && props.onSelectEpisode && <button type="button" data-player-menu="episodes" aria-expanded={menu === 'episodes'} onClick={() => { setMenuSeason(season || seasons[0]); setMenu(menu === 'episodes' ? null : 'episodes'); }}>Серии</button>}
           {serial && onNextEpisode && <button type="button" onClick={startNextEpisode}>Следующая серия</button>}
           <button type="button" data-player-menu="settings" aria-expanded={menu === 'settings'} onClick={() => setMenu(menu === 'settings' ? null : 'settings')}>Настройки</button>
-          <button type="button" className="player-netflix-fullscreen" aria-label={fullscreen ? 'Выйти из полноэкранного режима' : 'Полный экран'} onClick={() => void toggleFullscreen()}><Icon name="fullscreen" /></button>
         </nav>
         {menu && <aside className="player-netflix-menu" aria-label={menu === 'episodes' ? 'Выбор серии' : 'Настройки воспроизведения'}>
           <div className="player-netflix-menu-header"><h3>{menu === 'episodes' ? 'Серии' : 'Настройки'}</h3><button className="player-menu-close" onClick={() => setMenu(null)} aria-label="Закрыть меню">×</button></div>

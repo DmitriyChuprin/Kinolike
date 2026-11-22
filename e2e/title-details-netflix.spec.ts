@@ -266,6 +266,7 @@ test('fullscreen keeps title and episode controls visible and first Escape exits
   const dialog = page.getByRole('dialog', { name: /Онлайн-просмотр/ });
   await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).readyState)).toBeGreaterThan(0);
   await page.locator('video').evaluate(video => (video as HTMLVideoElement).pause());
+  await expect(dialog.locator('.art-bottom').getByRole('button', { name: 'Полный экран' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Полный экран' }).click();
   await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement) || Boolean(document.querySelector('.player-fullscreen-fallback')))).toBe(true);
   await expect(dialog.getByRole('heading', { name: 'Северная линия' })).toBeVisible();
@@ -289,6 +290,7 @@ test('iPhone portrait fullscreen rotates the inline player and keeps episode con
     await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).readyState)).toBeGreaterThan(0);
     await page.screenshot({ path: 'docs/screenshots/player-iphone-portrait-before.png', animations: 'disabled' });
 
+    await expect(dialog.locator('.art-bottom').getByRole('button', { name: 'Полный экран' })).toBeVisible();
     await dialog.getByRole('button', { name: 'Полный экран' }).tap();
     await expect(dialog).toHaveClass(/player-ios-landscape.*player-ios-rotated/);
     const viewport = page.viewportSize()!;
@@ -343,6 +345,7 @@ test('iPhone Jellyfin player uses the same touchable landscape dialog', async ({
     await panel.getByRole('button', { name: 'Смотреть', exact: true }).tap();
     const dialog = page.getByRole('dialog', { name: 'Просмотр: Северная линия' });
     await expect(dialog).toBeVisible();
+    await expect(dialog.locator('.art-bottom').getByRole('button', { name: 'Полный экран' })).toBeVisible();
     await dialog.getByRole('button', { name: 'Полный экран' }).tap();
     await expect(dialog).toHaveClass(/player-ios-landscape.*player-ios-rotated/);
     await dialog.getByRole('button', { name: 'Серии' }).tap();

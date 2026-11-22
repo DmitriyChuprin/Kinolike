@@ -4,7 +4,7 @@ import Hls from 'hls.js';
 import { api, type JellyfinEpisode, type JellyfinPlayback } from '../services/api';
 import { attachSegmentSkip } from '../services/segmentSkip';
 import { usePlayerDialog } from './usePlayerDialog';
-import { Icon } from './Icon';
+import { createArtplayerFullscreenControl, updateArtplayerFullscreenControl } from './artplayerFullscreenControl';
 import { buildDeviceProfile, detectBrowserCapabilities, getDeviceId, type BrowserCapabilities } from '../services/jellyfinPlayback';
 import type { MediaType } from '../types';
 
@@ -237,6 +237,10 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
   }, [clearNextEpisodeTimer, onClose, stopPlayback]);
 
   const { dialogRef, menu, setMenu, visible, fullscreen, fullscreenFallback, iosFullscreen, iosRotated, toggleFullscreen } = usePlayerDialog(closePlayer, artRef);
+  const fullscreenButtonRef = useRef<HTMLButtonElement | null>(null);
+  const toggleFullscreenRef = useRef(toggleFullscreen);
+  toggleFullscreenRef.current = toggleFullscreen;
+  useEffect(() => updateArtplayerFullscreenControl(fullscreenButtonRef.current, fullscreen), [fullscreen]);
 
   useEffect(() => {
     autoplayNextRef.current = autoplayNext;
@@ -427,6 +431,7 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
         container: containerRef.current, url: playback.url, type: playback.type === 'm3u8' ? 'm3u8' : undefined,
         poster, autoplay: !requiresUserPlayRef.current, setting: false, playbackRate: false, aspectRatio: false, fullscreen: false,
         fullscreenWeb: false, pip: true, hotkey: true, playsInline: true, mutex: true, backdrop: true, theme: '#e50935',
+        controls: [createArtplayerFullscreenControl(() => void toggleFullscreenRef.current(), button => { fullscreenButtonRef.current = button; })],
         ...(playback.subtitleUrl ? { subtitle: { url: playback.subtitleUrl, type: 'vtt', encoding: 'utf-8' } } : {}),
         settings: [
           {
@@ -678,7 +683,6 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
           {mediaType === 'tv' && seriesId && <button type="button" data-player-menu="episodes" aria-expanded={menu === 'episodes'} onClick={() => { setMenu(menu === 'episodes' ? null : 'episodes'); setMenuSeason(activeEpisode.season || seasons[0] || 1); }}>Серии</button>}
           {nextEpisode && <button type="button" onClick={() => void startEpisode(nextEpisode)}>Следующая серия</button>}
           {playback && <button type="button" data-player-menu="settings" aria-expanded={menu === 'settings'} onClick={() => setMenu(menu === 'settings' ? null : 'settings')}>Настройки</button>}
-          <button type="button" className="player-netflix-fullscreen" aria-label={fullscreen ? 'Выйти из полноэкранного режима' : 'Полный экран'} onClick={() => void toggleFullscreen()}><Icon name="fullscreen" /></button>
         </nav>
         {menu && <aside className="player-netflix-menu" aria-label={menu === 'episodes' ? 'Выбор серии' : 'Аудио и субтитры'}>
           <div className="player-netflix-menu-header"><h3>{menu === 'episodes' ? 'Серии' : 'Аудио и субтитры'}</h3><button className="player-menu-close" onClick={() => setMenu(null)} aria-label="Закрыть меню">×</button></div>
