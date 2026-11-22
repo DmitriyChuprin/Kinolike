@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type Artplayer from 'artplayer';
 
+type IosFullscreenVideo = HTMLVideoElement & {
+  webkitEnterFullscreen?: () => void;
+  webkitExitFullscreen?: () => void;
+};
+
 /** Shared keyboard and focus contract for the two Artplayer dialogs. */
 export function usePlayerDialog(onClose: () => void | Promise<void>, player: RefObject<Artplayer | null>) {
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -8,10 +13,13 @@ export function usePlayerDialog(onClose: () => void | Promise<void>, player: Ref
   const [visible, setVisible] = useState(true);
   const [fullscreenFallback, setFullscreenFallback] = useState(false);
   const [fullscreenNative, setFullscreenNative] = useState(false);
+  const [iosVideoFullscreen, setIosVideoFullscreen] = useState(false);
   const [iosFullscreen, setIosFullscreen] = useState(false);
   const [iosRotated, setIosRotated] = useState(false);
   const iosFullscreenRef = useRef(false);
+  const iosVideoFullscreenRef = useRef(false);
   iosFullscreenRef.current = iosFullscreen;
+  iosVideoFullscreenRef.current = iosVideoFullscreen;
   const fallbackRef = useRef(false);
   fallbackRef.current = fullscreenFallback;
   const menuRef = useRef(menu);
@@ -36,6 +44,11 @@ export function usePlayerDialog(onClose: () => void | Promise<void>, player: Ref
         event.stopImmediatePropagation();
         if (menuRef.current) { setMenu(null); return; }
         if (document.fullscreenElement) { void document.exitFullscreen(); return; }
+        if (iosVideoFullscreenRef.current) {
+          (player.current?.video as IosFullscreenVideo | undefined)?.webkitExitFullscreen?.();
+          setIosVideoFullscreen(false);
+          return;
+        }
         if (iosFullscreenRef.current) { setIosFullscreen(false); return; }
         if (fallbackRef.current) { setFullscreenFallback(false); return; }
         if (player.current?.fullscreenWeb) { player.current.fullscreenWeb = false; return; }
@@ -62,6 +75,12 @@ export function usePlayerDialog(onClose: () => void | Promise<void>, player: Ref
     const sync = () => setFullscreenNative(document.fullscreenElement === dialogRef.current);
     document.addEventListener('fullscreenchange', sync);
     return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+
+  useEffect(() => {
+    const onNativeExit = () => setIosVideoFullscreen(false);
+    document.addEventListener('webkitendfullscreen', onNativeExit, true);
+    return () => document.removeEventListener('webkitendfullscreen', onNativeExit, true);
   }, []);
 
   useEffect(() => {
@@ -94,14 +113,29 @@ export function usePlayerDialog(onClose: () => void | Promise<void>, player: Ref
 
   const toggleFullscreen = async () => {
     if (document.fullscreenElement === dialogRef.current) { await document.exitFullscreen(); return; }
+    if (iosVideoFullscreen) {
+      (player.current?.video as IosFullscreenVideo | undefined)?.webkitExitFullscreen?.();
+      setIosVideoFullscreen(false);
+      return;
+    }
     if (iosFullscreen) { setIosFullscreen(false); return; }
     if (fullscreenFallback) { setFullscreenFallback(false); return; }
     const dialog = dialogRef.current;
     if (!dialog) return;
-    // iPhone Safari only exposes video fullscreen. That native player removes
-    // the episode, subtitle and source controls, so keep the video inline and
-    // rotate the whole dialog inside the visual viewport instead.
+    // iPhone Safari cannot fullscreen the dialog. Native video fullscreen
+    // hides browser chrome and rotates correctly; CSS rotation cannot do that.
     if (/iPhone|iPod/i.test(navigator.userAgent) && navigator.maxTouchPoints > 0) {
+      const video = player.current?.video as IosFullscreenVideo | undefined;
+      if (video?.webkitEnterFullscreen) {
+        try {
+          video.webkitEnterFullscreen();
+          setIosVideoFullscreen(true);
+          return;
+        } catch (reason) {
+          console.warn('[Player fullscreen] iOS native fullscreen unavailable', reason instanceof Error ? reason.name : 'unknown');
+        }
+      }
+      // Keep the page controls usable on browsers without native video fullscreen.
       setVisible(true);
       setIosFullscreen(true);
       return;
@@ -132,5 +166,5 @@ export function usePlayerDialog(onClose: () => void | Promise<void>, player: Ref
     return () => { window.clearTimeout(timer); dialog?.removeEventListener('pointermove', activity); dialog?.removeEventListener('pointerdown', activity); dialog?.removeEventListener('focusin', activity); };
   }, [menu]);
 
-  return { dialogRef, menu, setMenu, visible, fullscreen: fullscreenNative || fullscreenFallback || iosFullscreen, fullscreenFallback, iosFullscreen, iosRotated, toggleFullscreen };
+  return { dialogRef, menu, setMenu, visible, fullscreen: fullscreenNative || fullscreenFallback || iosFullscreen || iosVideoFullscreen, fullscreenFallback, iosFullscreen, iosRotated, toggleFullscreen };
 }

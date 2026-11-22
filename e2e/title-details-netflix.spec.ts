@@ -334,6 +334,37 @@ test('iPhone portrait fullscreen rotates the inline player and keeps episode con
   } finally { await context.close(); }
 });
 
+test('iPhone Safari uses native video fullscreen when available and restores the Artplayer button on exit', async ({ browser }) => {
+  const context = await browser.newContext({ ...devices['iPhone 13'] });
+  const page = await context.newPage();
+  try {
+    await page.addInitScript(() => {
+      const video = HTMLVideoElement.prototype as HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void };
+      video.webkitEnterFullscreen = function () {
+        document.documentElement.dataset.nativeVideoFullscreen = 'entered';
+        this.dispatchEvent(new Event('webkitbeginfullscreen'));
+      };
+      video.webkitExitFullscreen = function () {
+        document.documentElement.dataset.nativeVideoFullscreen = 'exited';
+        this.dispatchEvent(new Event('webkitendfullscreen'));
+      };
+    });
+    await mockTitle(page, { playable: true });
+    await page.goto('/movie/550');
+    await page.getByRole('button', { name: 'Проверить онлайн' }).tap();
+    await page.getByRole('button', { name: 'Смотреть онлайн' }).tap();
+    const dialog = page.getByRole('dialog', { name: /Онлайн-просмотр/ });
+    const button = dialog.locator('.art-bottom .player-art-fullscreen');
+    await expect(button).toBeVisible();
+    await button.tap();
+    await expect(page.locator('html')).toHaveAttribute('data-native-video-fullscreen', 'entered');
+    await expect(dialog).not.toHaveClass(/player-ios-landscape/);
+    await expect(button).toHaveAttribute('aria-label', 'Выйти из полноэкранного режима');
+    await dialog.locator('video').evaluate(video => video.dispatchEvent(new Event('webkitendfullscreen')));
+    await expect(button).toHaveAttribute('aria-label', 'Полный экран');
+  } finally { await context.close(); }
+});
+
 test('iPhone Jellyfin player uses the same touchable landscape dialog', async ({ browser }) => {
   const context = await browser.newContext({ ...devices['iPhone 13'] });
   const page = await context.newPage();
