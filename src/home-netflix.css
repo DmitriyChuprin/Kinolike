@@ -50,6 +50,7 @@
 .netflix-home .section-action:hover { color: #fff; }
 .netflix-home .section-action span { color: #ee6e67; }
 .netflix-home .movie-row-track { grid-auto-columns: clamp(155px, 15vw, 220px); gap: 14px; overflow-x: auto; padding: 3px 1px 17px; scroll-behavior: smooth; scroll-snap-type: x mandatory; }
+.netflix-home .movie-row-track.new-episodes-track { grid-auto-columns: minmax(200px, 240px); }
 .netflix-home .movie-card, .netflix-home .movie-card.compact { overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .netflix-home .movie-card:hover { z-index: 3; transform: translateY(-5px) scale(1.025); box-shadow: none; }
 .netflix-home .poster-wrap { aspect-ratio: .72; overflow: hidden; border-radius: 9px; background: #292b30; box-shadow: 0 10px 22px rgba(0,0,0,.22); }
@@ -124,6 +125,7 @@
   .netflix-home > .continue-section { margin-top: -29px; }
   .netflix-home .section-heading h2 { font-size: 20px; }
   .netflix-home .movie-row-track { grid-auto-columns: 150px; gap: 11px; }
+  .netflix-home .movie-row-track.new-episodes-track { grid-auto-columns: minmax(190px, 68vw); }
   .netflix-home .movie-row-track.continue-row-track { grid-auto-columns: min(77vw, 315px); gap: 12px; }
   .netflix-home .continue-card { display: block; }
   .netflix-home .continue-image { height: auto; aspect-ratio: 1.95; }

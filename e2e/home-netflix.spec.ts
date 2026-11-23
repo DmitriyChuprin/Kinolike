@@ -14,7 +14,7 @@ function artwork(name: string) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700"><defs><linearGradient id="sky" x2="1" y2="1"><stop stop-color="${palette[0]}"/><stop offset=".55" stop-color="${palette[1]}"/><stop offset="1" stop-color="${palette[2]}"/></linearGradient><radialGradient id="glow"><stop stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="1200" height="700" fill="url(#sky)"/><circle cx="850" cy="220" r="270" fill="url(#glow)"/><path d="M0 520 Q180 430 360 520 T720 500 T1200 490 V700 H0" fill="#11171d" opacity=".55"/><path d="M0 620 Q230 510 470 620 T960 560 T1200 610 V700 H0" fill="#0a0e13" opacity=".6"/><circle cx="775" cy="415" r="52" fill="#0c1118" opacity=".65"/><path d="M715 700 Q720 470 775 465 Q850 475 865 700" fill="#0c1118" opacity=".65"/></svg>`;
 }
 
-async function mockHome(page: Page, options: { empty?: boolean; fail?: boolean; continueItem?: boolean } = {}) {
+async function mockHome(page: Page, options: { empty?: boolean; fail?: boolean; continueItem?: boolean; newEpisodes?: boolean; streamUnavailable?: boolean } = {}) {
   await page.route('**/api/**', route => {
     const url = new URL(route.request().url());
     const path = url.pathname;
@@ -22,6 +22,10 @@ async function mockHome(page: Page, options: { empty?: boolean; fail?: boolean; 
     if (path === '/api/tmdb/image') return route.fulfill({ contentType: 'image/svg+xml', body: artwork(url.searchParams.get('path') || '') });
     if (path === '/api/auth/me') return response({ user });
     if (path === '/api/home/featured') return response({ results: options.empty || options.fail ? [] : movies.slice(0, 1) });
+    if (path === '/api/home/new-episodes') return response({ items: options.newEpisodes ? [
+      { tmdbId: 1399, title: 'Игра престолов', posterPath: '/thrones.jpg', backdropPath: '/thrones-wide.jpg', season: 2, episode: 4, episodeTitle: 'Новая глава', airDate: '2026-11-22', source: 'phantom', translationId: 'voice-1' },
+      { tmdbId: 1399, title: 'Игра престолов', posterPath: '/thrones.jpg', backdropPath: '/thrones-wide.jpg', season: 2, episode: 5, episodeTitle: 'Следующая глава', airDate: '2026-11-23', source: 'phantom', translationId: 'voice-1' },
+    ] : [] });
     if (path === '/api/tmdb/trending/movie/week' || path === '/api/tmdb/movie/popular') return options.fail ? response({ error: 'Каталог недоступен' }, 503) : response({ results: options.empty ? [] : movies });
     if (path === '/api/tmdb/trending/tv/week') return response({ results: options.empty ? [] : [tv] });
     if (path === '/api/tmdb/movie/now_playing' || path === '/api/tmdb/movie/top_rated' || path === '/api/tmdb/movie/upcoming') return response({ results: options.empty ? [] : movies.slice(1) });
@@ -32,9 +36,9 @@ async function mockHome(page: Page, options: { empty?: boolean; fail?: boolean; 
     if (path === '/api/lists') return response({ items: [] });
     if (path === '/api/streaming/progress/continue') return response({ items: options.continueItem ? [{ tmdbId: 1399, mediaType: 'tv', season: 2, episode: 3, position: 1200, duration: 3600, translationId: 'voice-1', updatedAt: '2026-11-15T00:00:00Z', source: 'phantom' }] : [] });
     if (path === '/api/tmdb/tv/1399') return response(tv);
-    if (path === '/api/streaming/phantom/check') return response({ available: true, seasons: [2], source: 'phantom' });
-    if (path === '/api/streaming/phantom/episodes') return response({ available: true, source: 'phantom', episodes: [{ episode: 3, name: 'Серия 3' }] });
-    if (path === '/api/streaming/phantom/playback') return response({ url: '/api/streaming/phantom/hls/fixture', type: 'm3u8', source: 'phantom' });
+    if (path === '/api/streaming/phantom/check') return response({ available: true, seasons: [2], source: url.searchParams.get('source') || 'phantom' });
+    if (path === '/api/streaming/phantom/episodes') return response({ available: true, source: url.searchParams.get('source') || 'phantom', episodes: [{ episode: 3, name: 'Серия 3' }, { episode: 4, name: 'Серия 4' }, { episode: 5, name: 'Серия 5' }] });
+    if (path === '/api/streaming/phantom/playback') return options.streamUnavailable ? response({ error: 'Поток недоступен' }, 404) : response({ url: '/api/streaming/phantom/hls/fixture', type: 'm3u8', source: 'phantom' });
     if (path === '/api/tmdb/search') return response({ results: [movies[0]], total_pages: 1, total_results: 1 });
     return response({});
   });
@@ -46,6 +50,7 @@ test('desktop and mobile layouts render real catalog fields without overflow', a
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Интерстеллар', level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Продолжить просмотр' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Новые серии' })).toHaveCount(0);
   await expect(page.getByText('2 сезон · 3 серия')).toBeVisible();
   await expect.poll(() => page.locator('.continue-image img').first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   expect(await page.locator('.hero-movie').evaluate(el => getComputedStyle(el).backgroundSize)).toBe('cover');
@@ -61,6 +66,38 @@ test('desktop and mobile layouts render real catalog fields without overflow', a
   await expect(page.getByRole('navigation', { name: 'Основная навигация' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Открыть меню' })).toBeVisible();
+});
+
+test('new episodes carousel opens the exact episode and offers source choice when its stream is unavailable', async ({ page }) => {
+  const progressMutations: string[] = [];
+  await mockHome(page, { newEpisodes: true, streamUnavailable: true });
+  page.on('request', request => { if (/\/api\/streaming\/progress/.test(request.url()) && request.method() !== 'GET') progressMutations.push(request.url()); });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const rail = page.getByRole('region', { name: 'Новые серии' });
+  await expect(rail).toBeVisible();
+  await expect(rail.getByText('Сезон 2 · Серия 4')).toBeVisible();
+  await page.screenshot({ path: 'screenshots/kl-07-desktop.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await rail.locator('.new-episodes-track').evaluate(element => { element.scrollLeft = 120; });
+  await expect.poll(() => rail.locator('.new-episodes-track').evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+  await rail.locator('.new-episodes-track').evaluate(element => { element.style.scrollBehavior = 'auto'; element.scrollLeft = 0; });
+  await rail.scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollBy(0, 260));
+  await page.screenshot({ path: 'screenshots/kl-07-mobile.png', fullPage: false });
+  const playbackRequest = page.waitForRequest(request => new URL(request.url()).pathname === '/api/streaming/phantom/playback');
+  await rail.getByRole('button', { name: /Игра престолов, сезон 2, серия 4/ }).click();
+  await expect(page).toHaveURL(/\/tv\/1399$/);
+  const body = (await playbackRequest).postDataJSON();
+  expect(body.season).toBe(2);
+  expect(body.episode).toBe(4);
+  await expect(page.getByRole('alert').getByText(/Поток для сезона 2, серии 4 недоступен/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'VideoHUB' })).toBeVisible();
+  const selectedSource = page.waitForRequest(request => new URL(request.url()).pathname === '/api/streaming/phantom/check' && new URL(request.url()).searchParams.get('source') === 'videohub');
+  await page.getByRole('button', { name: 'VideoHUB' }).click();
+  expect(new URL((await selectedSource).url()).searchParams.get('strict_source')).toBe('1');
+  expect(progressMutations).toEqual([]);
 });
 
 test('continue opens the saved series and episode', async ({ page }) => {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GenreCard, HeroMovie, MovieRow } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, listItemToMovie, recommendationToMovie, tmdbListToMovies, toMovie, type PhantomContinuePosition, type StreamingTrending } from '../services/api';
+import { api, imageUrl, listItemToMovie, recommendationToMovie, tmdbListToMovies, toMovie, type NewEpisode, type PhantomContinuePosition, type StreamingTrending } from '../services/api';
 import { useAuth } from '../App';
 import type { Genre, Movie } from '../types';
 
@@ -38,6 +38,24 @@ function ContinueWatching({ items, loading, onRemove, onPlay, openingKey }: { it
   </section>;
 }
 
+function NewEpisodes({ items, onPlay, openingKey }: { items: NewEpisode[]; onPlay: (item: NewEpisode) => void; openingKey: string | null }) {
+  if (!items.length) return null;
+  return <section className="movie-row new-episodes-section" aria-label="Новые серии">
+    <div className="section-heading"><div><span className="netflix-home-kicker">ПРОДОЛЖЕНИЕ ИСТОРИИ</span><h2>Новые серии</h2></div></div>
+    <div className="movie-row-track new-episodes-track" aria-roledescription="carousel" aria-label="Вышедшие непросмотренные серии">
+      {items.map(item => {
+        const key = `${item.tmdbId}-${item.season}-${item.episode}`;
+        const opening = openingKey === key;
+        const date = new Date(`${item.airDate}T12:00:00Z`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+        return <button className="new-episode-card" key={key} type="button" onClick={() => onPlay(item)} disabled={opening} aria-busy={opening} aria-label={`${item.title}, сезон ${item.season}, серия ${item.episode}, вышла ${date}`}>
+          <span className="new-episode-image">{item.backdropPath || item.posterPath ? <img src={imageUrl(item.backdropPath || item.posterPath, 'w780')} alt="" loading="lazy" decoding="async" /> : <span className="poster-placeholder"><Icon name="film" /></span>}<span className="play-float"><Icon name="play" /></span></span>
+          <span className="new-episode-copy"><strong>{item.title}</strong><span>Сезон {item.season} · Серия {item.episode}</span><small>{item.episodeTitle || `Серия ${item.episode}`} · {date}</small></span>
+        </button>;
+      })}
+    </div>
+  </section>;
+}
+
 export function HomePage() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -66,6 +84,7 @@ export function HomePage() {
   const [streamingUnavailable, setStreamingUnavailable] = useState(false);
   const [want, setWant] = useState<Movie[]>([]);
   const [continueWatching, setContinueWatching] = useState<ContinueItem[]>([]);
+  const [newEpisodes, setNewEpisodes] = useState<NewEpisode[]>([]);
   const [continueLoading, setContinueLoading] = useState(false);
   const [recommended, setRecommended] = useState<Movie[]>([]);
   const [genres, setGenres] = useState<Genre[]>([]);
@@ -94,6 +113,15 @@ export function HomePage() {
     navigate(`/${item.mediaType}/${item.tmdbId}`, {
       state: { continuePlayback: { tmdbId: item.tmdbId, mediaType: item.mediaType, season: item.season, episode: item.episode, translationId: item.translationId, source: item.source } },
     });
+  };
+  const playNewEpisode = (item: NewEpisode) => {
+    if (openingRef.current) return;
+    openingRef.current = true;
+    setOpeningKey(`${item.tmdbId}-${item.season}-${item.episode}`);
+    navigate(`/tv/${item.tmdbId}`, { state: { newEpisodePlayback: {
+      tmdbId: item.tmdbId, mediaType: 'tv', season: item.season, episode: item.episode,
+      source: item.source, translationId: item.translationId,
+    } } });
   };
 
   useEffect(() => {
@@ -182,11 +210,13 @@ export function HomePage() {
       setRecommended([]);
       setWant([]);
       setContinueWatching([]);
+      setNewEpisodes([]);
       setContinueLoading(false);
       return () => { cancelled = true; };
     }
     void api.recommendations.get().then(recs => { if (!cancelled) setRecommended(recs.recommendations?.map(recommendationToMovie).filter((item) => item.mediaType === 'movie').slice(0, 10) || []); }).catch(() => {});
     void api.lists.get('want_to_watch', { compact: 1 }).then(data => { if (!cancelled) setWant(data.items.map(listItemToMovie).slice(0, 10)); }).catch(() => {});
+    void api.home.newEpisodes().then(data => { if (!cancelled) setNewEpisodes(Array.isArray(data.items) ? data.items : []); }).catch(() => { if (!cancelled) setNewEpisodes([]); });
     setContinueLoading(true);
     void api.streaming.phantomContinue().then(async ({ items }) => {
       const resolved = await Promise.all(items.map(async (item) => {
@@ -205,6 +235,7 @@ export function HomePage() {
       {heroes.length > 1 && <><div className="hero-carousel-arrows" role="group" aria-label="Переключение новинок"><button type="button" onClick={() => selectHero(heroIndex - 1)} aria-label="Предыдущий фильм"><Icon name="left" /></button><button type="button" onClick={() => selectHero(heroIndex + 1)} aria-label="Следующий фильм"><Icon name="right" /></button></div><div className="hero-carousel-dots" role="tablist" aria-label="Выбор фильма">{heroes.map((movie, index) => <button key={movie.id} type="button" role="tab" aria-selected={heroIndex === index} className={heroIndex === index ? 'active' : ''} onClick={() => selectHero(index)} aria-label={`Показать: ${movie.title}`} />)}</div></>}
     </div>
     {user && <ContinueWatching items={continueWatching} loading={continueLoading} onRemove={(item) => void removeContinue(item)} onPlay={playContinue} openingKey={openingKey} />}
+    {user && <NewEpisodes items={newEpisodes} onPlay={playNewEpisode} openingKey={openingKey} />}
     {user && recommended.length > 0 && <MovieRow title="Рекомендации для вас" movies={recommended} action="Смотреть все" actionTo="/recommendations" showActions={false} />}
     {user && <Link className="today-cta glass-panel" to="/recommendations?today=1"><span className="prompt-orb">✦</span><span><small>ПЕРСОНАЛЬНЫЙ ПОДБОР</small><strong>Что посмотреть сегодня?</strong><em>Опишите настроение — KinoLike предложит пять сильных вариантов</em></span><b>Подобрать →</b></Link>}
     {want.length > 0 && <MovieRow title="Из вашего списка" movies={want} action="Весь список" actionTo="/want" showActions={false} />}

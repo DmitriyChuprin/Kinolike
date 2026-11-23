@@ -1,8 +1,18 @@
 const express = require('express');
 const router = express.Router();
-const { optionalAuth } = require('../middleware/auth');
+const { optionalAuth, authMiddleware } = require('../middleware/auth');
 const tmdbService = require('../services/tmdb');
+const { getNewEpisodes } = require('../services/newEpisodes');
 const db = require('../db/database');
+
+router.get('/new-episodes', authMiddleware, async (req, res) => {
+  try {
+    res.json({ items: await getNewEpisodes(req.user.id, new Date(), String(req.query.timezone || 'UTC')) });
+  } catch (err) {
+    console.error('[Home] New episodes unavailable:', err.message);
+    res.status(500).json({ error: 'Не удалось получить новые серии' });
+  }
+});
 
 // The source list is shared and refreshed by TMDB once per day. Per-user work
 // is deliberately limited to local PostgreSQL reads: recommendation scores

@@ -64,6 +64,7 @@ export function phantomProgressFromConflict(error: unknown): PhantomWatchPositio
 export type StreamingSegment = { start: number; end: number };
 export type StreamingSegments = { intro: StreamingSegment | null; credits: StreamingSegment | null; source: string };
 export type PhantomContinuePosition = { tmdbId: number; mediaType: MediaType; season: number | null; episode: number | null; position: number; duration: number; translationId: string | null; updatedAt: string; source: 'phantom' | 'videohub' | 'rezka' | 'jellyfin' | 'unknown' };
+export type NewEpisode = { tmdbId: number; title: string; posterPath: string | null; backdropPath: string | null; season: number; episode: number; episodeTitle: string; airDate: string; source: PhantomContinuePosition['source']; translationId: string | null };
 export type ReviewSummary = { summary: string | null; sourceCount: number; language?: string; cached?: boolean; generatedAt?: string };
 export type Trailer = { source: 'youtube' | 'vk' | 'rutube' | 'vimeo'; videoId?: string | null; url: string; embedUrl?: string | null; language?: string | null; type?: string | null; official: boolean; title?: string | null; score: number };
 export type RecommendationItem = Json & { tmdb_id: number; media_type: MediaType; recommendation_id?: number; structured_reasons?: Json };
@@ -175,6 +176,7 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
 
 export const api = {
   home: {
+    newEpisodes: () => request<{ items: NewEpisode[] }>('/api/home/new-episodes' + queryString({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' })),
     featured: () => request<{ results: TmdbItem[]; generatedAt?: string; unavailable?: boolean }>('/api/home/featured'),
     russianNew: () => request<{ results: TmdbItem[]; generatedAt?: string; unavailable?: boolean }>('/api/home/russian-new'),
   },

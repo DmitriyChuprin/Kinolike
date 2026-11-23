@@ -264,6 +264,19 @@ h1, h2 { font-family: 'Space Grotesk', sans-serif; }
 .continue-copy { display: grid; gap: 5px; }
 .continue-copy small { margin: 0; }
 .continue-watch { display: flex; align-items: center; justify-content: center; gap: 5px; }
+.new-episodes-track { grid-auto-columns: minmax(200px, 240px); -webkit-overflow-scrolling: touch; touch-action: pan-x; }
+.new-episode-card { display: block; min-width: 0; padding: 7px; border-radius: 17px; background: rgba(20, 34, 54, .58); border: 1px solid var(--stroke); color: var(--text); text-align: left; transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease; }
+.new-episode-card:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+@media (hover: hover) { .new-episode-card:hover { transform: translateY(-5px) scale(1.02); border-color: var(--stroke-bright); box-shadow: 0 14px 28px rgba(0,0,0,.3); } }
+.new-episode-image { display: block; position: relative; height: 130px; overflow: hidden; border-radius: 12px; background: #10243a; }
+.new-episode-image img { width: 100%; height: 100%; object-fit: cover; filter: brightness(.78); }
+.new-episode-image .poster-placeholder { display: grid; height: 100%; place-items: center; }
+.new-episode-copy { display: grid; gap: 4px; padding: 10px 4px 4px; }
+.new-episode-copy strong, .new-episode-copy span, .new-episode-copy small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.new-episode-copy strong { font-size: 13px; }
+.new-episode-copy span { color: var(--blue); font-size: 12px; font-weight: 700; }
+.new-episode-copy small { color: var(--muted); font-size: 11px; }
+.new-episode-source-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .genre-list { display: grid; gap: 8px; }
 .genre-card { position: relative; min-height: 49px; overflow: hidden; border-radius: 14px; display: block; }
 .genre-card img, .genre-card-shade { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -573,6 +586,7 @@ html[data-theme='light'] .jellyfin-player-dialog { color: #f3f7ff; --muted: rgba
   .russian-new-tabs { margin-left: auto; }
   .russian-new-tabs button { padding: 5px 7px; }
   .movie-row-track, .movie-row-track.continue-row-track { grid-auto-columns: 160px; gap: 10px; }
+  .new-episodes-track { grid-auto-columns: minmax(190px, 68vw); }
   .person-credit-row .movie-row-track { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 140px; overflow-x: auto; padding-bottom: 12px; scrollbar-width: thin; scrollbar-color: var(--blue) transparent; -webkit-overflow-scrolling: touch; touch-action: pan-x; }
   .person-credit-row .movie-row-track::-webkit-scrollbar { display: block; height: 5px; }
   .person-credit-row .movie-row-track::-webkit-scrollbar-thumb { background: var(--blue); border-radius: 5px; }

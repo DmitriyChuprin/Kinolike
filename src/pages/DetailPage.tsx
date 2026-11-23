@@ -44,15 +44,22 @@ export function DetailPage() {
   const [posterFailed, setPosterFailed] = useState(false);
   const movie = useMemo(() => details ? toMovie(details, type) : null, [details, type]);
   const continueIntent = useMemo<ContinuePlaybackIntent | null>(() => {
-    const candidate = (location.state as { continuePlayback?: ContinuePlaybackIntent } | null)?.continuePlayback;
+    const routeState = location.state as { continuePlayback?: ContinuePlaybackIntent; newEpisodePlayback?: ContinuePlaybackIntent } | null;
+    const candidate = routeState?.newEpisodePlayback || routeState?.continuePlayback;
     if (!candidate || candidate.tmdbId !== numericId || candidate.mediaType !== type) return null;
     if (type === 'tv' && (!Number.isInteger(candidate.season) || !Number.isInteger(candidate.episode) || Number(candidate.season) <= 0 || Number(candidate.episode) <= 0)) return null;
     return candidate;
   }, [location.state, numericId, type]);
+  const isNewEpisodeIntent = Boolean((location.state as { newEpisodePlayback?: ContinuePlaybackIntent } | null)?.newEpisodePlayback);
   const continueStartedRef = useRef<string | null>(null);
   const continueOperationRef = useRef(new PlaybackOperationGuard());
   const detailsRequestRef = useRef(0);
   const [continueStatus, setContinueStatus] = useState<'loading' | 'error' | null>(null);
+  useEffect(() => {
+    if (isNewEpisodeIntent && continueStatus === 'error') {
+      document.getElementById('title-viewing')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [isNewEpisodeIntent, continueStatus]);
 
   const load = async (refresh = false) => {
     const requestId = ++detailsRequestRef.current;
@@ -255,6 +262,12 @@ export function DetailPage() {
     continueStartedRef.current = null;
     navigate(location.pathname, { replace: true, state: { continuePlayback: continueEntry } });
   };
+  const chooseNewEpisodeSource = (source: ContinuePlaybackIntent['source']) => {
+    if (!continueIntent) return;
+    setContinueStatus(null);
+    continueStartedRef.current = null;
+    navigate(location.pathname, { replace: true, state: { newEpisodePlayback: { ...continueIntent, source, translationId: null } } });
+  };
 
   return <div className="detail-page title-details">
     <section className="title-hero" aria-label={`О ${movie.mediaType === 'tv' ? 'сериале' : 'фильме'} «${movie.title}»`}>
@@ -284,9 +297,9 @@ export function DetailPage() {
       </section>
       <section className="title-collection" aria-label="Ваша коллекция"><div><span className="title-section-kicker">ВАША КОЛЛЕКЦИЯ</span><h2>Статус {movie.mediaType === 'tv' ? 'сериала' : 'фильма'}</h2></div><div className="status-quick-actions">{statusButtons.map(({ status, label }) => <button key={status} className={`secondary-button ${listItem?.status === status ? 'active' : ''}`} disabled={busy} onClick={() => { if (listItem?.status === status && status !== 'watched') { void changeStatus(status); } else if (status === 'watched') { setStatusDialog('watched'); } else { void changeStatus(status); } }}>{label}</button>)}</div></section>
       <section className="title-sources" id="title-viewing" aria-label="Источники просмотра">
+        {continueStatus === 'loading' && <div className="continue-opening-state" role="status" aria-live="polite">{isNewEpisodeIntent ? `Проверяем поток для сезона ${continueIntent?.season}, серии ${continueIntent?.episode}…` : 'Восстанавливаем просмотр с последней позиции…'}</div>}
+        {continueStatus === 'error' && <div className="continue-opening-state continue-opening-error" role="alert">{isNewEpisodeIntent ? <>Поток для сезона {continueIntent?.season}, серии {continueIntent?.episode} недоступен. Выберите источник для этой серии:<div className="new-episode-source-actions">{(['jellyfin', 'phantom', 'videohub', 'rezka'] as const).filter(source => source !== 'jellyfin' || user?.jellyfin_enabled).map(source => <button className="secondary-button" type="button" key={source} onClick={() => chooseNewEpisodeSource(source)}>{source === 'videohub' ? 'VideoHUB' : source === 'rezka' ? 'Rezka' : source === 'jellyfin' ? 'Jellyfin' : 'Phantom'}</button>)}</div></> : 'Не удалось открыть сохранённый поток. Выберите источник просмотра ниже.'}</div>}
         <SourcesPanel movie={movie} details={details} streamingLink={streamingLink} torrents={torrentResults} torrentOptions={torrentOptions} onTorrentOptionsChange={setTorrentOptions} sourceBusy={sourceBusy} authenticated={Boolean(user)} jellyfinEnabled={Boolean(user?.jellyfin_enabled)} onSearchTorrents={() => void searchTorrents(selectedSeason)} onPlayTorrent={(t) => void playTorrent(t)} onRefreshJellyfin={refreshJellyfin} onWatch={(item) => { invalidateContinuePlayback(); setPlaybackItem(item); }} onPhantomWatch={(request) => { invalidateContinuePlayback(); setPhantomPlayback(request); }} onPhantomStart={invalidateContinuePlayback} activePlayback={playbackItem} selectedSeason={selectedSeason} onSeasonChange={onSeasonChange} />
-        {continueStatus === 'loading' && <div className="continue-opening-state" role="status" aria-live="polite">Восстанавливаем просмотр с последней позиции…</div>}
-        {continueStatus === 'error' && <div className="continue-opening-state continue-opening-error" role="alert">Не удалось открыть сохранённый поток. Выберите источник просмотра ниже.</div>}
       </section>
       {error && <p className="title-inline-error" role="alert">{error}</p>}
       {listItem?.status === 'watched' && <RatingPanel item={listItem} onRated={(m) => setListItem(m)} />}
