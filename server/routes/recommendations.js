@@ -24,7 +24,9 @@ router.post('/feedback', async (req, res) => {
     }
     // Neutral quality labels are collected for offline evaluation only. They
     // deliberately do not invalidate recommendations or alter taste signals.
-    if (!['open', 'relevant', 'irrelevant'].includes(action)) await Promise.all([RecommendationModel.clearCache(req.user.id), tasteProfile.invalidate(req.user.id)]);
+    if (!['open', 'relevant', 'irrelevant'].includes(action)) {
+      await Promise.all([RecommendationModel.clearCache(req.user.id), tasteProfile.invalidate(req.user.id)]);
+    }
     res.status(201).json({ feedback: item });
   } catch (error) { res.status(400).json({ error: error.message || 'Не удалось сохранить реакцию' }); }
 });
@@ -45,6 +47,22 @@ function recommendationsTimeout(res) {
 
 function isTimeoutError(error) {
   return /timeout|timed out|abort/i.test(`${error?.name || ''} ${error?.message || ''}`);
+}
+
+function cachedRecommendation(item) {
+  const details = item.details || {};
+  return {
+    movie_id: item.tmdb_id, tmdb_id: item.tmdb_id, media_type: item.media_type,
+    title: details.title || details.name || `TMDB #${item.tmdb_id}`,
+    release_date: details.release_date || null, first_air_date: details.first_air_date || null,
+    genres: details.genres || [], vote_average: Number(details.vote_average) || 0,
+    vote_count: Number(details.vote_count) || 0,
+    score: Number(item.score), reason: item.reason,
+    matched_movies: item.matched_movies || [], structured_reasons: item.structured_reasons || {},
+    poster_path: details.poster_path || null, overview: details.overview || '',
+    imdb_id: item.imdb_id || null, imdb_rating: item.imdb_rating == null ? null : Number(item.imdb_rating),
+    imdb_votes: item.imdb_votes == null ? null : Number(item.imdb_votes),
+  };
 }
 
 router.post('/ask', async (req, res) => {
@@ -119,8 +137,8 @@ router.get('/', async (req, res) => {
       return true;
     });
     if (cachedItems.length > 0) {
-      const recommendations = cachedItems.map(item => ({ movie_id: item.tmdb_id, tmdb_id: item.tmdb_id, media_type: item.media_type, title: item.details?.title || item.details?.name || `TMDB #${item.tmdb_id}`, score: Number(item.score), reason: item.reason, matched_movies: item.matched_movies || [], structured_reasons: item.structured_reasons || {}, poster_path: item.details?.poster_path || null, overview: item.details?.overview || '', imdb_id: item.imdb_id || null, imdb_rating: item.imdb_rating == null ? null : Number(item.imdb_rating), imdb_votes: item.imdb_votes == null ? null : Number(item.imdb_votes) }));
-      await history.recordImpressions(userId, recommendations, { algorithm: 'personal_v2' });
+      const recommendations = cachedItems.map(cachedRecommendation);
+      if (req.query.surface !== 'home') await history.recordImpressions(userId, recommendations, { algorithm: 'personal_v2' });
       return res.json({ items: recommendations, recommendations, fromCache: true });
     }
 
@@ -501,23 +519,9 @@ async function generateAndReturn(userId, res) {
   await RecommendationModel.clearCache(userId);
   const generated = await generateForUser(userId);
   const items = await RecommendationModel.getCached(userId);
-  const recommendations = items.map(item => ({
-    movie_id: item.tmdb_id,
-    tmdb_id: item.tmdb_id,
-    media_type: item.media_type,
-    title: item.details?.title || item.details?.name || `TMDB #${item.tmdb_id}`,
-    score: Number(item.score),
-    reason: item.reason,
-    matched_movies: item.matched_movies || [],
-    structured_reasons: item.structured_reasons || {},
-    poster_path: item.details?.poster_path || null,
-    overview: item.details?.overview || '',
-    imdb_id: item.imdb_id || null,
-    imdb_rating: item.imdb_rating == null ? null : Number(item.imdb_rating),
-    imdb_votes: item.imdb_votes == null ? null : Number(item.imdb_votes),
-  }));
+  const recommendations = items.map(cachedRecommendation);
   await history.recordImpressions(userId, recommendations, { algorithm: 'personal_v2' });
   res.json({ items: recommendations, recommendations, fromCache: false,
-    message: generated.length ? undefined : 'Оцените как минимум два просмотренных фильма, чтобы получить персональные рекомендации.' });
+    message: generated.length ? undefined : 'Рекомендации временно недоступны. Попробуйте позже.' });
 }
 module.exports = router;

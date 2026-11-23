@@ -14,7 +14,7 @@ function artwork(name: string) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700"><defs><linearGradient id="sky" x2="1" y2="1"><stop stop-color="${palette[0]}"/><stop offset=".55" stop-color="${palette[1]}"/><stop offset="1" stop-color="${palette[2]}"/></linearGradient><radialGradient id="glow"><stop stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="1200" height="700" fill="url(#sky)"/><circle cx="850" cy="220" r="270" fill="url(#glow)"/><path d="M0 520 Q180 430 360 520 T720 500 T1200 490 V700 H0" fill="#11171d" opacity=".55"/><path d="M0 620 Q230 510 470 620 T960 560 T1200 610 V700 H0" fill="#0a0e13" opacity=".6"/><circle cx="775" cy="415" r="52" fill="#0c1118" opacity=".65"/><path d="M715 700 Q720 470 775 465 Q850 475 865 700" fill="#0c1118" opacity=".65"/></svg>`;
 }
 
-async function mockHome(page: Page, options: { empty?: boolean; fail?: boolean; continueItem?: boolean; newEpisodes?: boolean; streamUnavailable?: boolean } = {}) {
+async function mockHome(page: Page, options: { empty?: boolean; fail?: boolean; continueItem?: boolean; newEpisodes?: boolean; streamUnavailable?: boolean; forYou?: boolean; recommendationsFail?: boolean } = {}) {
   await page.route('**/api/**', route => {
     const url = new URL(route.request().url());
     const path = url.pathname;
@@ -32,7 +32,11 @@ async function mockHome(page: Page, options: { empty?: boolean; fail?: boolean; 
     if (path === '/api/home/russian-new') return response({ results: [] });
     if (path === '/api/tmdb/genres') return response({ movie: [], tv: [] });
     if (path === '/api/trending/streaming') return response({ service: 'kion', items: [] });
-    if (path === '/api/recommendations') return response({ recommendations: [] });
+    if (path === '/api/recommendations') return options.recommendationsFail ? response({ error: 'Недоступно' }, 503) : response({ recommendations: options.forYou ? [
+      { tmdb_id: 872585, media_type: 'movie', title: 'Оппенгеймер', release_date: '2023-07-19', genres: [{ id: 18, name: 'Драма' }], vote_average: 8.1, poster_path: '/oppenheimer.jpg', reason: 'Похоже на понравившиеся вам драмы.' },
+      { tmdb_id: 1399, media_type: 'tv', title: 'Игра престолов', first_air_date: '2011-04-17', genres: [{ id: 18, name: 'Драма' }], vote_average: 8.4, poster_path: '/thrones.jpg', reason: 'Похоже на понравившиеся вам сериалы.' },
+      { tmdb_id: 438631, media_type: 'movie', title: 'Дюна', release_date: '2021-09-15', genres: [{ id: 878, name: 'Фантастика' }], vote_average: 7.8, poster_path: '/dune.jpg', reason: 'Похоже на любимую фантастику.' },
+    ] : [] });
     if (path === '/api/lists') return response({ items: [] });
     if (path === '/api/streaming/progress/continue') return response({ items: options.continueItem ? [{ tmdbId: 1399, mediaType: 'tv', season: 2, episode: 3, position: 1200, duration: 3600, translationId: 'voice-1', updatedAt: '2026-11-15T00:00:00Z', source: 'phantom' }] : [] });
     if (path === '/api/tmdb/tv/1399') return response(tv);
@@ -66,6 +70,35 @@ test('desktop and mobile layouts render real catalog fields without overflow', a
   await expect(page.getByRole('navigation', { name: 'Основная навигация' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Открыть меню' })).toBeVisible();
+});
+
+test('For You shows movie and series metadata, reasons, and mobile carousel without changing the home layout', async ({ page }) => {
+  await mockHome(page, { forYou: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const row = page.getByRole('region', { name: 'Для вас', exact: true });
+  await expect(row).toBeVisible();
+  await expect(row.getByRole('link', { name: /Оппенгеймер/ })).toHaveAttribute('href', '/movie/872585');
+  await expect(row.getByRole('link', { name: /Игра престолов/ })).toHaveAttribute('href', '/tv/1399');
+  await expect(row.getByText('Похоже на понравившиеся вам драмы.')).toBeVisible();
+  await expect(row.getByText('Драма').first()).toBeVisible();
+  await expect(row.getByText('2023')).toBeVisible();
+  await page.screenshot({ path: 'screenshots/kl-08-desktop.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await row.scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollBy(0, 200));
+  await page.screenshot({ path: 'screenshots/kl-08-mobile.png', fullPage: false });
+  const track = row.getByRole('region', { name: 'Фильмы и сериалы: Для вас' });
+  await track.evaluate(element => { element.scrollLeft = 100; });
+  await expect.poll(() => track.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+});
+
+test('recommendation outage does not block the home page', async ({ page }) => {
+  await mockHome(page, { recommendationsFail: true });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Интерстеллар', level: 1 })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Для вас', exact: true })).toHaveCount(0);
 });
 
 test('new episodes carousel opens the exact episode and offers source choice when its stream is unavailable', async ({ page }) => {

@@ -3,6 +3,7 @@ const router = express.Router();
 const db = require('../db/database');
 const { authMiddleware } = require('../middleware/auth');
 const { scheduleGeneration } = require('../services/backgroundRecommendations');
+const RecommendationModel = require('../models/recommendation');
 const tmdbService = require('../services/tmdb');
 const tasteProfile = require('../services/tasteProfile');
 
@@ -120,6 +121,7 @@ router.put('/:id/rate', async (req, res) => {
     const { rows: updated } = await db.query('SELECT * FROM user_lists WHERE id = $1', [req.params.id]);
 
     // Запускаем фоновую генерацию рекомендаций
+    await RecommendationModel.clearCache(req.user.id);
     scheduleGeneration(req.user.id);
     await tasteProfile.invalidate(req.user.id);
     await db.query(`UPDATE recommendation_events SET watched_at=COALESCE(watched_at,NOW()), watched_rating=$1

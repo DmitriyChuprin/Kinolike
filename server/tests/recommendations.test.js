@@ -166,13 +166,14 @@ function ratedMovie(overrides = {}) {
   console.log(`✓ generate_recommendations: excluded watched, got ${result.recommendations.length} results`);
 }
 
-// ── 9. generate_recommendations insufficient ratings returns empty ───
+// ── 9. insufficient ratings use the same scorer's quality fallback ───
 {
   const watched = [ratedMovie({ id: 1, rating: 10 })];
   const candidates = [makeMovie({ id: 200 })];
   const result = generate_recommendations({ watched, candidates });
-  assert.strictEqual(result.recommendations.length, 0, 'should return empty for insufficient ratings');
-  console.log('✓ generate_recommendations: insufficient ratings returns empty');
+  assert.strictEqual(result.recommendations.length, 1, 'quality fallback should serve new users');
+  assert.match(result.recommendations[0].reason, /высокими оценками/);
+  console.log('✓ generate_recommendations: insufficient ratings use quality fallback');
 }
 
 // ── 10. API response format unchanged ────────────────────────────────

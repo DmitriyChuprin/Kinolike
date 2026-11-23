@@ -13,6 +13,8 @@ const rezka = require('../services/rezka');
 const subtitles = require('../services/subtitles');
 const playbackLifecycle = require('../services/playbackLifecycle');
 const progressStore = require('../services/progressStore');
+const RecommendationModel = require('../models/recommendation');
+const { scheduleGeneration } = require('../services/backgroundRecommendations');
 const segmentProviders = require('../services/segments');
 const segmentCachePolicy = require('../services/segmentCachePolicy');
 const db = require('../db/database');
@@ -22,6 +24,15 @@ const { hasJellyfinAccess, requireJellyfinAccess } = require('../middleware/acce
 // Все операции со стримингом требуют входа: они могут запускать TorrServer,
 // создавать .strm-файлы и добавлять контент в Jellyfin.
 router.use(authMiddleware);
+
+async function refreshRecommendationsAfterPlayback(userId) {
+  try {
+    await RecommendationModel.clearCache(userId);
+    scheduleGeneration(userId);
+  } catch (error) {
+    console.warn('[Streaming] Recommendation refresh unavailable:', error.message);
+  }
+}
 
 function segmentInput(query) {
   const tmdbId = Number(query.tmdb_id);
@@ -883,7 +894,10 @@ router.put('/progress', async (req, res) => {
   // row remains as a completion tombstone so a stale device cannot revive it.
   try {
     const result = await progressStore.applyProgressEvent({ userId: req.user.id, tmdbId: input.tmdbId, mediaType: input.mediaType, season: input.storageSeason, episode: input.storageEpisode, sessionId, sessionKind: 'online', eventSequence, eventId: eventId || `${sessionId}:${eventSequence}`, claimToken, position, duration, translationId, onlineSource, terminal: eventKind === 'ended' || eventKind === 'stop' ? eventKind : null });
-    if (result.accepted) return res.json(result.progress);
+    if (result.accepted) {
+      if ((eventKind === 'stop' && position > 5) || eventKind === 'ended') await refreshRecommendationsAfterPlayback(req.user.id);
+      return res.json(result.progress);
+    }
     return res.status(409).json({ error: 'Прогресс уже обновлён в другой сессии', progress: result.conflict });
   } catch (err) {
     console.error('[Phantom] progress write:', err.message);
@@ -1254,6 +1268,7 @@ router.post('/jellyfin/session/stop', requireJellyfinAccess, async (req, res) =>
       positionSeconds: data.position, durationSeconds: data.duration, reason: req.body.reason, eventSequence: data.eventSequence, eventId: data.eventId,
     });
     if (!result) return res.status(404).json({ error: 'Playback session не найдена' });
+    if (data.position > 5 || req.body.reason === 'ended') await refreshRecommendationsAfterPlayback(req.user.id);
     res.json({ ok: true, ...result });
   } catch (err) {
     console.error('[Playback] STOP failed:', err.message);

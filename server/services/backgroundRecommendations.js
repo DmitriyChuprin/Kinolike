@@ -6,8 +6,29 @@ const { build_user_profile, generate_recommendations } = require('./personalReco
 const config = require('./recommendationConfig');
 const tasteProfile = require('./tasteProfile');
 const recommendationHistory = require('./recommendationHistory');
+const db = require('../db/database');
 const pendingJobs = new Map();
 const runningJobs = new Set();
+const retryAfter = new Map();
+
+async function loadPlaybackHistory(userId) {
+  const { rows } = await db.query(`
+    SELECT DISTINCT ON (history.tmdb_id, history.media_type)
+      history.tmdb_id, history.media_type, history.completed, mm.data AS details
+    FROM (
+      SELECT tmdb_id, media_type, completed_at IS NOT NULL AS completed, updated_at
+      FROM phantom_watch_positions
+      WHERE user_id=$1 AND (position_seconds > 5 OR completed_at IS NOT NULL)
+      UNION ALL
+      SELECT tmdb_id, media_type,
+        duration_seconds > 0 AND position_seconds >= duration_seconds * .95 AS completed, updated_at
+      FROM jellyfin_watch_positions
+      WHERE user_id=$1 AND position_seconds > 5
+    ) history
+    LEFT JOIN media_metadata mm ON mm.tmdb_id=history.tmdb_id AND mm.media_type=history.media_type
+    ORDER BY history.tmdb_id, history.media_type, history.completed DESC, history.updated_at DESC`, [userId]);
+  return rows;
+}
 
 async function mapWithLimit(items, limit, fn) {
   const results = []; let next = 0;
@@ -60,23 +81,35 @@ async function generate_candidates(profile, excluded) {
   return [...found.values()].slice(0, config.CANDIDATE_LIMIT);
 }
 async function generateForUser(userId) {
-  if (runningJobs.has(userId)) return [];
+  if (runningJobs.has(userId) || Date.now() < (retryAfter.get(userId) || 0)) return [];
   runningJobs.add(userId);
   try {
-    const all = await ListItemModel.findAllWithMetadata(userId);
+    const [all, playback] = await Promise.all([ListItemModel.findAllWithMetadata(userId), loadPlaybackHistory(userId)]);
     const watched = all.filter(item => item.status === 'watched' && ['movie', 'tv'].includes(item.media_type));
+    const watchedKeys = new Set(watched.map(item => `${item.media_type}:${item.tmdb_id}`));
+    for (const item of playback) {
+      const key = `${item.media_type}:${item.tmdb_id}`;
+      if (item.completed && item.details && !watchedKeys.has(key)) {
+        // Completion is a weak positive signal; explicit ratings always win.
+        watched.push({ ...item, rating: 6 });
+        watchedKeys.add(key);
+      }
+    }
     const profile = build_user_profile(watched);
-    if (!profile.isSufficient) { await RecommendationModel.clearCache(userId); return []; }
-    const candidates = await generate_candidates(profile, new Set(all.map(item => `${item.media_type}:${Number(item.tmdb_id)}`)));
+    const excluded = new Set([...all, ...playback].map(item => `${item.media_type}:${Number(item.tmdb_id)}`));
+    const candidates = await generate_candidates(profile, excluded);
     const details = await mapWithLimit(candidates, 4, item => (item.media_type === 'tv' ? tmdb.getTvDetails : tmdb.getMovieDetails)(item.id)
       .then(details => ({ ...details, media_type: item.media_type })).catch(() => null));
     const [preferences, feedbackSignals] = await Promise.all([tasteProfile.getPreferences(userId), recommendationHistory.getFeedbackSignals(userId)]);
     const { recommendations } = generate_recommendations({ watched, candidates: details, context: { preferences, feedbackSignals } });
+    if (!recommendations.length) { retryAfter.set(userId, Date.now() + 5 * 60_000); return []; }
+    retryAfter.delete(userId);
     await RecommendationModel.save(userId, recommendations, Number(process.env.RECOMMENDATIONS_CACHE_TTL) || 24);
     return recommendations;
   } finally { runningJobs.delete(userId); }
 }
 function scheduleGeneration(userId) {
+  retryAfter.delete(userId);
   if (pendingJobs.has(userId)) clearTimeout(pendingJobs.get(userId));
   const timer = setTimeout(() => { pendingJobs.delete(userId); generateForUser(userId).catch(err => console.error('[Recommendations]', err.message)); }, Number(process.env.RECOMMENDATIONS_DEBOUNCE_MS) || 1500);
   // The HTTP server keeps production alive; a pending debounce alone should
@@ -84,4 +117,4 @@ function scheduleGeneration(userId) {
   timer.unref?.();
   pendingJobs.set(userId, timer);
 }
-module.exports = { scheduleGeneration, generateForUser, generate_candidates, runningJobs };
+module.exports = { scheduleGeneration, generateForUser, generate_candidates, loadPlaybackHistory, runningJobs, retryAfter };

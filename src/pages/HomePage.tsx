@@ -214,7 +214,23 @@ export function HomePage() {
       setContinueLoading(false);
       return () => { cancelled = true; };
     }
-    void api.recommendations.get().then(recs => { if (!cancelled) setRecommended(recs.recommendations?.map(recommendationToMovie).filter((item) => item.mediaType === 'movie').slice(0, 10) || []); }).catch(() => {});
+    setRecommended([]);
+    let recommendationTimer: number | undefined;
+    const loadRecommendations = (attempt = 0) => {
+      void api.recommendations.get(false, 'home').then(recs => {
+        if (cancelled) return;
+        const seen = new Set<string>();
+        const items = (recs.recommendations || []).map(recommendationToMovie).filter(item => {
+          const key = `${item.mediaType}:${item.id}`;
+          if (item.id <= 0 || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        }).slice(0, 20);
+        setRecommended(items);
+        if (recs.pending && attempt < 6) recommendationTimer = window.setTimeout(() => loadRecommendations(attempt + 1), 5000);
+      }).catch(() => { if (!cancelled) setRecommended([]); });
+    };
+    loadRecommendations();
     void api.lists.get('want_to_watch', { compact: 1 }).then(data => { if (!cancelled) setWant(data.items.map(listItemToMovie).slice(0, 10)); }).catch(() => {});
     void api.home.newEpisodes().then(data => { if (!cancelled) setNewEpisodes(Array.isArray(data.items) ? data.items : []); }).catch(() => { if (!cancelled) setNewEpisodes([]); });
     setContinueLoading(true);
@@ -224,7 +240,7 @@ export function HomePage() {
       }));
       if (!cancelled) setContinueWatching(resolved.filter((item): item is ContinueItem => item !== null));
     }).catch(() => { if (!cancelled) setContinueWatching([]); }).finally(() => { if (!cancelled) setContinueLoading(false); });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; window.clearTimeout(recommendationTimer); };
   }, [user, retry]);
 
   if (error) return <div className="empty-page glass-panel"><span className="empty-icon">!</span><h2>Каталог временно недоступен</h2><p>{error}</p><button className="secondary-button" onClick={() => setRetry(value => value + 1)}>Повторить</button></div>;
@@ -236,7 +252,7 @@ export function HomePage() {
     </div>
     {user && <ContinueWatching items={continueWatching} loading={continueLoading} onRemove={(item) => void removeContinue(item)} onPlay={playContinue} openingKey={openingKey} />}
     {user && <NewEpisodes items={newEpisodes} onPlay={playNewEpisode} openingKey={openingKey} />}
-    {user && recommended.length > 0 && <MovieRow title="Рекомендации для вас" movies={recommended} action="Смотреть все" actionTo="/recommendations" showActions={false} />}
+    {user && recommended.length > 0 && <MovieRow title="Для вас" movies={recommended} action="Смотреть все" actionTo="/recommendations" className="for-you-row" trackLabel="Фильмы и сериалы: Для вас" showActions={false} cardFooter={movie => <p className="for-you-reason">{movie.recommendationReason || 'Подобрано с учётом ваших предпочтений.'}</p>} />}
     {user && <Link className="today-cta glass-panel" to="/recommendations?today=1"><span className="prompt-orb">✦</span><span><small>ПЕРСОНАЛЬНЫЙ ПОДБОР</small><strong>Что посмотреть сегодня?</strong><em>Опишите настроение — KinoLike предложит пять сильных вариантов</em></span><b>Подобрать →</b></Link>}
     {want.length > 0 && <MovieRow title="Из вашего списка" movies={want} action="Весь список" actionTo="/want" showActions={false} />}
     <section className="streaming-trending movie-row" aria-label="Что смотрят сейчас">

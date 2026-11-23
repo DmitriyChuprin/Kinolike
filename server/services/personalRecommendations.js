@@ -278,7 +278,7 @@ function calculate_movie_score(candidateInput, profile, context = {}) {
   component.positive_similarity = roundScore(highSimilarity * 100);
   component.negative_similarity = roundScore(lowSimilarity * 100);
 
-  const weights = { ...config.PERSONAL_RECOMMENDATION_WEIGHTS };
+  const weights = { ...(context.coldStart ? config.PERSONAL_COLD_START_WEIGHTS : config.PERSONAL_RECOMMENDATION_WEIGHTS) };
   if (context.prefer_hidden_gems) {
     weights.mainstream_score *= 0.20;
     weights.imdb_vote_confidence *= 0.10;
@@ -382,19 +382,34 @@ function apply_diversity(scored, limit = config.RESULT_LIMIT, context = {}) {
 
 function generate_recommendations({ watched, candidates, limit = config.RESULT_LIMIT, context = {} }) {
   const profile = build_user_profile(watched);
-  if (!profile.isSufficient) return { profile, recommendations: [] };
+  const rankingContext = { ...context, coldStart: !profile.isSufficient };
   // TMDB ids may overlap between movie and tv namespaces.
   const seen = new Set(watched.map(item => `${item.media_type || 'movie'}:${Number(item.tmdb_id || item.details?.id)}`));
-  const scored = candidates.map(normalizeCandidate).filter(candidate => candidate.movie_id && candidate.genres.size && candidate_passes_thresholds(candidate, context) && matches_manual_preferences(candidate, context.preferences))
-    .filter(candidate => !context.feedbackSignals?.blockedIds?.has(`${candidate.media_type}:${candidate.movie_id}`))
+  const scored = candidates.map(normalizeCandidate).filter(candidate => candidate.movie_id && candidate.genres.size && candidate_passes_thresholds(candidate, rankingContext) && matches_manual_preferences(candidate, rankingContext.preferences))
+    .filter(candidate => !rankingContext.feedbackSignals?.blockedIds?.has(`${candidate.media_type}:${candidate.movie_id}`))
     .filter(candidate => {
       const key = `${candidate.media_type || 'movie'}:${candidate.movie_id}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     })
-    .map(candidate => ({ ...calculate_movie_score(candidate, profile, context), ...reason_for(candidate, profile) }));
-  const recommendations = apply_diversity(scored, limit, context).map(item => ({
+    .map(candidate => ({ ...calculate_movie_score(candidate, profile, rankingContext), ...(rankingContext.coldStart
+      ? { reason: 'Популярное кино и сериалы с высокими оценками зрителей.', matched_movies: [], structured_reasons: { tasteSignals: ['popular_quality'] } }
+      : reason_for(candidate, profile)) }));
+  const selected = apply_diversity(scored, limit, rankingContext);
+  const selectedKeys = new Set(selected.map(item => `${item.candidate.media_type}:${item.candidate.movie_id}`));
+  for (const mediaType of ['movie', 'tv']) {
+    if (selected.some(item => item.candidate.media_type === mediaType)) continue;
+    const alternative = scored.filter(item => item.candidate.media_type === mediaType)
+      .sort((a, b) => b.score - a.score)
+      .find(item => !selectedKeys.has(`${item.candidate.media_type}:${item.candidate.movie_id}`));
+    if (alternative) {
+      if (selected.length >= limit) selected.pop();
+      selected.push(alternative);
+      selectedKeys.add(`${alternative.candidate.media_type}:${alternative.candidate.movie_id}`);
+    }
+  }
+  const recommendations = selected.map(item => ({
     tmdb_id: item.candidate.movie_id,
     movie_id: item.candidate.movie_id,
     media_type: item.candidate.media_type || 'movie',

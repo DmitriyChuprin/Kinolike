@@ -239,7 +239,7 @@ export const api = {
     unavailable: (type: MediaType, tmdbId: number, trailer: Pick<Trailer, 'source' | 'videoId'>) => request<{ found: boolean; trailer: Trailer | null }>(`/api/trailers/${type}/${tmdbId}/unavailable`, { method: 'POST', body: JSON.stringify(trailer) }),
   },
   recommendations: {
-    get: (refresh = false) => request<{ recommendations: (Json & { tmdb_id: number; media_type: MediaType })[]; pending?: boolean }>(`/api/recommendations${refresh ? '?refresh=true' : ''}`),
+    get: (refresh = false, surface?: 'home') => request<{ recommendations: (Json & { tmdb_id: number; media_type: MediaType })[]; pending?: boolean }>(`/api/recommendations${queryString({ refresh: refresh ? 'true' : undefined, surface })}`),
     generate: () => request<{ recommendations: Json[] }>('/api/recommendations/generate', { method: 'POST' }),
     custom: (query: string) => request<{ recommendations: (Json & { tmdb_id: number; media_type: MediaType })[] }>('/api/recommendations/search', { method: 'POST', body: JSON.stringify({ query }) }),
     genres: () => request<{ collections: { key: string; title: string; media_type: MediaType; items: TmdbItem[] }[] }>('/api/recommendations/genres'),

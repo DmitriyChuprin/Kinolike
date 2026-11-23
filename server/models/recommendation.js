@@ -18,7 +18,22 @@ const RecommendationModel = {
            WHERE ul.user_id = r.user_id
              AND ul.tmdb_id = r.tmdb_id
              AND ul.media_type = r.media_type
-             AND ul.status = 'not_interested'
+             AND ul.status IN ('watched', 'not_interested', 'want_to_watch')
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM phantom_watch_positions p
+           WHERE p.user_id=r.user_id AND p.tmdb_id=r.tmdb_id AND p.media_type=r.media_type
+             AND (p.position_seconds > 5 OR p.completed_at IS NOT NULL)
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM jellyfin_watch_positions j
+           WHERE j.user_id=r.user_id AND j.tmdb_id=r.tmdb_id AND j.media_type=r.media_type
+             AND j.position_seconds > 5
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM recommendation_feedback rf
+           WHERE rf.user_id=r.user_id AND rf.tmdb_id=r.tmdb_id AND rf.media_type=r.media_type
+             AND rf.action IN ('hide', 'not_interested')
          )
        ORDER BY r.score DESC`,
       [userId]

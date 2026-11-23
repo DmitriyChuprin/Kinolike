@@ -1,6 +1,8 @@
 const express = require('express');
 const { authMiddleware } = require('../middleware/auth');
 const service = require('../services/tasteProfile');
+const RecommendationModel = require('../models/recommendation');
+const { scheduleGeneration } = require('../services/backgroundRecommendations');
 
 const router = express.Router();
 router.use(authMiddleware);
@@ -11,7 +13,12 @@ router.get('/', async (req, res) => {
 });
 
 router.put('/preferences', async (req, res) => {
-  try { res.json({ preferences: await service.savePreferences(req.user.id, req.body || {}) }); }
+  try {
+    const preferences = await service.savePreferences(req.user.id, req.body || {});
+    await RecommendationModel.clearCache(req.user.id);
+    scheduleGeneration(req.user.id);
+    res.json({ preferences });
+  }
   catch (error) { res.status(400).json({ error: error.message || 'Некорректные настройки' }); }
 });
 

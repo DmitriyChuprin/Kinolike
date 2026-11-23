@@ -3,6 +3,7 @@ const router = express.Router();
 const ListItemModel = require('../models/listItem');
 const { authMiddleware } = require('../middleware/auth');
 const { scheduleGeneration } = require('../services/backgroundRecommendations');
+const RecommendationModel = require('../models/recommendation');
 const tmdbService = require('../services/tmdb');
 const tasteProfile = require('../services/tasteProfile');
 const db = require('../db/database');
@@ -86,6 +87,7 @@ router.post('/', async (req, res) => {
       await ListItemModel.update(existing.id, { status: status || 'want_to_watch' });
       const updated = await ListItemModel.findById(existing.id);
       ensureMetadata(tmdb_id, media_type);
+      await RecommendationModel.clearCache(req.user.id);
       scheduleGeneration(req.user.id);
       await tasteProfile.invalidate(req.user.id);
       return res.json({ item: updated });
@@ -94,9 +96,11 @@ router.post('/', async (req, res) => {
     const result = await ListItemModel.create(req.user.id, { tmdb_id, media_type, status });
     const item = await ListItemModel.findById(result.lastInsertRowid);
 
-    res.json({ item });
     ensureMetadata(tmdb_id, media_type);
+    await RecommendationModel.clearCache(req.user.id);
+    scheduleGeneration(req.user.id);
     await tasteProfile.invalidate(req.user.id);
+    res.json({ item });
   } catch (err) {
     console.error('Ошибка добавления в список:', err);
     res.status(500).json({ error: 'Ошибка сервера' });
@@ -119,6 +123,7 @@ router.put('/:id', async (req, res) => {
 
     // Если изменилась оценка или статус — запускаем фоновую генерацию рекомендаций
     if (rating !== undefined || status !== undefined) {
+      await RecommendationModel.clearCache(req.user.id);
       scheduleGeneration(req.user.id);
       await tasteProfile.invalidate(req.user.id);
       if (status === 'watched' || rating !== undefined) await db.query(`UPDATE recommendation_events SET watched_at=COALESCE(watched_at,NOW()), watched_rating=COALESCE($1,watched_rating) WHERE user_id=$2 AND tmdb_id=$3 AND media_type=$4`, [rating ?? null, req.user.id, item.tmdb_id, item.media_type]);
@@ -141,6 +146,7 @@ router.delete('/:id', async (req, res) => {
     }
 
     await ListItemModel.delete(req.params.id);
+    await RecommendationModel.clearCache(req.user.id);
     scheduleGeneration(req.user.id);
     await tasteProfile.invalidate(req.user.id);
 
@@ -174,6 +180,7 @@ router.post('/import', async (req, res) => {
     }
 
     await ListItemModel.importAll(req.user.id, items);
+    await RecommendationModel.clearCache(req.user.id);
     scheduleGeneration(req.user.id);
     await tasteProfile.invalidate(req.user.id);
 

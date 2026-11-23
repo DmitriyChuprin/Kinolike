@@ -36,6 +36,13 @@ module.exports = {
     freshness_score: 0.00,
     negative_similarity: -0.08,
   },
+  PERSONAL_COLD_START_WEIGHTS: {
+    mainstream_score: 0.25,
+    vote_confidence: 0.15,
+    quality_score: 0.25,
+    imdb_quality_score: 0.25,
+    imdb_vote_confidence: 0.10,
+  },
 
   // AI Search scoring weights (must sum to ~1.0)
   AI_SEARCH_WEIGHTS: {
