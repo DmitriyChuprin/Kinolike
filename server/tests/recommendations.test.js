@@ -172,7 +172,7 @@ function ratedMovie(overrides = {}) {
   const candidates = [makeMovie({ id: 200 })];
   const result = generate_recommendations({ watched, candidates });
   assert.strictEqual(result.recommendations.length, 1, 'quality fallback should serve new users');
-  assert.match(result.recommendations[0].reason, /высокими оценками/);
+  assert.match(result.recommendations[0].reason, /Высокие оценки зрителей/);
   console.log('✓ generate_recommendations: insufficient ratings use quality fallback');
 }
 

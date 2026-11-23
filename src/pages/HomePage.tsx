@@ -252,7 +252,7 @@ export function HomePage() {
     </div>
     {user && <ContinueWatching items={continueWatching} loading={continueLoading} onRemove={(item) => void removeContinue(item)} onPlay={playContinue} openingKey={openingKey} />}
     {user && <NewEpisodes items={newEpisodes} onPlay={playNewEpisode} openingKey={openingKey} />}
-    {user && recommended.length > 0 && <MovieRow title="Для вас" movies={recommended} action="Смотреть все" actionTo="/recommendations" className="for-you-row" trackLabel="Фильмы и сериалы: Для вас" showActions={false} cardFooter={movie => <p className="for-you-reason">{movie.recommendationReason || 'Подобрано с учётом ваших предпочтений.'}</p>} />}
+    {user && recommended.length > 0 && <MovieRow title="Для вас" movies={recommended} action="Смотреть все" actionTo="/recommendations" className="for-you-row" trackLabel="Фильмы и сериалы: Для вас" showActions={false} cardFooter={movie => <p className="for-you-reason">{movie.recommendationReason || 'Рекомендуем посмотреть'}</p>} />}
     {user && <Link className="today-cta glass-panel" to="/recommendations?today=1"><span className="prompt-orb">✦</span><span><small>ПЕРСОНАЛЬНЫЙ ПОДБОР</small><strong>Что посмотреть сегодня?</strong><em>Опишите настроение — KinoLike предложит пять сильных вариантов</em></span><b>Подобрать →</b></Link>}
     {want.length > 0 && <MovieRow title="Из вашего списка" movies={want} action="Весь список" actionTo="/want" showActions={false} />}
     <section className="streaming-trending movie-row" aria-label="Что смотрят сейчас">

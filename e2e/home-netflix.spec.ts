@@ -33,9 +33,9 @@ async function mockHome(page: Page, options: { empty?: boolean; fail?: boolean; 
     if (path === '/api/tmdb/genres') return response({ movie: [], tv: [] });
     if (path === '/api/trending/streaming') return response({ service: 'kion', items: [] });
     if (path === '/api/recommendations') return options.recommendationsFail ? response({ error: 'Недоступно' }, 503) : response({ recommendations: options.forYou ? [
-      { tmdb_id: 872585, media_type: 'movie', title: 'Оппенгеймер', release_date: '2023-07-19', genres: [{ id: 18, name: 'Драма' }], vote_average: 8.1, poster_path: '/oppenheimer.jpg', reason: 'Похоже на понравившиеся вам драмы.' },
-      { tmdb_id: 1399, media_type: 'tv', title: 'Игра престолов', first_air_date: '2011-04-17', genres: [{ id: 18, name: 'Драма' }], vote_average: 8.4, poster_path: '/thrones.jpg', reason: 'Похоже на понравившиеся вам сериалы.' },
-      { tmdb_id: 438631, media_type: 'movie', title: 'Дюна', release_date: '2021-09-15', genres: [{ id: 878, name: 'Фантастика' }], vote_average: 7.8, poster_path: '/dune.jpg', reason: 'Похоже на любимую фантастику.' },
+      { tmdb_id: 872585, media_type: 'movie', title: 'Оппенгеймер', release_date: '2023-07-19', genres: [{ id: 18, name: 'Драма' }], vote_average: 8.1, vote_count: 5000, poster_path: '/oppenheimer.jpg', reason: 'Высокие оценки зрителей.' },
+      { tmdb_id: 1399, media_type: 'tv', title: 'Игра престолов', first_air_date: '2011-04-17', genres: [{ id: 18, name: 'Драма' }], vote_average: 8.4, poster_path: '/thrones.jpg', reason: 'Рекомендуем посмотреть' },
+      { tmdb_id: 438631, media_type: 'movie', title: 'Дюна', release_date: '2021-09-15', genres: [{ id: 878, name: 'Фантастика' }], vote_average: 7.8, poster_path: '/dune.jpg', reason: 'Рекомендуем посмотреть' },
     ] : [] });
     if (path === '/api/lists') return response({ items: [] });
     if (path === '/api/streaming/progress/continue') return response({ items: options.continueItem ? [{ tmdbId: 1399, mediaType: 'tv', season: 2, episode: 3, position: 1200, duration: 3600, translationId: 'voice-1', updatedAt: '2026-11-15T00:00:00Z', source: 'phantom' }] : [] });
@@ -80,7 +80,8 @@ test('For You shows movie and series metadata, reasons, and mobile carousel with
   await expect(row).toBeVisible();
   await expect(row.getByRole('link', { name: /Оппенгеймер/ })).toHaveAttribute('href', '/movie/872585');
   await expect(row.getByRole('link', { name: /Игра престолов/ })).toHaveAttribute('href', '/tv/1399');
-  await expect(row.getByText('Похоже на понравившиеся вам драмы.')).toBeVisible();
+  await expect(row.getByText('Высокие оценки зрителей.')).toBeVisible();
+  await expect(row.getByText('Рекомендуем посмотреть').first()).toBeVisible();
   await expect(row.getByText('Драма').first()).toBeVisible();
   await expect(row.getByText('2023')).toBeVisible();
   await page.screenshot({ path: 'screenshots/kl-08-desktop.png', fullPage: true });

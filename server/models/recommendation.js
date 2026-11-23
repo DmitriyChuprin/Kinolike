@@ -1,4 +1,5 @@
 const db = require('../db/database');
+const config = require('../services/recommendationConfig');
 
 const RecommendationModel = {
   async getCached(userId) {
@@ -13,6 +14,7 @@ const RecommendationModel = {
        FROM recommendations r
        LEFT JOIN media_metadata mm ON mm.tmdb_id = r.tmdb_id AND mm.media_type = r.media_type
        WHERE r.user_id = $1 AND r.expires_at > NOW()
+         AND r.structured_reasons->>'evidenceVersion' = $2
          AND NOT EXISTS (
            SELECT 1 FROM user_lists ul
            WHERE ul.user_id = r.user_id
@@ -36,7 +38,7 @@ const RecommendationModel = {
              AND rf.action IN ('hide', 'not_interested')
          )
        ORDER BY r.score DESC`,
-      [userId]
+      [userId, String(config.REASON_EVIDENCE_VERSION)]
     );
     return rows;
   },

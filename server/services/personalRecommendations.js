@@ -310,41 +310,59 @@ function matches_manual_preferences(candidate, preferences = {}) {
   return true;
 }
 
-function reason_for(candidate, profile) {
-  const matches = profile.ratedMovies.filter(movie => config.RATING_WEIGHTS[movie.rating] >= 2)
-    .map(movie => ({ movie, similarity: calculate_similarity(candidate, movie) })).filter(item => item.similarity > 0).sort((a, b) => b.similarity - a.similarity).slice(0, 3);
-  const sharedGenres = new Set();
-  const sharedKeywords = new Set();
+function reason_for(candidateInput, profile, { coldStart = false, components = null } = {}) {
+  const candidate = normalizeCandidate(candidateInput);
+  const highRated = coldStart ? [] : profile.ratedMovies.filter(movie => config.RATING_WEIGHTS[movie.rating] >= 3);
+  const lowRated = coldStart ? [] : profile.ratedMovies.filter(movie => config.RATING_WEIGHTS[movie.rating] < 0);
+  const lowSimilarity = lowRated.length
+    ? lowRated.reduce((sum, movie) => sum + calculate_similarity(candidate, movie), 0) / lowRated.length : 0;
+  const matches = highRated.map(movie => ({ movie, similarity: calculate_similarity(candidate, movie) }))
+    .filter(item => item.similarity >= config.MIN_REASON_SIMILARITY && item.similarity > lowSimilarity
+      && ['genres', 'directors', 'actors', 'keywords', 'overview'].some(feature => intersection(candidate[feature], item.movie[feature]).length > 0))
+    .sort((a, b) => b.similarity - a.similarity).slice(0, 3);
+  const favoriteGenres = coldStart ? [] : [...candidate.genres]
+    .filter(genre => (profile.features.genres.get(genre) || 0) >= config.MIN_REASON_GENRE_PREFERENCE)
+    .map(genre => candidate.genreNames.get(genre) || profile.names?.genres?.get(genre) || genre).slice(0, 2);
+  const highRating = candidate.vote_average >= config.MIN_REASON_TMDB_RATING
+    && candidate.vote_count >= config.MIN_REASON_TMDB_VOTES;
+  const popular = candidate.popularity >= config.MIN_REASON_POPULARITY
+    && (components == null || components.mainstream_score > 0);
+  const matched_movies = matches.map(({ movie }) => ({ movie_id: movie.movie_id, title: movie.title, rating: movie.rating }));
   const sharedDirectors = new Set();
   const sharedActors = new Set();
-  for (const item of matches) {
-    for (const key of intersection(candidate.genres, item.movie.genres)) sharedGenres.add(candidate.genreNames.get(key) || key);
-    for (const key of intersection(candidate.keywords, item.movie.keywords)) {
-      const name = candidate.keywordNames.get(key) || profile.names?.keywords?.get(key) || key;
-      sharedKeywords.add(name);
-    }
-    for (const key of intersection(candidate.directors, item.movie.directors)) sharedDirectors.add(candidate.directorNames.get(key) || key);
-    for (const key of intersection(candidate.actors, item.movie.actors)) sharedActors.add(candidate.actorNames.get(key) || key);
+  for (const { movie } of matches) {
+    for (const key of intersection(candidate.directors, movie.directors)) sharedDirectors.add(candidate.directorNames.get(key) || key);
+    for (const key of intersection(candidate.actors, movie.actors)) sharedActors.add(candidate.actorNames.get(key) || key);
   }
-  const matched_movies = matches.map(({ movie }) => ({ movie_id: movie.movie_id, title: movie.title, rating: movie.rating }));
-  const titles = matched_movies.map(movie => `«${movie.title}» (${movie.rating}/10)`).join(', ');
-  const parts = [];
-  if ([...sharedGenres].length) parts.push(`жанры: ${[...sharedGenres].slice(0, 3).join(', ')}`);
-  if ([...sharedKeywords].length) parts.push(`тематика: ${[...sharedKeywords].slice(0, 3).join(', ')}`);
-  if ([...sharedDirectors].length) parts.push(`режиссёр: ${[...sharedDirectors].slice(0, 2).join(', ')}`);
-  if ([...sharedActors].length) parts.push(`актёры: ${[...sharedActors].slice(0, 2).join(', ')}`);
+  const reasons = [];
+  const tasteSignals = [];
+  if (matched_movies.length) {
+    reasons.push(`Похоже на понравившиеся вам фильмы и сериалы: ${matched_movies.map(movie => `«${movie.title}» (${movie.rating}/10)`).join(', ')}`);
+    tasteSignals.push('similar_to_high_rated');
+  }
+  if (favoriteGenres.length) {
+    reasons.push(`В вашем любимом жанре: ${favoriteGenres.join(', ')}`);
+    tasteSignals.push('favorite_genre');
+  }
+  if (highRating) {
+    reasons.push('Высокие оценки зрителей');
+    tasteSignals.push('high_tmdb_rating');
+  }
+  if (popular) {
+    reasons.push('Популярно среди зрителей');
+    tasteSignals.push('tmdb_popularity');
+  }
   return {
     matched_movies,
     structured_reasons: {
-      genres: [...sharedGenres].slice(0, 3),
+      evidenceVersion: config.REASON_EVIDENCE_VERSION,
+      genres: favoriteGenres,
       similarTo: matched_movies,
       directors: [...sharedDirectors].slice(0, 2),
       actors: [...sharedActors].slice(0, 3),
-      tasteSignals: matched_movies.length ? ['similar_to_high_rated'] : [],
+      tasteSignals,
     },
-    reason: titles
-      ? `Похож на ${titles}${parts.length ? `. Совпадают ${parts.join('; ')}.` : '.'}`
-      : 'Соответствует вашему профилю вкуса по доступным данным TMDB.',
+    reason: reasons.length ? `${reasons.join('. ')}.` : 'Рекомендуем посмотреть',
   };
 }
 
@@ -393,9 +411,10 @@ function generate_recommendations({ watched, candidates, limit = config.RESULT_L
       seen.add(key);
       return true;
     })
-    .map(candidate => ({ ...calculate_movie_score(candidate, profile, rankingContext), ...(rankingContext.coldStart
-      ? { reason: 'Популярное кино и сериалы с высокими оценками зрителей.', matched_movies: [], structured_reasons: { tasteSignals: ['popular_quality'] } }
-      : reason_for(candidate, profile)) }));
+    .map(candidate => {
+      const scored = calculate_movie_score(candidate, profile, rankingContext);
+      return { ...scored, ...reason_for(candidate, profile, { coldStart: rankingContext.coldStart, components: scored.components }) };
+    });
   const selected = apply_diversity(scored, limit, rankingContext);
   const selectedKeys = new Set(selected.map(item => `${item.candidate.media_type}:${item.candidate.movie_id}`));
   for (const mediaType of ['movie', 'tv']) {
