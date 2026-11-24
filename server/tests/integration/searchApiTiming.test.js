@@ -1,0 +1,87 @@
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const { performance } = require('node:perf_hooks');
+const express = require('express');
+const fetch = require('node-fetch');
+const db = require('../../db/database');
+const tmdb = require('../../services/tmdb');
+
+const expected = {
+  PGHOST: '127.0.0.1', PGPORT: '55432', PGDATABASE: 'kinolike_integration',
+  PGUSER: 'kinolike_test', PGPASSWORD: 'kinolike_test_only',
+};
+if (process.env.KINOLIKE_PG_INTEGRATION !== '1' || Object.entries(expected).some(([key, value]) => process.env[key] !== value)) {
+  throw new Error('Refusing search API timing test outside the isolated PostgreSQL instance.');
+}
+
+function hash(params) {
+  const ordered = Object.keys(params).sort().reduce((value, key) => ({ ...value, [key]: params[key] }), {});
+  return crypto.createHash('md5').update(JSON.stringify(ordered)).digest('hex');
+}
+
+function percentile(values, fraction) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.ceil(sorted.length * fraction) - 1].toFixed(1);
+}
+
+async function run() {
+  const id = 939999;
+  const keys = new Map();
+  let server;
+  let upstreamCalls = 0;
+  const cold = [];
+  const warm = [];
+  try {
+    await db.initSchema();
+    await db.query('INSERT INTO media_metadata(tmdb_id,media_type,title,release_year,data) VALUES($1,$2,$3,$4,$5)',
+      [id, 'movie', 'Матрица', 1999, JSON.stringify({ id, title: 'Матрица', release_date: '1999-03-31' })]);
+    tmdb.__test.setTransport(async (endpoint, params) => {
+      upstreamCalls += 1;
+      await new Promise(resolve => setTimeout(resolve, 30));
+      const response = { results: endpoint === '/search/movie' && params.query === 'Матрица'
+        ? [{ id, title: 'Матрица', release_date: '1999-03-31' }] : [], total_pages: 1, total_results: 1 };
+      const paramsHash = hash({ language: 'ru-RU', ...params });
+      keys.set(`${endpoint}:${paramsHash}`, [endpoint, paramsHash]);
+      await db.query(`INSERT INTO tmdb_cache(endpoint,params_hash,response,expires_at)
+        VALUES($1,$2,$3,NOW() + INTERVAL '1 hour')
+        ON CONFLICT(endpoint,params_hash) DO UPDATE SET response=$3,expires_at=NOW() + INTERVAL '1 hour'`,
+      [endpoint, paramsHash, JSON.stringify(response)]);
+      return response;
+    });
+    const app = express();
+    app.use('/api/tmdb', require('../../routes/tmdb'));
+    server = await new Promise(resolve => {
+      const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
+    });
+    const url = `http://127.0.0.1:${server.address().port}/api/tmdb/search?query=${encodeURIComponent('Матрица 1999')}`;
+    const request = async () => {
+      const start = performance.now();
+      const response = await fetch(url);
+      assert.equal(response.status, 200);
+      const data = await response.json();
+      assert.deepEqual(data.results.map(item => item.id), [id]);
+      return performance.now() - start;
+    };
+    for (let index = 0; index < 8; index += 1) {
+      for (const [endpoint, paramsHash] of keys.values()) {
+        await db.query('DELETE FROM tmdb_cache WHERE endpoint=$1 AND params_hash=$2', [endpoint, paramsHash]);
+      }
+      const before = upstreamCalls;
+      cold.push(await request());
+      assert.equal(upstreamCalls - before, 3, 'cold inline-year API call has one literal and two year-filtered TMDB requests');
+      warm.push(await request());
+      assert.equal(upstreamCalls - before, 3, 'warm API call uses PostgreSQL TMDB cache');
+    }
+    console.log(`Search HTTP API, 8 cold/warm pairs, simulated 30ms TMDB transport: cold p50=${percentile(cold, 0.5)}ms p95=${percentile(cold, 0.95)}ms; warm p50=${percentile(warm, 0.5)}ms p95=${percentile(warm, 0.95)}ms`);
+  } finally {
+    tmdb.__test.setTransport(null);
+    if (server) await new Promise(resolve => server.close(resolve));
+    for (const [endpoint, paramsHash] of keys.values()) {
+      await db.query('DELETE FROM tmdb_cache WHERE endpoint=$1 AND params_hash=$2', [endpoint, paramsHash]);
+    }
+    await db.query('DELETE FROM media_metadata WHERE tmdb_id=$1', [id]);
+    await db.pool.end();
+  }
+}
+
+run().catch(error => { console.error(error); process.exitCode = 1; });

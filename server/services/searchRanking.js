@@ -30,6 +30,15 @@ function queryVariants(query) {
   return [...new Set(variants.filter(item => item.length >= 2))];
 }
 
+function titleAndYear(query) {
+  const match = String(query || '').trim().match(/^(\S(?:.*\S)?)\s+([12]\d{3})$/);
+  if (!match) return null;
+  const year = Number(match[2]);
+  // A future number such as "Blade Runner 2049" is part of the title.
+  if (year < 1888 || year > new Date().getUTCFullYear() + 1) return null;
+  return { title: match[1].trim(), year: String(year) };
+}
+
 function editDistanceAtMostTwo(left, right) {
   if (Math.abs(left.length - right.length) > 2) return 3;
   let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
@@ -76,4 +85,4 @@ function rankResults(items, query) {
     .map(entry => entry.item);
 }
 
-module.exports = { normalize, queryVariants, relevance, rankResults };
+module.exports = { normalize, queryVariants, titleAndYear, relevance, rankResults };

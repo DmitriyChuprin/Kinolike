@@ -1,12 +1,16 @@
 const assert = require('node:assert/strict');
 const { createCatalogService } = require('../services/catalog');
-const { normalize, queryVariants, rankResults } = require('../services/searchRanking');
+const { normalize, queryVariants, titleAndYear, rankResults } = require('../services/searchRanking');
 
 async function run() {
   assert.equal(normalize('  Ёжик: В ТУМАНЕ! '), 'ежик в тумане');
   assert.ok(queryVariants('brat').includes('брат'));
   assert.ok(queryVariants('bynt') .includes('инте'));
   assert.ok(queryVariants('интерстеллар').includes('interstellar'));
+  assert.deepEqual(titleAndYear(' Матрица 1999 '), { title: 'Матрица', year: '1999' });
+  assert.equal(titleAndYear('2012'), null);
+  assert.equal(titleAndYear('1917'), null);
+  assert.equal(titleAndYear('Бегущий по лезвию 2049'), null);
 
   const ranked = rankResults([
     { id: 2, media_type: 'movie', title: 'Братство', popularity: 200 },
@@ -15,6 +19,16 @@ async function run() {
     { id: 1, media_type: 'tv', name: 'Брат', popularity: 1 },
   ], 'Брат');
   assert.deepEqual(ranked.map(item => `${item.media_type}:${item.id}`), ['movie:1', 'tv:1', 'movie:2']);
+  const topFive = rankResults([
+    { id: 11, media_type: 'movie', title: 'Братство' },
+    { id: 12, media_type: 'movie', title: 'Брат' },
+    { id: 13, media_type: 'tv', name: 'Брат' },
+    { id: 14, media_type: 'movie', title: 'Мой брат' },
+    { id: 15, media_type: 'movie', title: 'Братец' },
+    { id: 12, media_type: 'movie', title: 'Брат' },
+  ], 'Брат').slice(0, 5);
+  assert.deepEqual(topFive.map(item => `${item.media_type}:${item.id}`),
+    ['movie:12', 'tv:13', 'movie:11', 'movie:15', 'movie:14'], 'exact titles lead the unique top five');
 
   const calls = [];
   const local = async (query, type) => {
@@ -46,6 +60,45 @@ async function run() {
   const degraded = createCatalogService(async () => { throw new Error('TMDB offline'); }, { searchLocal: async () => [{ id: 50, media_type: 'tv', name: 'Локальный сериал' }] });
   assert.equal((await degraded.search({ query: 'локальный' })).results[0].id, 50);
   await assert.rejects(createCatalogService(async () => { throw new Error('TMDB offline'); }).search({ query: 'unknown' }), /TMDB offline/);
+
+  const matrix = { id: 603, media_type: 'movie', title: 'Матрица', original_title: 'The Matrix', release_date: '1999-03-31' };
+  const yearCalls = [];
+  const yearSearch = createCatalogService(async (endpoint, params) => {
+    yearCalls.push({ endpoint, params });
+    return { results: params.query === 'Матрица' && params.primary_release_year === '1999' && endpoint === '/search/movie'
+      ? [matrix, { ...matrix, id: 604, release_date: '2000-01-01' }] : [], total_pages: 1, total_results: 2 };
+  }, { searchLocal: async (value, mediaType, releaseYear) => {
+    if (mediaType === 'tv' || (releaseYear && releaseYear !== '1999')) return [];
+    return value.toLocaleLowerCase().includes('матрица') ? [matrix] : [];
+  } });
+  const byTitleAndYear = await yearSearch.search({ query: 'Матрица 1999' });
+  assert.deepEqual(byTitleAndYear.results.map(item => item.id), [603], 'inline year finds and deduplicates matching release');
+  assert(yearCalls.some(call => call.endpoint === '/search/movie' && call.params.query === 'Матрица' && call.params.primary_release_year === '1999'));
+  assert(yearCalls.some(call => call.endpoint === '/search/tv' && call.params.query === 'Матрица' && call.params.first_air_date_year === '1999'));
+  assert.equal(yearCalls.length, 3, 'one literal and two year-filtered TMDB requests at most');
+  const sortedCalls = [];
+  const sortedSearch = createCatalogService(async (endpoint, params) => {
+    sortedCalls.push({ endpoint, params });
+    return { results: params.query === 'Матрица' && endpoint === '/search/movie' ? [matrix] : [], total_pages: 1, total_results: 1 };
+  });
+  assert.deepEqual((await sortedSearch.search({ query: 'Матрица 1999', sort: 'rating' })).results.map(item => item.id), [603]);
+  assert(sortedCalls.some(call => call.endpoint === '/search/movie' && call.params.query === 'Матрица' && call.params.primary_release_year === '1999'),
+    'global sorting searches TMDB by title and release year too');
+
+  const offlineYear = createCatalogService(async () => { throw new Error('TMDB offline'); }, {
+    searchLocal: async (value, _type, releaseYear) => value === 'матрица' && releaseYear === '1999' ? [matrix] : [],
+  });
+  assert.deepEqual((await offlineYear.search({ query: 'Матрица 1999' })).results.map(item => item.id), [603]);
+
+  for (const [title, release] of [['2012', '2009-11-13'], ['1917', '2019-12-25'], ['Бегущий по лезвию 2049', '2017-10-06'], ['Лето 1999', '2001-01-01']]) {
+    const titleCalls = [];
+    const numericTitle = createCatalogService(async (endpoint, params) => {
+      titleCalls.push({ endpoint, params });
+      return { results: [{ id: 800, media_type: 'movie', title, release_date: release }], total_pages: 1, total_results: 1 };
+    });
+    assert.equal((await numericTitle.search({ query: title })).results[0].title, title);
+    assert.deepEqual(titleCalls.map(call => [call.endpoint, call.params.query]), [['/search/multi', title]], `exact numeric title ${title} stays intact`);
+  }
   console.log('Smart search ranking, typo, transliteration, people, criteria, dedup and degradation: OK');
 }
 

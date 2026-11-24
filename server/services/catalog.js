@@ -2,7 +2,7 @@
 // set before sorting, then paginate it. Never return a silently truncated set.
 const MAX_SEARCH_PAGES = 50;
 const PAGE_SIZE = 20;
-const { queryVariants, rankResults, relevance } = require('./searchRanking');
+const { queryVariants, titleAndYear, rankResults, relevance } = require('./searchRanking');
 
 function badRequest(message, status = 400) {
   return Object.assign(new Error(message), { status });
@@ -12,38 +12,57 @@ function createCatalogService(tmdbRequest, { searchLocal = null } = {}) {
   const searches = new Map();
 
   async function fastSearch(query, type, page, year) {
-    const variants = queryVariants(query);
-    let local = [];
-    if (searchLocal && page === 1) {
+    const searchCached = async (title, releaseYear) => {
+      if (!searchLocal || page !== 1) return [];
+      const variants = queryVariants(title);
       for (const variant of variants) {
-        try { local = await searchLocal(variant, type, year); } catch (error) { console.warn('[Search] Local cache unavailable:', error.message); }
-        if (local.length) break;
+        try {
+          const found = (await searchLocal(variant, type, releaseYear))
+            .filter(item => relevance(item, variants) > 0);
+          if (found.length) return found;
+        } catch (error) { console.warn('[Search] Local cache unavailable:', error.message); }
       }
-    }
-    const types = type === 'multi' && year ? ['movie', 'tv'] : [type];
-    const queryTmdb = async value => {
+      return [];
+    };
+    const queryTmdb = async (value, releaseYear) => {
+      const types = type === 'multi' && releaseYear ? ['movie', 'tv'] : [type];
       const settled = await Promise.allSettled(types.map(async mediaType => {
         const params = { query: value, include_adult: false, page,
-          ...(year ? { [mediaType === 'tv' ? 'first_air_date_year' : 'primary_release_year']: year } : {}) };
+          ...(releaseYear ? { [mediaType === 'tv' ? 'first_air_date_year' : 'primary_release_year']: releaseYear } : {}) };
         const result = await tmdbRequest(`/search/${mediaType}`, params, { ttlHours: 1 });
         return { ...result, results: (result.results || []).map(item => ({ ...item, media_type: item.media_type || mediaType })) };
       }));
       const successful = settled.filter(result => result.status === 'fulfilled').map(result => result.value);
       return { successful, error: settled.find(result => result.status === 'rejected')?.reason };
     };
-    let remote = await queryTmdb(query);
-    if (!remote.successful.some(source => source.results.length) && !local.length && page === 1) {
+    let searchQuery = query;
+    let searchYear = year;
+    let local = await searchCached(query, year);
+    let remote = await queryTmdb(query, year);
+    const inlineYear = !year && type !== 'person' ? titleAndYear(query) : null;
+    const exactTitle = [...local, ...remote.successful.flatMap(source => source.results)]
+      .some(item => relevance(item, [query]) === 1000);
+    if (inlineYear && !exactTitle) {
+      searchQuery = inlineYear.title;
+      searchYear = inlineYear.year;
+      local = await searchCached(searchQuery, searchYear);
+      const byYear = await queryTmdb(searchQuery, searchYear);
+      if (byYear.successful.length || local.length) remote = byYear;
+    }
+    if (!inlineYear && !remote.successful.some(source => source.results.length) && !local.length && page === 1) {
       // At most two cached TMDB fallback queries; no LLM or unbounded variant expansion.
-      for (const variant of variants.slice(1, 3)) {
-        remote = await queryTmdb(variant);
+      for (const variant of queryVariants(query).slice(1, 3)) {
+        remote = await queryTmdb(variant, year);
         if (remote.successful.some(source => source.results.length)) break;
       }
     }
     if (!remote.successful.length && !local.length) throw remote.error || new Error('Search unavailable');
-    const valid = item => (!year || String(item.release_date || item.first_air_date || '').slice(0, 4) === String(year))
+    const valid = item => (!searchYear || String(item.release_date || item.first_air_date || '').slice(0, 4) === String(searchYear))
       && (type === 'multi' || item.media_type === type);
-    const remoteResults = remote.successful.flatMap(source => source.results).filter(valid);
-    const results = rankResults([...local.filter(item => valid(item) && relevance(item, variants) > 0), ...remoteResults], query).slice(0, PAGE_SIZE);
+    const variants = queryVariants(searchQuery);
+    const remoteResults = remote.successful.flatMap(source => source.results)
+      .filter(item => valid(item) && (!inlineYear || exactTitle || relevance(item, variants) > 0));
+    const results = rankResults([...local.filter(valid), ...remoteResults], searchQuery).slice(0, PAGE_SIZE);
     const remoteTotal = remote.successful.reduce((sum, source) => sum + (Number(source.total_results) || source.results.length), 0);
     const totalResults = Math.max(results.length, remoteTotal);
     const remotePages = remote.successful.length ? Math.max(...remote.successful.map(source => Number(source.total_pages) || 0)) : 0;
@@ -61,6 +80,17 @@ function createCatalogService(tmdbRequest, { searchLocal = null } = {}) {
     if (type === 'person' && (year || ['rating', 'year'].includes(sort))) throw badRequest('Для людей доступна сортировка по популярности или совпадению');
     const base = { query: query.trim(), include_adult: false };
     if (sort === 'relevance') return fastSearch(base.query, type, page, year);
+
+    const inlineYear = !year && type !== 'person' ? titleAndYear(base.query) : null;
+    if (inlineYear) {
+      // Preserve exact numeric titles before applying the year to every page
+      // collected for the existing global sort.
+      const literal = await tmdbRequest(`/search/${type}`, { ...base, page: 1 }, { ttlHours: 1 });
+      if (!(literal.results || []).some(item => relevance(item, [base.query]) === 1000)) {
+        base.query = inlineYear.title;
+        year = inlineYear.year;
+      }
+    }
 
     const key = JSON.stringify([base.query, type, year]);
     let entry = searches.get(key);
