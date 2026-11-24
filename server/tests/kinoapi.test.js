@@ -72,6 +72,22 @@ test('latest releases use the documented bounded Kino endpoint and daily cache',
   assert(cache.has(kinoapi.__test.keyFor('/api/v1/titles/latest?limit=60')));
 }));
 
+test('catalog uses documented year, popularity, country and pagination parameters with cache', () => withMocks(async () => {
+  const urls = [];
+  const fetchImpl = async url => { urls.push(url); return response(200, [{ id: { tmdb: 1 }, type: 'movie' }]); };
+  const query = { type: 'movie', yearFrom: 2025, yearTo: 2026, country: 'Россия', page: 2, limit: 140 };
+  const first = await kinoapi.catalog(query, { fetchImpl });
+  const second = await kinoapi.catalog(query, { fetchImpl });
+  assert.deepEqual(second, first);
+  assert.equal(urls.length, 1);
+  const url = new URL(urls[0]);
+  assert.equal(url.pathname, '/api/v1/titles');
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    type: 'movie', yearFrom: '2025', yearTo: '2026', sort: 'popularity', order: 'desc', page: '2', limit: '100', country: 'Россия',
+  });
+  assert.throws(() => kinoapi.catalog({ type: 'person' }), /requires movie or tv/);
+}));
+
 test('credits resolver uses the documented TMDB title path and type', () => withMocks(async () => {
   let url;
   const result = await kinoapi.creditsByTmdb(550, 'movie', {

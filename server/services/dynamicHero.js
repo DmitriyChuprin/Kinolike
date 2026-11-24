@@ -48,14 +48,18 @@ function isForeign(item) {
   return item._hero_country === 'other' || (item._hero_country !== 'ru' && item.original_language && item.original_language !== 'ru');
 }
 
-function valid(item, today) {
+function validRelease(item, today) {
   const date = releaseDate(item);
   const start = new Date(today); start.setUTCMonth(start.getUTCMonth() - 24);
   const released = new Date(`${date}T00:00:00Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(released.getTime())
+    && released.toISOString().slice(0, 10) === date && released >= start && released <= today;
+}
+
+function valid(item, today) {
   return ['movie', 'tv'].includes(item?.media_type) && Number.isSafeInteger(Number(item?.id)) && Number(item.id) > 0
     && Boolean(String(item.title || item.name || '').trim()) && Boolean(imagePath(item.backdrop_path))
-    && /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(released.getTime())
-    && released >= start && released <= today;
+    && validRelease(item, today);
 }
 
 function score(item, today) {
@@ -136,37 +140,51 @@ async function tmdbFallback({ getFeatured, request, today }) {
     request('/discover/tv', { 'first_air_date.gte': start.toISOString().slice(0, 10),
       'first_air_date.lte': today.toISOString().slice(0, 10), sort_by: 'popularity.desc', include_adult: false, page: 1 }, { ttlHours: 24 }),
   ]);
-  const movieItems = movies.status === 'fulfilled' ? movies.value.results || [] : [];
-  const tvItems = tv.status === 'fulfilled' ? tv.value.results || [] : [];
+  const movieItems = movies.status === 'fulfilled' ? movies.value?.results || [] : [];
+  const tvItems = tv.status === 'fulfilled' ? tv.value?.results || [] : [];
   return [
     ...movieItems.map(item => ({ ...item, media_type: 'movie', _hero_source: 'tmdb' })),
     ...tvItems.map(item => ({ ...item, media_type: 'tv', _hero_source: 'tmdb' })),
   ];
 }
 
-async function buildDynamicHero({ latest = kinoapi.latest, getCache = tmdb.getFromCache, saveCache = tmdb.saveToCache,
+function usableCache(collection, today) {
+  if (!Array.isArray(collection?.results)) return null;
+  const results = selectDynamicHero(collection.results, { today });
+  return results.length >= MIN_SIZE ? { ...collection, results } : null;
+}
+
+async function buildDynamicHero({ catalog = kinoapi.catalog, getCache = tmdb.getFromCache, saveCache = tmdb.saveToCache,
   request = tmdb.tmdbRequest, getFeatured = tmdb.getFeaturedMovies, now = () => new Date() } = {}) {
-  const cached = await getCache(CACHE_ENDPOINT, CACHE_PARAMS);
-  if (cached?.results?.length) return cached;
   const today = now(); today.setUTCHours(23, 59, 59, 999);
+  const cached = usableCache(await getCache(CACHE_ENDPOINT, CACHE_PARAMS), today);
+  if (cached) return cached;
   let kinoItems = [];
   try {
-    const payload = await latest(60);
-    if (Array.isArray(payload?.data)) {
-      const titles = payload.data.map(fromKino).filter(Boolean);
-      const diverse = [titles.find(item => item.media_type === 'tv'), titles.find(item => item.media_type === 'movie'),
-        titles.find(item => item._hero_country === 'ru'), titles.find(item => item._hero_country === 'other'), ...titles];
-      kinoItems = await enrichKino(diverse, request);
-    }
-  } catch (error) { console.warn('[Home] Kino latest unavailable:', error.message); }
+    const year = today.getUTCFullYear();
+    // /titles/latest currently includes future years. These three documented
+    // catalog queries are cached daily; exact release dates are checked below.
+    const feeds = await Promise.allSettled([
+      catalog({ type: 'movie', yearFrom: year - 1, yearTo: year, limit: 100 }),
+      catalog({ type: 'tv', yearFrom: year - 1, yearTo: year, limit: 100 }),
+      catalog({ type: 'movie', yearFrom: year - 1, yearTo: year, country: 'Россия', limit: 40 }),
+    ]);
+    const titles = feeds.flatMap(feed => feed.status === 'fulfilled' && Array.isArray(feed.value?.data) ? feed.value.data : [])
+      .map(fromKino).filter(item => item && validRelease(item, today));
+    const diverse = [titles.find(item => item.media_type === 'tv'), titles.find(item => item.media_type === 'movie'),
+      titles.find(item => item._hero_country === 'ru'), titles.find(item => item._hero_country === 'other'), ...titles];
+    kinoItems = await enrichKino(diverse, request);
+  } catch (error) { console.warn('[Home] Kino catalog unavailable:', error.message); }
   let results = selectDynamicHero(kinoItems, { today });
   if (results.length < MIN_SIZE) {
-    const stale = await getCache(CACHE_ENDPOINT, CACHE_PARAMS, { allowExpired: true });
-    if (stale?.results?.length) return stale;
     const fallback = await tmdbFallback({ getFeatured, request, today });
     results = selectDynamicHero([...kinoItems, ...fallback], { today });
   }
-  if (!results.length) throw new Error('No featured titles available');
+  if (results.length < MIN_SIZE) {
+    const stale = usableCache(await getCache(CACHE_ENDPOINT, CACHE_PARAMS, { allowExpired: true }), today);
+    if (stale) return stale;
+    throw new Error('No complete featured collection available');
+  }
   const response = { results, generatedAt: now().toISOString() };
   if (results.length >= MIN_SIZE) await saveCache(CACHE_ENDPOINT, CACHE_PARAMS, response, 24);
   return response;

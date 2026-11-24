@@ -143,5 +143,18 @@ function latest(limit = 60, options = {}) {
   const count = Math.max(1, Math.min(100, Number(limit) || 60));
   return request(`/api/v1/titles/latest?limit=${count}`, { ttl: 86400, ...options });
 }
+function catalog({ type, yearFrom, yearTo, country, page = 1, limit = 100 } = {}, options = {}) {
+  if (!['movie', 'tv'].includes(type)) throw new Error('Kino catalog requires movie or tv type');
+  const params = new URLSearchParams({
+    type,
+    yearFrom: String(Math.trunc(yearFrom)),
+    yearTo: String(Math.trunc(yearTo)),
+    sort: 'popularity', order: 'desc',
+    page: String(Math.max(1, Math.trunc(page) || 1)),
+    limit: String(Math.max(1, Math.min(100, Math.trunc(limit) || 100))),
+  });
+  if (country) params.set('country', country);
+  return request(`/api/v1/titles?${params}`, { ttl: 86400, ...options });
+}
 
-module.exports = { enabled, request, titleBy, titleByTmdb, creditsByTmdb, skipMarkers, episodes, nextEpisode, similar, latest, KinoApiError, __test: { keyFor, retryAfterMs, markerTtl, cleanExpiredCache, resetThrottle: () => { inFlight.clear(); lastCleanupAt = Date.now(); }, resetCleanup: () => { lastCleanupAt = 0; } } };
+module.exports = { enabled, request, titleBy, titleByTmdb, creditsByTmdb, skipMarkers, episodes, nextEpisode, similar, latest, catalog, KinoApiError, __test: { keyFor, retryAfterMs, markerTtl, cleanExpiredCache, resetThrottle: () => { inFlight.clear(); lastCleanupAt = Date.now(); }, resetCleanup: () => { lastCleanupAt = 0; } } };
