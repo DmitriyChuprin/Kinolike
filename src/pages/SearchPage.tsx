@@ -4,6 +4,7 @@ import { MovieCard } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { api, imageUrl, toMovie, type TmdbItem } from '../services/api';
 import { useAuth } from '../App';
+import { clearSearchHistory, getSearchHistory, saveSearchHistory, SEARCH_HISTORY_EVENT } from '../services/searchHistory';
 import type { Movie } from '../types';
 
 const searchTypes = [
@@ -18,7 +19,7 @@ function PersonSearchCard({ item }: { item: TmdbItem }) {
   const photo = !broken && item.profile_path ? imageUrl(item.profile_path, 'w342') : '';
   return <Link className="person-search-card" to={`/person/${item.id}`}>
     <span className="person-search-photo">{photo ? <img src={photo} alt="" loading="lazy" onError={() => setBroken(true)} /> : <span className="poster-placeholder"><Icon name="user" /></span>}</span>
-    <span className="person-search-copy"><strong>{item.name || 'Имя не указано'}</strong><small>{item.known_for_department === 'Acting' ? 'Актёр / актриса' : item.known_for_department || 'Персона'}</small></span>
+    <span className="person-search-copy"><strong>{item.name || 'Имя не указано'}</strong><small>{item.known_for_department === 'Acting' ? 'Актёр / актриса' : item.known_for_department === 'Directing' ? 'Режиссёр' : item.known_for_department || 'Персона'}</small></span>
   </Link>;
 }
 
@@ -39,11 +40,19 @@ export function SearchPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const [historyState, setHistoryState] = useState(() => ({ owner: user?.id ?? null, items: getSearchHistory(user?.id) }));
+  const history = historyState.owner === (user?.id ?? null) ? historyState.items : [];
   const inputRef = useRef<HTMLInputElement>(null);
   const key = JSON.stringify([query, type, year, sort]);
   const [loadedKey, setLoadedKey] = useState(key);
   useEffect(() => { setInput(query); }, [query]);
   useEffect(() => { setYearInput(year); }, [year]);
+  useEffect(() => {
+    const refresh = () => setHistoryState({ owner: user?.id ?? null, items: getSearchHistory(user?.id) });
+    refresh();
+    window.addEventListener(SEARCH_HISTORY_EVENT, refresh);
+    return () => window.removeEventListener(SEARCH_HISTORY_EVENT, refresh);
+  }, [user?.id]);
   useEffect(() => {
     const focus = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -61,7 +70,7 @@ export function SearchPage() {
       if (nextQuery.length >= 2) next.set('q', nextQuery);
       else next.delete('q');
       if (next.toString() !== params.toString()) setParams(next, { replace: true });
-    }, 350);
+    }, 300);
     return () => window.clearTimeout(timer);
   }, [input, query, params, setParams]);
   useEffect(() => { setResults([]); setTotal(0); setPage(1); setLoadedKey(key); }, [key]);
@@ -69,18 +78,19 @@ export function SearchPage() {
     if (loadedKey !== key) return;
     if (query.trim().length < 2) { setLoading(false); setTotalPages(0); setError(''); return; }
     let cancelled = false;
+    const controller = new AbortController();
     setLoading(true); setError('');
-    api.tmdb.search(query, type, page, { year, sort }).then(data => {
+    api.tmdb.search(query, type, page, { year, sort }, controller.signal).then(data => {
       if (cancelled) return;
       const valid = data.results.map(item => ({
         ...item,
         media_type: item.media_type || (type === 'movie' || type === 'tv' || type === 'person' ? type : item.known_for_department ? 'person' : item.title ? 'movie' : 'tv'),
       })).filter(item => ['movie', 'tv', 'person'].includes(item.media_type));
-      setResults(current => page === 1 ? valid : [...current, ...valid].filter((item, index, all) => all.findIndex(other => other.id === item.id && other.media_type === item.media_type) === index));
+      setResults(current => (page === 1 ? valid : [...current, ...valid]).filter((item, index, all) => all.findIndex(other => other.id === item.id && other.media_type === item.media_type) === index));
       setTotal(data.total_results); setTotalPages(data.total_pages);
     }).catch(error => { if (!cancelled) setError(error instanceof Error ? error.message : 'Ошибка поиска'); })
       .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; controller.abort(); };
   }, [query, type, page, year, sort, retry, key, loadedKey]);
   const update = (values: Record<string, string>, replace = false) => {
     const next = new URLSearchParams(params);
@@ -91,7 +101,7 @@ export function SearchPage() {
     Object.entries(values).forEach(([name, value]) => value ? next.set(name, value) : next.delete(name));
     if (next.toString() !== params.toString()) setParams(next, { replace });
   };
-  const submit = (event: FormEvent) => { event.preventDefault(); if (input.trim().length >= 2) update({ q: input.trim() }); };
+  const submit = (event: FormEvent) => { event.preventDefault(); if (input.trim().length >= 2) { saveSearchHistory(user?.id, input); update({ q: input.trim() }); } };
   const clear = () => { setInput(''); update({ q: '' }, true); inputRef.current?.focus(); };
   const requireLogin = () => { navigate(`/login?next=${encodeURIComponent('/search?' + params.toString())}`); };
   const add = async (movie: Movie) => { if (!user) { requireLogin(); return; } await api.lists.add(movie.id, movie.mediaType); };
@@ -110,6 +120,7 @@ export function SearchPage() {
         <button type="submit" className="search-submit">Найти</button>
       </form>
       <p className="search-shortcut">Нажмите <kbd>{shortcutKey}</kbd> + <kbd>K</kbd>, чтобы вернуться к поиску</p>
+      {!query && !input && history.length > 0 && <div className="search-history" aria-label="Недавние запросы"><div><strong>Недавние запросы</strong><button type="button" onClick={() => clearSearchHistory(user?.id)}>Очистить историю</button></div><div className="search-history-items">{history.map(item => <button type="button" key={item} onClick={() => { setInput(item); saveSearchHistory(user?.id, item); update({ q: item }); }}>{item}</button>)}</div></div>}
     </section>
     <section className="search-content" aria-label="Результаты поиска">
       <div className="search-controls">

@@ -135,15 +135,20 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   if (options.body !== undefined) headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', `Bearer ${token}`);
   const controller = options.keepalive ? null : new AbortController();
-  const timeout = controller ? window.setTimeout(() => controller.abort(), 20_000) : null;
+  let timedOut = false;
+  const timeout = controller ? window.setTimeout(() => { timedOut = true; controller.abort(); }, 20_000) : null;
+  const cancel = () => controller?.abort(options.signal?.reason);
+  options.signal?.addEventListener('abort', cancel, { once: true });
+  if (options.signal?.aborted) cancel();
   let response: Response;
   try {
-    response = await fetch(url, { credentials: 'include', ...options, headers, signal: options.signal || controller?.signal });
+    response = await fetch(url, { credentials: 'include', ...options, headers, signal: controller?.signal || options.signal });
   } catch (error) {
-    if (controller?.signal.aborted) throw new ApiRequestError('Сервис слишком долго не отвечает. Попробуйте ещё раз.', 408, null, error);
+    if (timedOut) throw new ApiRequestError('Сервис слишком долго не отвечает. Попробуйте ещё раз.', 408, null, error);
     throw error;
   } finally {
     if (timeout !== null) window.clearTimeout(timeout);
+    options.signal?.removeEventListener('abort', cancel);
   }
   const contentType = response.headers.get('content-type') || '';
   const text = await response.text();
@@ -219,7 +224,7 @@ export const api = {
     update: (preferences: Json) => request<{ preferences: Json }>('/api/taste-profile/preferences', { method: 'PUT', body: JSON.stringify(preferences) }),
   },
   tmdb: {
-    search: (query: string, type = 'multi', page = 1, filters: { year?: string; sort?: string } = {}) => request<{ results: TmdbItem[]; total_pages: number; total_results: number }>(`/api/tmdb/search${queryString({ query, type, page, ...filters })}`),
+    search: (query: string, type = 'multi', page = 1, filters: { year?: string; sort?: string } = {}, signal?: AbortSignal) => request<{ results: TmdbItem[]; total_pages: number; total_results: number }>(`/api/tmdb/search${queryString({ query, type, page, ...filters })}`, { signal }),
     catalog: (params: Record<string, string | number | undefined>) => request<{ results: TmdbItem[]; total_pages: number; total_results: number }>(`/api/tmdb/catalog${queryString(params)}`),
     popular: () => request<{ results: TmdbItem[] }>('/api/tmdb/movie/popular'),
     popularTv: () => request<{ results: TmdbItem[] }>('/api/tmdb/tv/popular'),

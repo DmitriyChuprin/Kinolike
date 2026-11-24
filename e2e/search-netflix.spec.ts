@@ -43,6 +43,7 @@ for (const [size, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     await expect(page.locator('.search-results .person-search-card')).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: `docs/screenshots/search-netflix-${size}.png`, fullPage: true, animations: 'disabled' });
+    await page.screenshot({ path: `screenshots/kl-09-${size}.png`, fullPage: true, animations: 'disabled' });
     await page.getByRole('button', { name: 'Фильмы', exact: true }).click();
     await expect(page).toHaveURL(/type=movie/);
     await expect(page.locator('.search-results .movie-card')).toHaveCount(1);
@@ -73,6 +74,60 @@ test('search results navigate to movie, series and person details', async ({ pag
   await page.locator('.search-results .person-search-card[href="/person/19"]').click();
   await expect(page).toHaveURL(/\/person\/19$/);
   await expect(page.getByRole('heading', { name: person.name, level: 1 })).toBeVisible();
+});
+
+test('topbar suggestions prioritize exact matches and support keyboard navigation', async ({ page }) => {
+  await mock(page, () => ({ results: [
+    { ...movie, title: 'Брат' }, { ...movie, id: 551, title: 'Братство' }, { ...movie, title: 'Брат' },
+  ], total_pages: 1, total_results: 3 }));
+  await page.goto('/person/19');
+  const input = page.getByRole('combobox', { name: 'Поиск' });
+  const startedAt = Date.now();
+  await input.fill('Брат');
+  const options = page.getByRole('listbox', { name: '' }).getByRole('option');
+  await expect(options).toHaveCount(2);
+  console.log(`KL-09 mocked suggestion visible in ${Date.now() - startedAt}ms (includes 300ms debounce)`);
+  await expect(options.first()).toContainText('Брат');
+  await page.screenshot({ path: 'screenshots/kl-09-topbar-desktop.png', animations: 'disabled' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: 'screenshots/kl-09-topbar-mobile.png', animations: 'disabled' });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await input.press('ArrowDown');
+  await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+  await input.press('Enter');
+  await expect(page).toHaveURL(/\/movie\/550$/);
+});
+
+test('topbar cancels stale requests and shows recent queries only to their owner', async ({ page }) => {
+  const queries: string[] = [];
+  let userId = 1;
+  await mock(page, async url => {
+    const query = url.searchParams.get('query') || '';
+    queries.push(query);
+    if (query === 'старый запрос') await new Promise(resolve => setTimeout(resolve, 800));
+    return { results: [{ ...movie, title: query }], total_pages: 1, total_results: 1 };
+  });
+  await page.route('**/api/auth/me', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ user: { id: userId, username: `user-${userId}`, email: `user-${userId}@example.test` } }) }));
+  await page.goto('/person/19');
+  const input = page.getByRole('combobox', { name: 'Поиск' });
+  await input.fill('старый запрос');
+  await expect.poll(() => queries.includes('старый запрос')).toBe(true);
+  await input.fill('новый запрос');
+  await expect(page.getByRole('option', { name: /новый запрос/ })).toBeVisible();
+  await page.waitForTimeout(850);
+  await expect(page.getByRole('option', { name: /старый запрос/ })).toHaveCount(0);
+  expect(queries.filter(query => query === 'новый запрос')).toHaveLength(1);
+  await input.press('Enter');
+  await expect(page).toHaveURL(/\/search\?q=/);
+  await page.goto('/search');
+  await expect(page.getByRole('button', { name: 'новый запрос' })).toBeVisible();
+  userId = 2;
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'новый запрос' })).toHaveCount(0);
+  userId = 1;
+  await page.reload();
+  await page.getByRole('button', { name: 'Очистить историю' }).click();
+  await expect(page.getByRole('button', { name: 'новый запрос' })).toHaveCount(0);
 });
 
 test('debounced phrase search ignores late results and clear is immediate', async ({ page }) => {

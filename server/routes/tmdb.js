@@ -5,7 +5,9 @@ const path = require('path');
 const tmdbService = require('../services/tmdb');
 const { summarizeReviews } = require('../services/ai');
 const reviewSummaryModel = require('../models/reviewSummary');
-const catalogService = require('../services/catalog').createCatalogService(tmdbService.tmdbRequest);
+const catalogService = require('../services/catalog').createCatalogService(tmdbService.tmdbRequest, {
+  searchLocal: require('../services/localSearch').searchCachedMetadata,
+});
 const { authMiddleware, optionalAuth } = require('../middleware/auth');
 const { requireAdmin } = require('../middleware/access');
 const { SocksProxyAgent } = require('socks-proxy-agent');
