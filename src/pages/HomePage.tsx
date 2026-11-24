@@ -60,14 +60,14 @@ export function HomePage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [retry, setRetry] = useState(0);
-  const add = async (movie: Movie) => {
-    if (!user) { navigate('/login?next=%2F'); return; }
-    await api.lists.add(movie.id, movie.mediaType);
-  };
   const [heroes, setHeroes] = useState<Movie[]>([]);
   const [heroLoading, setHeroLoading] = useState(true);
   const [heroIndex, setHeroIndex] = useState(0);
   const [heroEpoch, setHeroEpoch] = useState(0);
+  const [heroInteracting, setHeroInteracting] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const heroPauseUntil = useRef(0);
+  const heroTouchStart = useRef<{ x: number; y: number } | null>(null);
   const [popular, setPopular] = useState<Movie[]>([]);
   const [cinema, setCinema] = useState<Movie[]>([]);
   const [upcoming, setUpcoming] = useState<Movie[]>([]);
@@ -92,11 +92,18 @@ export function HomePage() {
   const [openingKey, setOpeningKey] = useState<string | null>(null);
   const openingRef = useRef(false);
   const hero = heroes[heroIndex] || null;
-  const selectHero = (index: number) => {
+  const selectHero = (index: number, manual = true) => {
     if (!heroes.length) return;
+    if (manual) heroPauseUntil.current = Date.now() + 30_000;
     setHeroIndex((index + heroes.length) % heroes.length);
     setHeroEpoch(value => value + 1);
   };
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => setReducedMotion(media.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
   const removeContinue = async (item: ContinueItem) => {
     try {
       await api.streaming.removeContinue({ tmdbId: item.tmdbId, mediaType: item.mediaType, ...(item.mediaType === 'tv' ? { season: item.season || undefined, episode: item.episode || undefined } : {}) });
@@ -147,7 +154,7 @@ export function HomePage() {
       if (!cancelled && data.results.length) {
         hasFeatured = true;
         setError('');
-        setHeroes(tmdbListToMovies(data.results, 'movie'));
+        setHeroes(tmdbListToMovies(data.results).slice(0, 7));
       }
     }).catch(() => {});
     void api.tmdb.trending('movie').then(data => setFallbackHero(tmdbListToMovies(data.results, 'movie'))).catch(coreFailed).finally(coreFinished);
@@ -169,17 +176,24 @@ export function HomePage() {
   }, [retry]);
 
   useEffect(() => {
-    if (heroes.length < 2) return;
+    if (heroes.length < 2 || heroInteracting || reducedMotion) return;
     let timer: number | undefined;
     const schedule = () => {
       window.clearTimeout(timer);
-      if (!document.hidden) timer = window.setTimeout(() => selectHero(heroIndex + 1), 8000);
+      if (!document.hidden) timer = window.setTimeout(() => selectHero(heroIndex + 1, false), Math.max(12_000, heroPauseUntil.current - Date.now()));
     };
     const onVisibilityChange = () => schedule();
     document.addEventListener('visibilitychange', onVisibilityChange);
     schedule();
     return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', onVisibilityChange); };
-  }, [heroes.length, heroIndex, heroEpoch]);
+  }, [heroes.length, heroIndex, heroEpoch, heroInteracting, reducedMotion]);
+
+  useEffect(() => {
+    if (heroes.length < 2) return;
+    const next = heroes[(heroIndex + 1) % heroes.length];
+    const source = next.backdrop || next.poster;
+    if (source) { const image = new Image(); image.src = source; }
+  }, [heroes, heroIndex]);
 
   useEffect(() => {
     let cancelled = false;
@@ -246,9 +260,13 @@ export function HomePage() {
   if (error) return <div className="empty-page glass-panel"><span className="empty-icon">!</span><h2>Каталог временно недоступен</h2><p>{error}</p><button className="secondary-button" onClick={() => setRetry(value => value + 1)}>Повторить</button></div>;
   if (!hero) return heroLoading ? <div className="netflix-home-loading" role="status"><div /><p>Загружаем каталог…</p></div> : <div className="empty-page glass-panel"><span className="empty-icon">◌</span><h2>Пока нет подборок</h2><p>Попробуйте обновить каталог позже.</p><button className="secondary-button" onClick={() => setRetry(value => value + 1)}>Повторить</button></div>;
   return <div className="home-page netflix-home">
-    <div className="hero-carousel" aria-roledescription="carousel" aria-label="Новинки кино">
-      <HeroMovie movie={hero} onAdd={add} className="hero-transition" key={hero.id} />
-      {heroes.length > 1 && <><div className="hero-carousel-arrows" role="group" aria-label="Переключение новинок"><button type="button" onClick={() => selectHero(heroIndex - 1)} aria-label="Предыдущий фильм"><Icon name="left" /></button><button type="button" onClick={() => selectHero(heroIndex + 1)} aria-label="Следующий фильм"><Icon name="right" /></button></div><div className="hero-carousel-dots" role="tablist" aria-label="Выбор фильма">{heroes.map((movie, index) => <button key={movie.id} type="button" role="tab" aria-selected={heroIndex === index} className={heroIndex === index ? 'active' : ''} onClick={() => selectHero(index)} aria-label={`Показать: ${movie.title}`} />)}</div></>}
+    <div className="hero-carousel" aria-roledescription="carousel" aria-label="Новинки кино и сериалов"
+      onPointerEnter={() => setHeroInteracting(true)} onPointerLeave={() => setHeroInteracting(false)}
+      onFocusCapture={() => setHeroInteracting(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setHeroInteracting(false); }}
+      onTouchStart={event => { heroTouchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY }; heroPauseUntil.current = Date.now() + 30_000; setHeroEpoch(value => value + 1); }}
+      onTouchEnd={event => { const start = heroTouchStart.current; heroTouchStart.current = null; if (!start) return; const dx = event.changedTouches[0].clientX - start.x; const dy = event.changedTouches[0].clientY - start.y; if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.3) selectHero(heroIndex + (dx < 0 ? 1 : -1)); }}>
+      <HeroMovie movie={hero} className="hero-transition" key={`${hero.mediaType}-${hero.id}`} />
+      {heroes.length > 1 && <><div className="hero-carousel-arrows" role="group" aria-label="Переключение новинок"><button type="button" onClick={() => selectHero(heroIndex - 1)} aria-label="Предыдущий фильм"><Icon name="left" /></button><button type="button" onClick={() => selectHero(heroIndex + 1)} aria-label="Следующий фильм"><Icon name="right" /></button></div><div className="hero-carousel-dots" role="tablist" aria-label="Выбор фильма">{heroes.map((movie, index) => <button key={`${movie.mediaType}-${movie.id}`} type="button" role="tab" aria-selected={heroIndex === index} className={heroIndex === index ? 'active' : ''} onClick={() => selectHero(index)} aria-label={`Показать: ${movie.title}`} />)}</div></>}
     </div>
     {user && <ContinueWatching items={continueWatching} loading={continueLoading} onRemove={(item) => void removeContinue(item)} onPlay={playContinue} openingKey={openingKey} />}
     {user && <NewEpisodes items={newEpisodes} onPlay={playNewEpisode} openingKey={openingKey} />}

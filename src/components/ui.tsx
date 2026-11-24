@@ -191,7 +191,8 @@ export function HeroMovie({ movie, onAdd, className = '' }: { movie: Movie; onAd
       <div className="hero-meta">{movie.year > 0 && <span>{movie.year}</span>}{movie.duration && <span>{movie.duration}</span>}{movie.rating > 0 && <Rating value={movie.rating} />}{movie.votes && <span className="votes">{movie.votes}</span>}</div>
       {movie.overview && <p className="hero-description">{movie.overview}</p>}
       <div className="hero-actions">
-        <Link className="primary-button" to={`/${movie.mediaType}/${movie.id}`}>Подробнее <Icon name="right" /></Link>
+        <Link className="primary-button" to={`/${movie.mediaType}/${movie.id}`} state={{ focusViewing: true }}><Icon name="play" /> Смотреть</Link>
+        <Link className="secondary-button" to={`/${movie.mediaType}/${movie.id}`}>Подробнее <Icon name="right" /></Link>
         {onAdd && <button className="secondary-button" onClick={() => void run(onAdd)} disabled={busy || added}><Icon name={added ? 'check' : 'plus'} />{added ? 'В списке' : pending === 'add' ? 'Добавляем…' : 'В список'}</button>}
       </div>
       {error && <p className="error-message" role="alert">{error}</p>}

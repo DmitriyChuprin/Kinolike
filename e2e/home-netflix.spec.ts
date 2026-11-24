@@ -14,14 +14,14 @@ function artwork(name: string) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700"><defs><linearGradient id="sky" x2="1" y2="1"><stop stop-color="${palette[0]}"/><stop offset=".55" stop-color="${palette[1]}"/><stop offset="1" stop-color="${palette[2]}"/></linearGradient><radialGradient id="glow"><stop stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="1200" height="700" fill="url(#sky)"/><circle cx="850" cy="220" r="270" fill="url(#glow)"/><path d="M0 520 Q180 430 360 520 T720 500 T1200 490 V700 H0" fill="#11171d" opacity=".55"/><path d="M0 620 Q230 510 470 620 T960 560 T1200 610 V700 H0" fill="#0a0e13" opacity=".6"/><circle cx="775" cy="415" r="52" fill="#0c1118" opacity=".65"/><path d="M715 700 Q720 470 775 465 Q850 475 865 700" fill="#0c1118" opacity=".65"/></svg>`;
 }
 
-async function mockHome(page: Page, options: { empty?: boolean; fail?: boolean; continueItem?: boolean; newEpisodes?: boolean; streamUnavailable?: boolean; forYou?: boolean; recommendationsFail?: boolean } = {}) {
+async function mockHome(page: Page, options: { empty?: boolean; fail?: boolean; continueItem?: boolean; newEpisodes?: boolean; streamUnavailable?: boolean; forYou?: boolean; recommendationsFail?: boolean; heroItems?: Record<string, unknown>[] } = {}) {
   await page.route('**/api/**', route => {
     const url = new URL(route.request().url());
     const path = url.pathname;
     const response = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (path === '/api/tmdb/image') return route.fulfill({ contentType: 'image/svg+xml', body: artwork(url.searchParams.get('path') || '') });
     if (path === '/api/auth/me') return response({ user });
-    if (path === '/api/home/featured') return response({ results: options.empty || options.fail ? [] : movies.slice(0, 1) });
+    if (path === '/api/home/featured') return response({ results: options.empty || options.fail ? [] : options.heroItems || movies.slice(0, 1) });
     if (path === '/api/home/new-episodes') return response({ items: options.newEpisodes ? [
       { tmdbId: 1399, title: 'Игра престолов', posterPath: '/thrones.jpg', backdropPath: '/thrones-wide.jpg', season: 2, episode: 4, episodeTitle: 'Новая глава', airDate: '2026-11-22', source: 'phantom', translationId: 'voice-1' },
       { tmdbId: 1399, title: 'Игра престолов', posterPath: '/thrones.jpg', backdropPath: '/thrones-wide.jpg', season: 2, episode: 5, episodeTitle: 'Следующая глава', airDate: '2026-11-23', source: 'phantom', translationId: 'voice-1' },
@@ -39,6 +39,7 @@ async function mockHome(page: Page, options: { empty?: boolean; fail?: boolean; 
     ] : [] });
     if (path === '/api/lists') return response({ items: [] });
     if (path === '/api/streaming/progress/continue') return response({ items: options.continueItem ? [{ tmdbId: 1399, mediaType: 'tv', season: 2, episode: 3, position: 1200, duration: 3600, translationId: 'voice-1', updatedAt: '2026-11-15T00:00:00Z', source: 'phantom' }] : [] });
+    if (path === '/api/tmdb/movie/157336') return response(movies[0]);
     if (path === '/api/tmdb/tv/1399') return response(tv);
     if (path === '/api/streaming/phantom/check') return response({ available: true, seasons: [2], source: url.searchParams.get('source') || 'phantom' });
     if (path === '/api/streaming/phantom/episodes') return response({ available: true, source: url.searchParams.get('source') || 'phantom', episodes: [{ episode: 3, name: 'Серия 3' }, { episode: 4, name: 'Серия 4' }, { episode: 5, name: 'Серия 5' }] });
@@ -187,4 +188,50 @@ test('loading state is visible while catalog requests are pending', async ({ pag
   await page.goto('/');
   await expect(page.getByRole('status').getByText('Загружаем каталог…')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Интерстеллар', level: 1 })).toBeVisible();
+});
+
+test('dynamic hero rotates every 12 seconds and pauses after manual interaction', async ({ page }) => {
+  await page.clock.install();
+  await mockHome(page, { heroItems: [movies[0], movies[1], tv] });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Интерстеллар', level: 1 })).toBeVisible();
+  await page.clock.fastForward(12_000);
+  await expect(page.getByRole('heading', { name: 'Оппенгеймер', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'Следующий фильм' }).click();
+  await expect(page.getByRole('heading', { name: 'Игра престолов', level: 1 })).toBeVisible();
+  await page.mouse.move(1000, 880);
+  await page.clock.fastForward(12_000);
+  await expect(page.getByRole('heading', { name: 'Игра престолов', level: 1 })).toBeVisible();
+  await page.clock.fastForward(31_000);
+  await expect(page.getByRole('heading', { name: 'Интерстеллар', level: 1 })).toBeVisible();
+});
+
+test('dynamic hero preserves Netflix layout on desktop and iPhone and respects reduced motion', async ({ page }) => {
+  await page.clock.install();
+  const heroes = [movies[0], movies[1], tv, movies[2], movies[3],
+    { ...movies[0], id: 1200, title: 'Новая история' }, { ...movies[1], id: 1201, title: 'Другой фильм' }];
+  await mockHome(page, { heroItems: heroes, continueItem: true, newEpisodes: true, forYou: true });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await expect(page.getByRole('tablist', { name: 'Выбор фильма' }).getByRole('tab')).toHaveCount(7);
+  await expect(page.getByRole('link', { name: 'Смотреть', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Подробнее', exact: true })).toBeVisible();
+  await page.clock.fastForward(24_000);
+  await expect(page.getByRole('heading', { name: 'Интерстеллар', level: 1 })).toBeVisible();
+  await page.screenshot({ path: 'screenshots/kl-10-desktop.png', fullPage: false, animations: 'disabled' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: 'screenshots/kl-10-mobile.png', fullPage: false, animations: 'disabled' });
+  await page.getByRole('tab', { name: 'Показать: Игра престолов' }).click();
+  await expect(page.getByRole('heading', { name: 'Игра престолов', level: 1 })).toBeVisible();
+});
+
+test('hero Watch opens source selection without assuming a premiere has a stream', async ({ page }) => {
+  await mockHome(page);
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Смотреть', exact: true }).click();
+  await expect(page).toHaveURL(/\/movie\/157336$/);
+  await expect(page.getByRole('heading', { name: 'Источники просмотра' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Проверить онлайн' })).toBeFocused();
 });

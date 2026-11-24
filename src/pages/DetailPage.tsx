@@ -43,6 +43,15 @@ export function DetailPage() {
   const [backdropFailed, setBackdropFailed] = useState(false);
   const [posterFailed, setPosterFailed] = useState(false);
   const movie = useMemo(() => details ? toMovie(details, type) : null, [details, type]);
+  const focusViewing = Boolean((location.state as { focusViewing?: boolean } | null)?.focusViewing);
+  useEffect(() => {
+    if (!details || !focusViewing) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById('title-viewing')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      document.querySelector<HTMLElement>('#title-viewing .jellyfin-availability button:not(:disabled), #title-viewing .guest-playback-note a')?.focus({ preventScroll: true });
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [details, focusViewing]);
   const continueIntent = useMemo<ContinuePlaybackIntent | null>(() => {
     const routeState = location.state as { continuePlayback?: ContinuePlaybackIntent; newEpisodePlayback?: ContinuePlaybackIntent } | null;
     const candidate = routeState?.newEpisodePlayback || routeState?.continuePlayback;

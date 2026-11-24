@@ -108,6 +108,7 @@
   .netflix-home .hero-content { width: min(720px, 75%); }
 }
 @media (max-width: 760px) {
+  .netflix-home-loading > div { height: min(150vw, 600px); min-height: 490px; }
   .netflix-home-shell { padding-bottom: 82px; }
   .netflix-home-shell .sidebar-wrap { display: block; }
   .netflix-home-shell .topbar { min-height: 60px; gap: 10px; padding: 0 16px; }

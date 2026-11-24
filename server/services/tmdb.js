@@ -604,12 +604,7 @@ function selectHeroMovies(items, { today = new Date(), limit = HERO_TARGET_SIZE 
   return selected.slice(0, Math.max(HERO_MIN_SIZE, Math.min(HERO_TARGET_SIZE, limit))).map(({ item }) => item);
 }
 
-/**
- * Shared home-banner list. It intentionally uses TMDB discover only: Kino API
- * exposes title lookup/similar endpoints in our configured integration, not a
- * documented new-release feed. The prepared list is cached for 24 hours and
- * its last successful value remains available while TMDB is unavailable.
- */
+/** Legacy TMDB movie fallback for the Kino-first dynamic home banner. */
 async function getFeaturedMovies({ getCache = getFromCache, saveCache = saveToCache, request = tmdbRequest, now = () => new Date() } = {}) {
   const cached = await getCache(HERO_CACHE_ENDPOINT, HERO_CACHE_PARAMS);
   if (cached) return cached;
@@ -897,6 +892,8 @@ module.exports = {
   getPersonTvCredits,
   getMediaMetadata,
   saveMediaMetadata,
+  getFromCache,
+  saveToCache,
   tmdbRequest,
   discoverMovies,
   discoverTv,

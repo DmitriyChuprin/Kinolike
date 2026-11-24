@@ -139,5 +139,9 @@ function skipMarkers(input, options = {}) {
 function episodes(tmdbId, season, options = {}) { return request(`/api/v1/tv/by/tmdb/${encoded(tmdbId)}/seasons/${encoded(season)}/episodes`, { ttl: 7 * 86400, ...options }); }
 function nextEpisode(tmdbId, options = {}) { return request(`/api/v1/tv/${encoded(tmdbId)}/next-episode`, { ttl: 6 * 3600, ...options }); }
 function similar(type, id, options = {}) { return request(`/api/v1/titles/${encoded(type)}/${encoded(id)}/similar?limit=20`, { ttl: 86400, ...options }); }
+function latest(limit = 60, options = {}) {
+  const count = Math.max(1, Math.min(100, Number(limit) || 60));
+  return request(`/api/v1/titles/latest?limit=${count}`, { ttl: 86400, ...options });
+}
 
-module.exports = { enabled, request, titleBy, titleByTmdb, creditsByTmdb, skipMarkers, episodes, nextEpisode, similar, KinoApiError, __test: { keyFor, retryAfterMs, markerTtl, cleanExpiredCache, resetThrottle: () => { inFlight.clear(); lastCleanupAt = Date.now(); }, resetCleanup: () => { lastCleanupAt = 0; } } };
+module.exports = { enabled, request, titleBy, titleByTmdb, creditsByTmdb, skipMarkers, episodes, nextEpisode, similar, latest, KinoApiError, __test: { keyFor, retryAfterMs, markerTtl, cleanExpiredCache, resetThrottle: () => { inFlight.clear(); lastCleanupAt = Date.now(); }, resetCleanup: () => { lastCleanupAt = 0; } } };

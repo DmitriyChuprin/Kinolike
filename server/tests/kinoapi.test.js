@@ -60,6 +60,18 @@ test('next-episode and existing similar paths use the supplied IDs', () => withM
   assert.match(urls[1], /\/titles\/movie\/550\/similar\?limit=20$/);
 }));
 
+test('latest releases use the documented bounded Kino endpoint and daily cache', () => withMocks(async cache => {
+  const urls = [];
+  const fetchImpl = async url => { urls.push(url); return response(200, [{ id: { tmdb: 1 }, type: 'movie' }]); };
+  const first = await kinoapi.latest(60, { fetchImpl });
+  const second = await kinoapi.latest(60, { fetchImpl });
+  assert.equal(first.data[0].id.tmdb, 1);
+  assert.deepEqual(second, first);
+  assert.equal(urls.length, 1, 'the second request uses Kino API cache');
+  assert.match(urls[0], /\/api\/v1\/titles\/latest\?limit=60$/);
+  assert(cache.has(kinoapi.__test.keyFor('/api/v1/titles/latest?limit=60')));
+}));
+
 test('credits resolver uses the documented TMDB title path and type', () => withMocks(async () => {
   let url;
   const result = await kinoapi.creditsByTmdb(550, 'movie', {
