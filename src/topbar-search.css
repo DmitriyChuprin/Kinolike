@@ -1,0 +1,12 @@
+.search-suggestions { max-height: min(70vh, 460px); overflow-y: auto; }
+.search-suggestions-heading { display: flex; align-items: center; justify-content: space-between; padding: 7px 10px; color: #bfc0c5; font-size: 11px; }
+.search-suggestions-heading button { width: auto; min-height: 0; padding: 3px; color: #e7837d; }
+.search-suggestions > button[role='option'] { justify-content: flex-start; }
+.search-suggestions > button[role='option'] img { flex: 0 0 29px; width: 29px; height: 43px; border-radius: 3px; object-fit: cover; }
+.search-suggestions > button[role='option'] span { display: grid; min-width: 0; }
+.search-suggestions > button[role='option'] small { overflow: hidden; text-overflow: ellipsis; }
+.search-suggestions > p { margin: 7px 10px; color: #c1c3c8; font-size: 12px; }
+@media (max-width: 700px) {
+  .netflix-home-shell .topbar .search-bar { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .topbar .search-suggestions { position: fixed; top: 57px; right: 12px; left: 12px; width: auto; }
+}

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Icon } from './components/Icon';
-import { Sidebar, SearchBar } from './components/ui';
+import { Sidebar, SearchBar } from './components/AppNavigation';
 import { api } from './services/api';
 import type { User } from './types';
 

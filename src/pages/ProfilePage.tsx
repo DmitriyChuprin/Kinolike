@@ -1,3 +1,4 @@
+import '../profile-netflix.css';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../App';

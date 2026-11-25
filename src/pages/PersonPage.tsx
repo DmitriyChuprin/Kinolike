@@ -1,3 +1,4 @@
+import '../person-details-netflix.css';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';

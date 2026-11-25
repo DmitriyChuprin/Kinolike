@@ -95,6 +95,23 @@ test('home uses compact premiere carousels with links to the full page', async (
   await expect(page.getByRole('region', { name: 'Скоро выйдут', exact: true }).getByText('11 декабря 2026 г.').first()).toBeVisible();
 });
 
+test('home requests each premiere section once after authentication and defers player code', async ({ page }) => {
+  const premiereRequests: string[] = [];
+  const playerChunks: string[] = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/api/home/premieres/')) premiereRequests.push(path);
+    if (/\/assets\/(?:hls|artplayer|PhantomPlayer|JellyfinPlayer)-/.test(path)) playerChunks.push(path);
+  });
+  await mock(page);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Новые фильмы' })).toBeVisible();
+  await expect.poll(() => premiereRequests.length).toBe(4);
+  await page.waitForTimeout(150);
+  expect(new Set(premiereRequests).size).toBe(4);
+  expect(playerChunks).toEqual([]);
+});
+
 async function mockPersistedWatchlist(page: Page, options: { delayFirstList?: boolean; failAdd?: boolean; failRemove?: boolean } = {}) {
   let saved = false;
   let listReads = 0;

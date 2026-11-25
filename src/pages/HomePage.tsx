@@ -11,6 +11,13 @@ type StreamingService = StreamingTrending['service'];
 const streamingServices: { id: StreamingService; label: string }[] = [{ id: 'kion', label: 'KION' }, { id: 'wink', label: 'Wink' }, { id: 'premier', label: 'PREMIER' }];
 const premiereSections: { id: PremiereSection; title: string }[] = [{ id: 'movies', title: 'Новые фильмы' }, { id: 'series', title: 'Новые сериалы' }, { id: 'russian', title: 'Российские новинки' }, { id: 'upcoming', title: 'Скоро выйдут' }];
 const premiereDateLabel = (date: string) => new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
+function preloadHeroImage(movie: Movie | undefined) {
+  const source = movie?.backdrop || movie?.poster;
+  if (!source) return;
+  const image = new Image();
+  image.fetchPriority = 'high';
+  image.src = source;
+}
 
 function formatTime(seconds: number) {
   const total = Math.max(0, Math.floor(seconds)); const hours = Math.floor(total / 3600); const minutes = Math.floor((total % 3600) / 60);
@@ -28,10 +35,12 @@ function ContinueWatching({ items, loading, onRemove, onPlay, openingKey }: { it
         const time = item.duration > 0 ? `Осталось ${formatTime(item.duration - item.position)}` : `На ${formatTime(item.position)}`;
         const key = `${item.mediaType}-${item.tmdbId}-${item.season || 0}-${item.episode || 0}`;
         const opening = openingKey === key;
+        const artwork = item.movie.backdropPath ? imageUrl(item.movie.backdropPath, 'w780')
+          : item.movie.posterPath ? imageUrl(item.movie.posterPath, 'w342') : item.movie.backdrop || item.movie.poster;
         return <article className="continue-card" key={key}>
           <button className="continue-remove" type="button" onClick={() => onRemove(item)} aria-label={`Убрать «${item.movie.title}» из продолжения просмотра`}>×</button>
           <button className="continue-card-link" type="button" onClick={() => onPlay(item)} disabled={opening} aria-busy={opening} aria-label={`Продолжить: ${item.movie.title}${episode ? `, ${episode}` : ''}`}>
-          <div className="continue-image">{item.movie.backdrop || item.movie.poster ? <img src={item.movie.backdrop || item.movie.poster} alt="" loading="lazy" decoding="async" /> : <span className="poster-placeholder"><Icon name="film" /></span>}<span className="play-float"><Icon name="play" /></span><span className="watch-progress" role="progressbar" aria-label={`Просмотрено: ${item.movie.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)}><i style={{ width: `${percent}%` }} /></span></div>
+          <div className="continue-image">{artwork ? <img src={artwork} alt="" loading="lazy" decoding="async" /> : <span className="poster-placeholder"><Icon name="film" /></span>}<span className="play-float"><Icon name="play" /></span><span className="watch-progress" role="progressbar" aria-label={`Просмотрено: ${item.movie.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)}><i style={{ width: `${percent}%` }} /></span></div>
           <div className="continue-copy"><strong>{item.movie.title}</strong><small>{[episode, time].filter(Boolean).join(' · ')}</small><span className="continue-watch">{opening ? 'Открываем…' : <>Смотреть дальше <Icon name="right" /></>}</span></div>
           </button>
         </article>;
@@ -59,7 +68,7 @@ function NewEpisodes({ items, onPlay, openingKey }: { items: NewEpisode[]; onPla
 }
 
 export function HomePage() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [heroRetry, setHeroRetry] = useState(0);
   const [heroes, setHeroes] = useState<Movie[]>([]);
@@ -143,6 +152,7 @@ export function HomePage() {
     const coreFinished = () => { coreSettled += 1; if (coreSettled === 2 && !cancelled) setHeroLoading(false); };
     const setFallbackHero = (movies: Movie[]) => {
       if (!movies.length || cancelled) return;
+      if (!hasFeatured) preloadHeroImage(movies[0]);
       setHeroes(current => current.length ? current : movies.slice(0, 1));
     };
     const coreFailed = (requestError: unknown) => {
@@ -154,7 +164,9 @@ export function HomePage() {
       if (!cancelled && data.results.length) {
         hasFeatured = true;
         setHeroError('');
-        setHeroes(tmdbListToMovies(data.results).slice(0, 7));
+        const next = tmdbListToMovies(data.results).slice(0, 7);
+        preloadHeroImage(next[0]);
+        setHeroes(next);
       }
     }).catch(() => {});
     void api.tmdb.trending('movie').then(data => setFallbackHero(tmdbListToMovies(data.results, 'movie'))).catch(coreFailed).finally(coreFinished);
@@ -174,6 +186,7 @@ export function HomePage() {
   }, [heroRetry]);
 
   useEffect(() => {
+    if (authLoading) return;
     let cancelled = false;
     setPremieres({ movies: [], series: [], russian: [], upcoming: [] });
     for (const { id } of premiereSections) {
@@ -184,7 +197,7 @@ export function HomePage() {
       }).catch(() => {});
     }
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user?.id, authLoading]);
 
   useEffect(() => {
     if (heroes.length < 2 || heroInteracting || reducedMotion) return;

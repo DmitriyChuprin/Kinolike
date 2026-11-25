@@ -6,14 +6,7 @@ import { ThemeProvider } from './theme';
 import './styles.css';
 import './glass.css';
 import './home-netflix.css';
-import './title-details-netflix.css';
-import './person-details-netflix.css';
-import './search-netflix.css';
-import './recommendations-netflix.css';
-import './lists-netflix.css';
-import './profile-netflix.css';
-import './player-netflix.css';
-import './premieres-netflix.css';
+import './topbar-search.css';
 
 const HomePage = lazy(() => import('./pages/HomePage').then(module => ({ default: module.HomePage })));
 const PremieresPage = lazy(() => import('./pages/PremieresPage').then(module => ({ default: module.PremieresPage })));

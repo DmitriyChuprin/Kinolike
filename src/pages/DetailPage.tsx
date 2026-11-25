@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { Icon } from '../components/Icon';
+import '../title-details-netflix.css';
+import '../player-netflix.css';
 import { ActorCard } from '../components/ActorCard';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';

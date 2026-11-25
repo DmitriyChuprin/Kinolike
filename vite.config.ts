@@ -14,6 +14,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.includes('node_modules/react-router')) return 'router';
           if (id.includes('node_modules/react')) return 'react-vendor';
           if (id.includes('node_modules/artplayer')) return 'artplayer';
           if (id.includes('node_modules/hls.js')) return 'hls';
