@@ -94,3 +94,105 @@ test('home uses compact premiere carousels with links to the full page', async (
   }
   await expect(page.getByRole('region', { name: 'Скоро выйдут', exact: true }).getByText('11 декабря 2026 г.').first()).toBeVisible();
 });
+
+async function mockPersistedWatchlist(page: Page, options: { delayFirstList?: boolean; failAdd?: boolean; failRemove?: boolean } = {}) {
+  let saved = false;
+  let listReads = 0;
+  let listResponses = 0;
+  let releaseFirstList = () => {};
+  const firstListGate = new Promise<void>(resolve => { releaseFirstList = resolve; });
+  const item = { id: 91, tmdb_id: future.id, media_type: 'movie', status: 'want_to_watch', added_at: '2026-11-25T10:00:00Z', details: future };
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const method = route.request().method();
+    const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (path === '/api/tmdb/image') return route.fulfill({ contentType: 'image/svg+xml', body: image });
+    if (path === '/api/auth/me') return json({ user });
+    if (path === '/api/home/premieres/upcoming') return json({ items: [future] });
+    if (path.startsWith('/api/home/premieres/')) return json({ items: [] });
+    if (path === '/api/lists' && method === 'GET') {
+      const snapshot = saved;
+      listReads += 1;
+      if (options.delayFirstList && listReads === 1) await firstListGate;
+      await json({ items: snapshot ? [item] : [], statusCounts: {} });
+      listResponses += 1;
+      return;
+    }
+    if (path === '/api/lists' && method === 'POST') {
+      if (options.failAdd) return json({ error: 'Save failed' }, 500);
+      saved = true;
+      return json({ item });
+    }
+    if (path === '/api/lists/91' && method === 'DELETE') {
+      if (options.failRemove) return json({ error: 'Delete failed' }, 500);
+      saved = false;
+      return json({ message: 'Removed' });
+    }
+    if (path === '/api/streaming/progress/continue') return json({ items: [] });
+    return json({});
+  });
+  return { releaseFirstList, get reads() { return listReads; }, get responses() { return listResponses; }, get saved() { return saved; } };
+}
+
+test('watchlist state survives reload, navigation, and removal across carousel and calendar', async ({ page }) => {
+  const store = await mockPersistedWatchlist(page);
+  await page.goto('/premieres');
+  const row = page.getByRole('region', { name: 'Скоро выйдут' });
+  const calendar = page.getByRole('region', { name: 'Календарь премьер' });
+  await row.getByRole('button', { name: 'Добавить' }).click();
+  await expect(row.getByRole('button', { name: 'В списке' })).toBeVisible();
+  await expect(calendar.getByRole('button', { name: 'В списке' })).toBeVisible();
+  await page.reload();
+  await expect(row.getByRole('button', { name: 'В списке' })).toBeVisible();
+  await expect(calendar.getByRole('button', { name: 'В списке' })).toBeVisible();
+  await page.goto('/want');
+  await expect(page.getByRole('heading', { name: 'Хочу посмотреть' })).toBeVisible();
+  await page.getByRole('button', { name: 'Удалить Будущая премьера из списка' }).click();
+  await page.getByRole('button', { name: 'Удалить', exact: true }).click();
+  await expect(page.getByText('Список пока пуст')).toBeVisible();
+  await page.goto('/premieres');
+  await expect(row.getByRole('button', { name: 'Добавить' })).toBeVisible();
+  await expect(calendar.getByRole('button', { name: 'Добавить' })).toBeVisible();
+  expect(store.saved).toBe(false);
+});
+
+test('a stale list response cannot undo optimistic add in either view', async ({ page }) => {
+  const store = await mockPersistedWatchlist(page, { delayFirstList: true });
+  await page.goto('/premieres');
+  await expect.poll(() => store.reads).toBe(1);
+  const row = page.getByRole('region', { name: 'Скоро выйдут' });
+  const calendar = page.getByRole('region', { name: 'Календарь премьер' });
+  await row.getByRole('button', { name: 'Добавить' }).click();
+  await expect(row.getByRole('button', { name: 'В списке' })).toBeVisible();
+  store.releaseFirstList();
+  await expect.poll(() => store.responses).toBe(1);
+  await expect(row.getByRole('button', { name: 'В списке' })).toBeVisible();
+  await expect(calendar.getByRole('button', { name: 'В списке' })).toBeVisible();
+});
+
+test('failed add rolls back both views', async ({ page }) => {
+  let alertSeen = false;
+  page.on('dialog', dialog => { alertSeen = true; void dialog.accept(); });
+  await mockPersistedWatchlist(page, { failAdd: true });
+  await page.goto('/premieres');
+  const row = page.getByRole('region', { name: 'Скоро выйдут' });
+  const calendar = page.getByRole('region', { name: 'Календарь премьер' });
+  await row.getByRole('button', { name: 'Добавить' }).click();
+  await expect.poll(() => alertSeen).toBe(true);
+  await expect(row.getByRole('button', { name: 'Добавить' })).toBeVisible();
+  await expect(calendar.getByRole('button', { name: 'Добавить' })).toBeVisible();
+});
+
+test('failed removal leaves the title in the persisted list', async ({ page }) => {
+  const store = await mockPersistedWatchlist(page, { failRemove: true });
+  await page.goto('/premieres');
+  const row = page.getByRole('region', { name: 'Скоро выйдут' });
+  await row.getByRole('button', { name: 'Добавить' }).click();
+  await page.goto('/want');
+  await page.getByRole('button', { name: 'Удалить Будущая премьера из списка' }).click();
+  await page.getByRole('button', { name: 'Удалить', exact: true }).click();
+  await expect(page.getByRole('alert').getByText('Delete failed')).toBeVisible();
+  expect(store.saved).toBe(true);
+  await page.goto('/premieres');
+  await expect(row.getByRole('button', { name: 'В списке' })).toBeVisible();
+});

@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const db = require('../../db/database');
 const premieres = require('../../services/premieres');
+const ListItemModel = require('../../models/listItem');
 
 const expected = { PGHOST: '127.0.0.1', PGPORT: '55432', PGDATABASE: 'kinolike_integration', PGUSER: 'kinolike_test', PGPASSWORD: 'kinolike_test_only' };
 if (process.env.KINOLIKE_PG_INTEGRATION !== '1' || Object.entries(expected).some(([key, value]) => process.env[key] !== value)) {
@@ -37,7 +38,15 @@ async function main() {
     const bob = await invoke({ id: ids[1] });
     assert.deepEqual(alice.items.map(item => item.id), [902, 903]);
     assert.deepEqual(bob.items.map(item => item.id), [901, 903]);
+    const saved = await ListItemModel.create(ids[0], { tmdb_id: 904, media_type: 'movie', status: 'want_to_watch' });
+    const aliceList = await ListItemModel.findAllWithMetadata(ids[0], { status: 'want_to_watch', compact: true });
+    const bobList = await ListItemModel.findAllWithMetadata(ids[1], { status: 'want_to_watch', compact: true });
+    assert(aliceList.some(item => item.tmdb_id === 904 && item.status === 'want_to_watch'));
+    assert(!bobList.some(item => item.tmdb_id === 904));
+    await ListItemModel.delete(saved.lastInsertRowid);
+    assert.equal(await ListItemModel.findByTmdb(ids[0], 904, 'movie'), null);
     console.log('Premieres PostgreSQL: shared cache, movie/TV watched filtering and user isolation OK');
+    console.log('Premieres PostgreSQL: watchlist save, read and delete OK');
     delete require.cache[path];
   } finally {
     premieres.getPremiereSection = original;
