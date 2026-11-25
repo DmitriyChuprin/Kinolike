@@ -157,4 +157,13 @@ function catalog({ type, yearFrom, yearTo, country, page = 1, limit = 100 } = {}
   return request(`/api/v1/titles?${params}`, { ttl: 86400, ...options });
 }
 
-module.exports = { enabled, request, titleBy, titleByTmdb, creditsByTmdb, skipMarkers, episodes, nextEpisode, similar, latest, catalog, KinoApiError, __test: { keyFor, retryAfterMs, markerTtl, cleanExpiredCache, resetThrottle: () => { inFlight.clear(); lastCleanupAt = Date.now(); }, resetCleanup: () => { lastCleanupAt = 0; } } };
+function releaseCalendar({ from, to, type, limit = 100 }, options = {}) {
+  if ((type && !['movie', 'tv'].includes(type)) || !/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+    throw new Error('Kino release calendar requires a valid date range and optional media type');
+  }
+  const params = new URLSearchParams({ from, to, limit: String(Math.max(1, Math.min(100, Math.trunc(limit) || 100))) });
+  if (type) params.set('type', type);
+  return request(`/api/v1/releases/calendar?${params}`, { ttl: 86400, ...options });
+}
+
+module.exports = { enabled, request, titleBy, titleByTmdb, creditsByTmdb, skipMarkers, episodes, nextEpisode, similar, latest, catalog, releaseCalendar, KinoApiError, __test: { keyFor, retryAfterMs, markerTtl, cleanExpiredCache, resetThrottle: () => { inFlight.clear(); lastCleanupAt = Date.now(); }, resetCleanup: () => { lastCleanupAt = 0; } } };

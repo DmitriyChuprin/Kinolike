@@ -1,0 +1,49 @@
+.premieres-page { min-height: 100vh; padding: 118px clamp(24px, 5.5vw, 92px) 90px; color: #f5f5f5; background: #101113; }
+.premieres-intro { max-width: 760px; margin-bottom: 28px; }
+.premieres-intro h1 { margin: 0 0 10px; font-family: 'Manrope', system-ui, sans-serif; font-size: clamp(36px, 4.4vw, 64px); font-weight: 800; letter-spacing: -.055em; }
+.premieres-intro p { margin: 0; color: #b7b9bf; font-size: 14px; line-height: 1.55; }
+.premieres-filters { display: flex; gap: 12px; margin: 0 0 34px; }
+.premieres-filters label { display: grid; gap: 6px; color: #b7b9bf; font-size: 11px; font-weight: 700; }
+.premieres-filters select { min-width: 145px; min-height: 40px; padding: 0 12px; border: 1px solid #42444a; border-radius: 8px; color: #f5f5f5; background: #24262b; font: inherit; font-size: 13px; }
+.premieres-page .movie-row { margin: 0 0 36px; }
+.premieres-page .section-heading { margin: 0 0 15px; }
+.premieres-page .section-heading h2 { color: #fafafa; font-family: 'Manrope', system-ui, sans-serif; font-size: clamp(21px, 2vw, 27px); letter-spacing: -.04em; }
+.premieres-page .movie-row-track { grid-auto-columns: clamp(155px, 15vw, 220px); gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; }
+.premieres-page .premiere-upcoming-row .movie-row-track { grid-auto-columns: clamp(205px, 18vw, 245px); }
+.premieres-page .movie-card, .premieres-page .movie-card.compact { border: 0; background: none; box-shadow: none; }
+.premieres-page .movie-card:hover { transform: translateY(-5px) scale(1.025); }
+.premieres-page .poster-wrap { aspect-ratio: .72; overflow: hidden; border-radius: 9px; background: #292b30; }
+.premieres-page .movie-card-body, .premieres-page .compact .movie-card-body { min-height: 0; padding: 10px 2px 2px; border: 0; color: #f4f4f4; background: none; box-shadow: none; }
+.premieres-page .movie-card h3 { color: #f4f4f4; font-size: 13px; }
+.premieres-page .movie-meta { color: #acaeb3; font-size: 11px; }
+.premieres-page .rating-star { color: #e4524d; }
+.premieres-page .movie-row-item { min-width: 0; }
+.premieres-page .premiere-date { margin: 4px 2px 0; color: #b7b9bf; font-size: 11px; }
+.premiere-calendar { margin-top: 45px; }
+.premiere-calendar-day { margin-bottom: 28px; }
+.premiere-calendar-day h3 { margin: 0 0 12px; color: #f17971; font-size: 15px; font-weight: 700; }
+.premiere-calendar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.premiere-calendar-card { min-width: 0; }
+.premiere-calendar-card .movie-card { display: grid; grid-template-rows: auto auto; padding: 10px; border: 1px solid #35373c; border-radius: 10px; background: #202125; }
+.premiere-calendar-card .movie-card-link { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.premiere-calendar-card .poster-wrap { flex: 0 0 72px; width: 72px; aspect-ratio: .72; }
+.premiere-calendar-card .movie-card-body { min-width: 0; }
+.premiere-calendar-card .card-actions { margin-top: 8px; }
+.premieres-empty, .premieres-loading { margin: 30px 0; color: #b7b9bf; }
+.premieres-empty button { border: 0; color: #f17971; background: none; cursor: pointer; font: inherit; font-weight: 700; }
+.premieres-back { display: inline-block; margin-top: 24px; color: #f17971; }
+@media (max-width: 760px) {
+  .premieres-page { padding: 82px 18px 100px; }
+  .premieres-intro h1 { font-size: 37px; }
+  .premieres-filters { gap: 9px; }
+  .premieres-filters label { flex: 1; }
+  .premieres-filters select { width: 100%; min-width: 0; }
+  .premieres-page .movie-row-track { grid-auto-columns: 150px; gap: 11px; }
+  .premieres-page .premiere-upcoming-row .movie-row-track { grid-auto-columns: min(72vw, 245px); }
+  .premiere-calendar-grid { grid-template-columns: minmax(0, 1fr); gap: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .premieres-page * { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
+html[data-theme='light'] .premieres-page { color: #f5f5f5; background: #101113; }
+html[data-theme='light'] .premieres-page .movie-card-body { color: #f5f5f5; background: none; }

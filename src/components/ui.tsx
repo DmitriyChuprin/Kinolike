@@ -11,6 +11,7 @@ import { ThemePicker } from '../theme';
 
 const navItems = [
   { to: '/', label: 'Главная', icon: 'home', end: true },
+  { to: '/premieres', label: 'Новинки', icon: 'film' },
   { to: '/want', label: 'Хочу посмотреть', icon: 'bookmark' },
   { to: '/watched', label: 'Просмотрено', icon: 'check' },
   { to: '/recommendations', label: 'Рекомендации', icon: 'star' },

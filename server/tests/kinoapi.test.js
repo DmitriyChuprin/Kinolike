@@ -88,6 +88,28 @@ test('catalog uses documented year, popularity, country and pagination parameter
   assert.throws(() => kinoapi.catalog({ type: 'person' }), /requires movie or tv/);
 }));
 
+test('release calendar uses documented date range, type and daily cache', () => withMocks(async () => {
+  const urls = [];
+  const fetchImpl = async url => { urls.push(url); return response(200, [{ id: { tmdb: 42 }, type: 'tv' }]); };
+  const query = { from: '2026-11-26', to: '2027-02-25', type: 'tv', limit: 200 };
+  const first = await kinoapi.releaseCalendar(query, { fetchImpl });
+  const second = await kinoapi.releaseCalendar(query, { fetchImpl });
+  assert.deepEqual(second, first);
+  assert.equal(urls.length, 1);
+  const url = new URL(urls[0]);
+  assert.equal(url.pathname, '/api/v1/releases/calendar');
+  assert.deepEqual(Object.fromEntries(url.searchParams), { from: query.from, to: query.to, type: 'tv', limit: '100' });
+  assert.throws(() => kinoapi.releaseCalendar({ ...query, type: 'person' }), /optional media type/);
+}));
+
+test('release calendar can request mixed movies and series without type', () => withMocks(async () => {
+  let url;
+  await kinoapi.releaseCalendar({ from: '2026-11-26', to: '2026-12-25', limit: 100 }, {
+    fetchImpl: async requested => { url = new URL(requested); return response(200, []); },
+  });
+  assert.equal(url.searchParams.has('type'), false);
+}));
+
 test('credits resolver uses the documented TMDB title path and type', () => withMocks(async () => {
   let url;
   const result = await kinoapi.creditsByTmdb(550, 'movie', {

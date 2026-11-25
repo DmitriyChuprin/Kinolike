@@ -15,6 +15,8 @@ export class ApiRequestError extends Error {
   }
 }
 export type TmdbItem = Json & { id: number; media_type?: MediaType | 'person'; title?: string; name?: string; release_date?: string; first_air_date?: string; profile_path?: string; known_for_department?: string; genre_ids?: number[] };
+export type PremiereSection = 'movies' | 'series' | 'russian' | 'upcoming';
+export type PremiereItem = TmdbItem & { media_type: MediaType; _premiere_country: 'ru' | 'foreign' | 'unknown'; _premiere_source: 'kino' | 'tmdb' };
 type ListItem = Json & { id: number; tmdb_id: number; media_type: MediaType; status: ListStatus; details?: Json | null };
 export type JellyfinEpisode = { id: string; name: string; season: number; episode: number; seasonId?: string };
 export type JellyfinSeason = { id: string; name: string; number: number };
@@ -184,6 +186,7 @@ export const api = {
     newEpisodes: () => request<{ items: NewEpisode[] }>('/api/home/new-episodes' + queryString({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' })),
     featured: () => request<{ results: TmdbItem[]; generatedAt?: string; unavailable?: boolean }>('/api/home/featured'),
     russianNew: () => request<{ results: TmdbItem[]; generatedAt?: string; unavailable?: boolean }>('/api/home/russian-new'),
+    premieres: (section: PremiereSection) => request<{ items: PremiereItem[]; generatedAt?: string; unavailable?: boolean; stale?: boolean }>(`/api/home/premieres/${section}`),
   },
   trending: {
     streaming: (service: StreamingTrending['service']) => request<StreamingTrending>(`/api/trending/streaming?service=${encodeURIComponent(service)}`),

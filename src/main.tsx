@@ -13,8 +13,10 @@ import './recommendations-netflix.css';
 import './lists-netflix.css';
 import './profile-netflix.css';
 import './player-netflix.css';
+import './premieres-netflix.css';
 
 const HomePage = lazy(() => import('./pages/HomePage').then(module => ({ default: module.HomePage })));
+const PremieresPage = lazy(() => import('./pages/PremieresPage').then(module => ({ default: module.PremieresPage })));
 const CatalogPage = lazy(() => import('./pages/CatalogPage').then(module => ({ default: module.CatalogPage })));
 const SearchPage = lazy(() => import('./pages/SearchPage').then(module => ({ default: module.SearchPage })));
 const AuthPage = lazy(() => import('./pages/SearchPage').then(module => ({ default: module.AuthPage })));
@@ -32,6 +34,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <ThemeProvider><BrowserRouter><AuthProvider><Suspense fallback={<LoadingPage />}><Routes>
     <Route element={<AppLayout />}>
       <Route path="/" element={<HomePage />} />
+      <Route path="/premieres" element={<PremieresPage />} />
       <Route path="/catalog" element={<CatalogPage />} />
       <Route path="/search" element={<SearchPage />} />
       <Route path="/movie/:id" element={<DetailPage />} />

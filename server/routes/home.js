@@ -4,6 +4,7 @@ const { optionalAuth, authMiddleware } = require('../middleware/auth');
 const tmdbService = require('../services/tmdb');
 const { getDynamicHero, selectDynamicHero, visibleForUser, watchedForUser } = require('../services/dynamicHero');
 const { getNewEpisodes } = require('../services/newEpisodes');
+const { SECTIONS, getPremiereSection, visibleForUser: visiblePremieresForUser } = require('../services/premieres');
 const db = require('../db/database');
 
 router.get('/new-episodes', authMiddleware, async (req, res) => {
@@ -31,6 +32,19 @@ router.get('/featured', optionalAuth, async (req, res) => {
     // The frontend retains its normal TMDB fallback; a failed enhancement must
     // never prevent the rest of the home page from rendering.
     res.json({ results: [], unavailable: true });
+  }
+});
+
+router.get('/premieres/:section', optionalAuth, async (req, res) => {
+  const section = String(req.params.section);
+  if (!SECTIONS.has(section)) return res.status(400).json({ error: 'Неизвестный раздел новинок' });
+  try {
+    const data = await getPremiereSection(section);
+    const watched = req.user?.id ? await watchedForUser(req.user.id) : [];
+    res.json({ ...data, items: visiblePremieresForUser(data.items, watched, section) });
+  } catch (err) {
+    console.error('[Home] Premieres unavailable:', err.message);
+    res.json({ items: [], unavailable: true });
   }
 });
 

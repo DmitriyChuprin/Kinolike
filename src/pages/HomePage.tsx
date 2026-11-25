@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { GenreCard, HeroMovie, MovieRow } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, imageUrl, listItemToMovie, recommendationToMovie, tmdbListToMovies, toMovie, type NewEpisode, type PhantomContinuePosition, type StreamingTrending } from '../services/api';
+import { api, imageUrl, listItemToMovie, recommendationToMovie, tmdbListToMovies, toMovie, type NewEpisode, type PhantomContinuePosition, type PremiereSection, type StreamingTrending } from '../services/api';
 import { useAuth } from '../App';
 import type { Genre, Movie } from '../types';
 
 type ContinueItem = PhantomContinuePosition & { movie: Movie };
 type StreamingService = StreamingTrending['service'];
 const streamingServices: { id: StreamingService; label: string }[] = [{ id: 'kion', label: 'KION' }, { id: 'wink', label: 'Wink' }, { id: 'premier', label: 'PREMIER' }];
+const premiereSections: { id: PremiereSection; title: string }[] = [{ id: 'movies', title: 'Новые фильмы' }, { id: 'series', title: 'Новые сериалы' }, { id: 'russian', title: 'Российские новинки' }, { id: 'upcoming', title: 'Скоро выйдут' }];
+const premiereDateLabel = (date: string) => new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
 
 function formatTime(seconds: number) {
   const total = Math.max(0, Math.floor(seconds)); const hours = Math.floor(total / 3600); const minutes = Math.floor((total % 3600) / 60);
@@ -70,11 +72,9 @@ export function HomePage() {
   const heroTouchStart = useRef<{ x: number; y: number } | null>(null);
   const [popular, setPopular] = useState<Movie[]>([]);
   const [cinema, setCinema] = useState<Movie[]>([]);
-  const [upcoming, setUpcoming] = useState<Movie[]>([]);
   const [topRated, setTopRated] = useState<Movie[]>([]);
   const [tvTrending, setTvTrending] = useState<Movie[]>([]);
-  const [russianNew, setRussianNew] = useState<Movie[]>([]);
-  const [russianNewType, setRussianNewType] = useState<'all' | 'movie' | 'tv'>('all');
+  const [premieres, setPremieres] = useState<Record<PremiereSection, { movie: Movie; date: string }[]>>({ movies: [], series: [], russian: [], upcoming: [] });
   const [trendingService, setTrendingService] = useState<StreamingService>(() => {
     const saved = localStorage.getItem('streamingTrendingService') as StreamingService;
     return streamingServices.some(service => service.id === saved) ? saved : 'kion';
@@ -169,11 +169,22 @@ export function HomePage() {
     }).catch(coreFailed).finally(coreFinished);
     void api.tmdb.trending('tv').then(data => { if (!cancelled) setTvTrending(tmdbListToMovies(data.results, 'tv').slice(0, 10)); }).catch(() => {});
     void api.tmdb.nowPlaying().then(data => { if (!cancelled) setCinema(tmdbListToMovies(data.results, 'movie').slice(0, 10)); }).catch(() => {});
-    void api.tmdb.upcoming().then(data => { if (!cancelled) setUpcoming(tmdbListToMovies(data.results, 'movie').slice(0, 10)); }).catch(() => {});
     void api.tmdb.topRated().then(data => { if (!cancelled) setTopRated(tmdbListToMovies(data.results, 'movie').slice(0, 10)); }).catch(() => {});
-    void api.home.russianNew().then(data => { if (!cancelled) setRussianNew(tmdbListToMovies(data.results)); }).catch(() => { if (!cancelled) setRussianNew([]); });
     return () => { cancelled = true; };
   }, [heroRetry]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPremieres({ movies: [], series: [], russian: [], upcoming: [] });
+    for (const { id } of premiereSections) {
+      void api.home.premieres(id).then(data => {
+        if (!cancelled) setPremieres(current => ({ ...current, [id]: (data.items || []).slice(0, 8).map(item => ({
+          movie: toMovie(item, item.media_type), date: String(item.release_date || item.first_air_date || ''),
+        })) }));
+      }).catch(() => {});
+    }
+    return () => { cancelled = true; };
+  }, [user]);
 
   useEffect(() => {
     if (heroes.length < 2 || heroInteracting || reducedMotion) return;
@@ -278,11 +289,10 @@ export function HomePage() {
       {streamingLoading ? <p className="streaming-trending-state">Загружаем рейтинг…</p> : streamingTrending.length > 0 ? <MovieRow title={`Популярное на ${streamingServices.find(service => service.id === trendingService)?.label}`} movies={streamingTrending} className="streaming-trending-row" showActions={false} /> : <p className="streaming-trending-state">{streamingUnavailable ? 'Рейтинг этого сервиса пока недоступен. Попробуйте выбрать другой.' : 'В рейтинге пока нет подходящих фильмов и сериалов.'}</p>}
     </section>
     {popular.length > 0 && <MovieRow title="Популярное сейчас" movies={popular} action="Все фильмы" actionTo="/catalog?collection=popular" showActions={false} />}
-    {russianNew.length > 0 && <MovieRow title="Русские новинки" movies={russianNewType === 'all' ? russianNew : russianNew.filter(movie => movie.mediaType === russianNewType)} showActions={false} headingExtra={<div className="russian-new-tabs" role="group" aria-label="Тип русских новинок"><button type="button" className={russianNewType === 'all' ? 'active' : ''} onClick={() => setRussianNewType('all')}>Все</button><button type="button" className={russianNewType === 'movie' ? 'active' : ''} onClick={() => setRussianNewType('movie')}>Фильмы</button><button type="button" className={russianNewType === 'tv' ? 'active' : ''} onClick={() => setRussianNewType('tv')}>Сериалы</button></div>} />}
+    {premiereSections.map(({ id, title }) => premieres[id].length > 0 && <MovieRow key={id} title={title} movies={premieres[id].map(entry => entry.movie)} action="Смотреть все" actionTo="/premieres" className="premiere-home-row" showActions={false} cardFooter={movie => <p className="premiere-date">{premiereDateLabel(premieres[id].find(entry => entry.movie.id === movie.id && entry.movie.mediaType === movie.mediaType)!.date)}</p>} />)}
     {cinema.length > 0 && <MovieRow title="Сейчас в кино" movies={cinema} action="Все фильмы" actionTo="/catalog?collection=cinema" showActions={false} />}
     {tvTrending.length > 0 && <MovieRow title="Сериалы в тренде" movies={tvTrending} action="Все сериалы" actionTo="/catalog?collection=tv" showActions={false} />}
     {genres.length > 0 && <section className="genres-section"><div className="section-heading"><h2>По настроению и жанру</h2><Link className="section-action" to="/catalog">Все жанры</Link></div><div className="genre-grid">{genres.map(genre => <GenreCard genre={genre} key={genre.id} />)}</div></section>}
     {topRated.length > 0 && <MovieRow title="Фильмы с высоким рейтингом" movies={topRated} action="Все фильмы" actionTo="/catalog?collection=top" showActions={false} />}
-    {upcoming.length > 0 && <MovieRow title="Скоро выйдут" movies={upcoming} action="Все премьеры" actionTo="/catalog?collection=upcoming" showActions={false} />}
   </div>;
 }
