@@ -59,7 +59,7 @@ function NewEpisodes({ items, onPlay, openingKey }: { items: NewEpisode[]; onPla
 export function HomePage() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [retry, setRetry] = useState(0);
+  const [heroRetry, setHeroRetry] = useState(0);
   const [heroes, setHeroes] = useState<Movie[]>([]);
   const [heroLoading, setHeroLoading] = useState(true);
   const [heroIndex, setHeroIndex] = useState(0);
@@ -88,7 +88,7 @@ export function HomePage() {
   const [continueLoading, setContinueLoading] = useState(false);
   const [recommended, setRecommended] = useState<Movie[]>([]);
   const [genres, setGenres] = useState<Genre[]>([]);
-  const [error, setError] = useState('');
+  const [heroError, setHeroError] = useState('');
   const [openingKey, setOpeningKey] = useState<string | null>(null);
   const openingRef = useRef(false);
   const hero = heroes[heroIndex] || null;
@@ -133,7 +133,7 @@ export function HomePage() {
 
   useEffect(() => {
     let cancelled = false;
-    setError('');
+    setHeroError('');
     setHeroLoading(true);
     setHeroes([]);
     setHeroIndex(0);
@@ -147,13 +147,13 @@ export function HomePage() {
     };
     const coreFailed = (requestError: unknown) => {
       coreFailures += 1;
-      if (coreFailures === 2 && !cancelled && !hasFeatured) setError(requestError instanceof Error ? requestError.message : 'Не удалось загрузить каталог');
+      if (coreFailures === 2 && !cancelled && !hasFeatured) setHeroError(requestError instanceof Error ? requestError.message : 'Не удалось загрузить каталог');
     };
 
     void api.home.featured().then(data => {
       if (!cancelled && data.results.length) {
         hasFeatured = true;
-        setError('');
+        setHeroError('');
         setHeroes(tmdbListToMovies(data.results).slice(0, 7));
       }
     }).catch(() => {});
@@ -173,7 +173,7 @@ export function HomePage() {
     void api.tmdb.topRated().then(data => { if (!cancelled) setTopRated(tmdbListToMovies(data.results, 'movie').slice(0, 10)); }).catch(() => {});
     void api.home.russianNew().then(data => { if (!cancelled) setRussianNew(tmdbListToMovies(data.results)); }).catch(() => { if (!cancelled) setRussianNew([]); });
     return () => { cancelled = true; };
-  }, [retry]);
+  }, [heroRetry]);
 
   useEffect(() => {
     if (heroes.length < 2 || heroInteracting || reducedMotion) return;
@@ -255,19 +255,19 @@ export function HomePage() {
       if (!cancelled) setContinueWatching(resolved.filter((item): item is ContinueItem => item !== null));
     }).catch(() => { if (!cancelled) setContinueWatching([]); }).finally(() => { if (!cancelled) setContinueLoading(false); });
     return () => { cancelled = true; window.clearTimeout(recommendationTimer); };
-  }, [user, retry]);
+  }, [user]);
 
-  if (error) return <div className="empty-page glass-panel"><span className="empty-icon">!</span><h2>Каталог временно недоступен</h2><p>{error}</p><button className="secondary-button" onClick={() => setRetry(value => value + 1)}>Повторить</button></div>;
-  if (!hero) return heroLoading ? <div className="netflix-home-loading" role="status"><div /><p>Загружаем каталог…</p></div> : <div className="empty-page glass-panel"><span className="empty-icon">◌</span><h2>Пока нет подборок</h2><p>Попробуйте обновить каталог позже.</p><button className="secondary-button" onClick={() => setRetry(value => value + 1)}>Повторить</button></div>;
-  return <div className="home-page netflix-home">
-    <div className="hero-carousel" aria-roledescription="carousel" aria-label="Новинки кино и сериалов"
+  return <div className={`home-page netflix-home${!hero && !heroLoading ? ' home-no-hero' : ''}`}>
+    {!hero && heroLoading && <div className="netflix-home-loading" role="status"><div /><p>Загружаем каталог…</p></div>}
+    {!hero && !heroLoading && <div className="netflix-home-hero-status" role="status"><span>{heroError ? 'Новинки временно недоступны.' : 'Пока нет подборок.'}</span><button type="button" onClick={() => setHeroRetry(value => value + 1)}>Повторить</button></div>}
+    {hero && <div className="hero-carousel" aria-roledescription="carousel" aria-label="Новинки кино и сериалов"
       onPointerEnter={() => setHeroInteracting(true)} onPointerLeave={() => setHeroInteracting(false)}
       onFocusCapture={() => setHeroInteracting(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setHeroInteracting(false); }}
       onTouchStart={event => { heroTouchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY }; heroPauseUntil.current = Date.now() + 30_000; setHeroEpoch(value => value + 1); }}
       onTouchEnd={event => { const start = heroTouchStart.current; heroTouchStart.current = null; if (!start) return; const dx = event.changedTouches[0].clientX - start.x; const dy = event.changedTouches[0].clientY - start.y; if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.3) selectHero(heroIndex + (dx < 0 ? 1 : -1)); }}>
       <HeroMovie movie={hero} className="hero-transition" key={`${hero.mediaType}-${hero.id}`} />
       {heroes.length > 1 && <><div className="hero-carousel-arrows" role="group" aria-label="Переключение новинок"><button type="button" onClick={() => selectHero(heroIndex - 1)} aria-label="Предыдущий фильм"><Icon name="left" /></button><button type="button" onClick={() => selectHero(heroIndex + 1)} aria-label="Следующий фильм"><Icon name="right" /></button></div><div className="hero-carousel-dots" role="tablist" aria-label="Выбор фильма">{heroes.map((movie, index) => <button key={`${movie.mediaType}-${movie.id}`} type="button" role="tab" aria-selected={heroIndex === index} className={heroIndex === index ? 'active' : ''} onClick={() => selectHero(index)} aria-label={`Показать: ${movie.title}`} />)}</div></>}
-    </div>
+    </div>}
     {user && <ContinueWatching items={continueWatching} loading={continueLoading} onRemove={(item) => void removeContinue(item)} onPlay={playContinue} openingKey={openingKey} />}
     {user && <NewEpisodes items={newEpisodes} onPlay={playNewEpisode} openingKey={openingKey} />}
     {user && recommended.length > 0 && <MovieRow title="Для вас" movies={recommended} action="Смотреть все" actionTo="/recommendations" className="for-you-row" trackLabel="Фильмы и сериалы: Для вас" showActions={false} cardFooter={movie => <p className="for-you-reason">{movie.recommendationReason || 'Рекомендуем посмотреть'}</p>} />}

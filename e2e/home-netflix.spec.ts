@@ -14,19 +14,22 @@ function artwork(name: string) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700"><defs><linearGradient id="sky" x2="1" y2="1"><stop stop-color="${palette[0]}"/><stop offset=".55" stop-color="${palette[1]}"/><stop offset="1" stop-color="${palette[2]}"/></linearGradient><radialGradient id="glow"><stop stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="1200" height="700" fill="url(#sky)"/><circle cx="850" cy="220" r="270" fill="url(#glow)"/><path d="M0 520 Q180 430 360 520 T720 500 T1200 490 V700 H0" fill="#11171d" opacity=".55"/><path d="M0 620 Q230 510 470 620 T960 560 T1200 610 V700 H0" fill="#0a0e13" opacity=".6"/><circle cx="775" cy="415" r="52" fill="#0c1118" opacity=".65"/><path d="M715 700 Q720 470 775 465 Q850 475 865 700" fill="#0c1118" opacity=".65"/></svg>`;
 }
 
-async function mockHome(page: Page, options: { empty?: boolean; fail?: boolean; continueItem?: boolean; newEpisodes?: boolean; streamUnavailable?: boolean; forYou?: boolean; recommendationsFail?: boolean; heroItems?: Record<string, unknown>[] } = {}) {
-  await page.route('**/api/**', route => {
+async function mockHome(page: Page, options: { empty?: boolean; fail?: boolean; coreFail?: boolean; featuredDelayMs?: number; continueItem?: boolean; newEpisodes?: boolean; streamUnavailable?: boolean; forYou?: boolean; recommendationsFail?: boolean; heroItems?: Record<string, unknown>[] } = {}) {
+  await page.route('**/api/**', async route => {
     const url = new URL(route.request().url());
     const path = url.pathname;
     const response = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (path === '/api/tmdb/image') return route.fulfill({ contentType: 'image/svg+xml', body: artwork(url.searchParams.get('path') || '') });
     if (path === '/api/auth/me') return response({ user });
-    if (path === '/api/home/featured') return response({ results: options.empty || options.fail ? [] : options.heroItems || movies.slice(0, 1) });
+    if (path === '/api/home/featured') {
+      if (options.featuredDelayMs) await new Promise(resolve => setTimeout(resolve, options.featuredDelayMs));
+      return response({ results: options.empty || options.fail ? [] : options.heroItems || movies.slice(0, 1) });
+    }
     if (path === '/api/home/new-episodes') return response({ items: options.newEpisodes ? [
       { tmdbId: 1399, title: 'Игра престолов', posterPath: '/thrones.jpg', backdropPath: '/thrones-wide.jpg', season: 2, episode: 4, episodeTitle: 'Новая глава', airDate: '2026-11-22', source: 'phantom', translationId: 'voice-1' },
       { tmdbId: 1399, title: 'Игра престолов', posterPath: '/thrones.jpg', backdropPath: '/thrones-wide.jpg', season: 2, episode: 5, episodeTitle: 'Следующая глава', airDate: '2026-11-23', source: 'phantom', translationId: 'voice-1' },
     ] : [] });
-    if (path === '/api/tmdb/trending/movie/week' || path === '/api/tmdb/movie/popular') return options.fail ? response({ error: 'Каталог недоступен' }, 503) : response({ results: options.empty ? [] : movies });
+    if (path === '/api/tmdb/trending/movie/week' || path === '/api/tmdb/movie/popular') return options.fail || options.coreFail ? response({ error: 'Каталог недоступен' }, 503) : response({ results: options.empty ? [] : movies });
     if (path === '/api/tmdb/trending/tv/week') return response({ results: options.empty ? [] : [tv] });
     if (path === '/api/tmdb/movie/now_playing' || path === '/api/tmdb/movie/top_rated' || path === '/api/tmdb/movie/upcoming') return response({ results: options.empty ? [] : movies.slice(1) });
     if (path === '/api/home/russian-new') return response({ results: [] });
@@ -147,18 +150,91 @@ test('continue opens the saved series and episode', async ({ page }) => {
   expect(params.get('translation_id')).toBe('voice-1');
 });
 
-test('empty catalog and failed catalog show recoverable states', async ({ page }) => {
-  await mockHome(page, { empty: true });
+test('empty featured collection hides only the banner', async ({ page }) => {
+  await mockHome(page, { empty: true, continueItem: true, newEpisodes: true, forYou: true });
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Пока нет подборок' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Повторить' })).toBeVisible();
+  await expect(page.getByRole('status').getByText('Пока нет подборок.')).toBeVisible();
+  await expect(page.locator('.hero-carousel')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Продолжить просмотр' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Новые серии' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Для вас', exact: true })).toBeVisible();
 });
 
-test('failed catalog shows an error and retry', async ({ page }) => {
-  await mockHome(page, { fail: true });
+test('cold outage hides only the banner and preserves desktop and iPhone rows', async ({ page }) => {
+  await mockHome(page, { fail: true, continueItem: true, newEpisodes: true, forYou: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Каталог временно недоступен' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Повторить' })).toBeVisible();
+  await expect(page.getByRole('status').getByText('Новинки временно недоступны.')).toBeVisible();
+  await expect(page.locator('.hero-carousel, .netflix-home-loading')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Каталог временно недоступен' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Продолжить просмотр' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Новые серии' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Для вас', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Что посмотреть сегодня/ })).toBeVisible();
+  expect((await page.locator('.continue-section').boundingBox())?.y).toBeLessThan(200);
+  await page.screenshot({ path: 'screenshots/kl-10-no-hero-desktop.png', fullPage: false, animations: 'disabled' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect((await page.locator('.continue-section').boundingBox())?.y).toBeLessThan(180);
+  await page.screenshot({ path: 'screenshots/kl-10-no-hero-mobile.png', fullPage: false, animations: 'disabled' });
+});
+
+test('saved featured collection remains visible when live hero sources fail', async ({ page }) => {
+  await mockHome(page, { coreFail: true, heroItems: [movies[0], tv], continueItem: true, newEpisodes: true });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Интерстеллар', level: 1 })).toBeVisible();
+  await expect(page.getByRole('tablist', { name: 'Выбор фильма' }).getByRole('tab')).toHaveCount(2);
+  await expect(page.getByRole('heading', { name: 'Продолжить просмотр' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Новые серии' })).toBeVisible();
+  await expect(page.locator('.netflix-home-hero-status')).toHaveCount(0);
+});
+
+test('an independent recommendation error does not hide available home rows', async ({ page }) => {
+  await mockHome(page, { fail: true, continueItem: true, newEpisodes: true, recommendationsFail: true });
+  await page.goto('/');
+  await expect(page.getByRole('status').getByText('Новинки временно недоступны.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Для вас', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Продолжить просмотр' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Новые серии' })).toBeVisible();
+});
+
+test('authentication failure keeps the guest boundary when the banner is unavailable', async ({ page }) => {
+  await mockHome(page, { fail: true, continueItem: true, newEpisodes: true, forYou: true });
+  await page.route('**/api/auth/me', route => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'INVALID_TOKEN' }) }));
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Войти' })).toBeVisible();
+  await expect(page.getByRole('status').getByText('Новинки временно недоступны.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Продолжить просмотр' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Новые серии' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Для вас', exact: true })).toHaveCount(0);
+});
+
+test('slow featured request leaves independently loaded content usable', async ({ page }) => {
+  await mockHome(page, { coreFail: true, featuredDelayMs: 1800, continueItem: true, newEpisodes: true, forYou: true });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Продолжить просмотр' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Новые серии' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Для вас', exact: true })).toBeVisible();
+  await expect(page.locator('.hero-carousel')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Интерстеллар', level: 1 })).toBeVisible();
+});
+
+test('banner returns after its source recovers and the user retries', async ({ page }) => {
+  await mockHome(page, { coreFail: true, continueItem: true, newEpisodes: true });
+  const independentRequests: string[] = [];
+  page.on('request', request => { if (/\/api\/(home\/new-episodes|recommendations|streaming\/progress\/continue)/.test(request.url())) independentRequests.push(request.url()); });
+  let available = false;
+  await page.route('**/api/home/featured', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ results: available ? [movies[0]] : [] }) }));
+  await page.goto('/');
+  await expect(page.getByRole('status').getByText('Новинки временно недоступны.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Новые серии' })).toBeVisible();
+  const beforeRetry = independentRequests.length;
+  available = true;
+  await page.getByRole('button', { name: 'Повторить' }).click();
+  await expect(page.getByRole('heading', { name: 'Интерстеллар', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Продолжить просмотр' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Новые серии' })).toBeVisible();
+  expect(independentRequests).toHaveLength(beforeRetry);
 });
 
 

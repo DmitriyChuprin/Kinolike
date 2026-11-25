@@ -20,6 +20,11 @@
 .netflix-home-shell .topbar .profile-name { color: #f4f4f4; }
 .netflix-home-shell .topbar .avatar { color: #fff; border-color: rgba(255,255,255,.25); background: #e4524d; }
 .netflix-home { padding-bottom: 30px; }
+.netflix-home.home-no-hero { padding-top: 92px; }
+.netflix-home.home-no-hero > .continue-section { margin-top: 0; }
+.netflix-home-hero-status { display: flex; align-items: center; gap: 12px; margin: 0 0 25px; padding: 0 clamp(24px, 5.5vw, 92px); color: #b2b3b8; font-size: 13px; }
+.netflix-home-hero-status button { padding: 0; border: 0; color: #f17971; background: none; cursor: pointer; font: inherit; font-weight: 700; }
+.netflix-home-hero-status button:hover { color: #fff; }
 .netflix-home .hero-carousel { position: relative; background: #17191d; }
 .netflix-home .hero-movie { height: min(65vw, 690px); min-height: 535px; max-height: 82vh; align-items: end; border: 0; border-radius: 0; background-color: #17191d; background-position: center 34%; background-size: cover; background-repeat: no-repeat; box-shadow: none; backdrop-filter: none; }
 .netflix-home .hero-movie::after { display: none; }
@@ -108,6 +113,8 @@
   .netflix-home .hero-content { width: min(720px, 75%); }
 }
 @media (max-width: 760px) {
+  .netflix-home.home-no-hero { padding-top: 76px; }
+  .netflix-home-hero-status { padding: 0 18px; }
   .netflix-home-loading > div { height: min(150vw, 600px); min-height: 490px; }
   .netflix-home-shell { padding-bottom: 82px; }
   .netflix-home-shell .sidebar-wrap { display: block; }
