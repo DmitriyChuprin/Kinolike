@@ -267,12 +267,17 @@ test('loading state is visible while catalog requests are pending', async ({ pag
 });
 
 test('dynamic hero rotates every 12 seconds and pauses after manual interaction', async ({ page }) => {
+  let featuredRequests = 0;
+  page.on('request', request => { if (new URL(request.url()).pathname === '/api/home/featured') featuredRequests += 1; });
   await page.clock.install();
   await mockHome(page, { heroItems: [movies[0], movies[1], tv] });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Интерстеллар', level: 1 })).toBeVisible();
+  expect(featuredRequests).toBe(1);
+  await expect(page.locator('.hero-movie')).not.toHaveClass(/hero-transition/);
   await page.clock.fastForward(12_000);
   await expect(page.getByRole('heading', { name: 'Оппенгеймер', level: 1 })).toBeVisible();
+  await expect(page.locator('.hero-movie')).toHaveClass(/hero-transition/);
   await page.getByRole('button', { name: 'Следующий фильм' }).click();
   await expect(page.getByRole('heading', { name: 'Игра престолов', level: 1 })).toBeVisible();
   await page.mouse.move(1000, 880);

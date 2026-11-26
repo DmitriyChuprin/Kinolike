@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Genre, Movie } from '../types';
@@ -33,11 +33,11 @@ export function MovieRow({ title, movies: items, action, actionTo = '/recommenda
     const track = trackRef.current;
     if (!track) return;
     const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
-    setScrollState({
-      hasOverflow: maxScroll > 2,
-      atStart: track.scrollLeft <= 2,
-      atEnd: track.scrollLeft >= maxScroll - 2,
-    });
+    const hasOverflow = maxScroll > 2;
+    const atStart = track.scrollLeft <= 2;
+    const atEnd = track.scrollLeft >= maxScroll - 2;
+    setScrollState(previous => previous.hasOverflow === hasOverflow && previous.atStart === atStart && previous.atEnd === atEnd
+      ? previous : { hasOverflow, atStart, atEnd });
   }, []);
 
   useEffect(() => {
@@ -69,6 +69,8 @@ export function MovieRow({ title, movies: items, action, actionTo = '/recommenda
 
   return <section className={`movie-row ${className}`} aria-label={title}><div className="section-heading"><h2>{title}</h2>{headingExtra}<div className="movie-row-heading-actions">{action && <Link to={actionTo} className="section-action">{action} <Icon name="right" /></Link>}{scrollState.hasOverflow && <div className="movie-row-controls" role="group" aria-label={`Прокрутка ряда «${title}»`}><button type="button" onClick={() => scroll(-1)} disabled={scrollState.atStart} aria-label={`Прокрутить «${title}» назад`}><Icon name="left" /></button><button type="button" onClick={() => scroll(1)} disabled={scrollState.atEnd} aria-label={`Прокрутить «${title}» вперёд`}><Icon name="right" /></button></div>}</div></div><div ref={trackRef} className="movie-row-track" onScroll={updateScrollState} onKeyDown={handleTrackKeyDown} tabIndex={scrollState.hasOverflow ? 0 : -1} role="region" aria-label={trackLabel || `Фильмы: ${title}`}>{items.map((movie, index) => cardFooter ? <div className="movie-row-item" key={`${movie.mediaType}-${movie.id}`}><MovieCard movie={movie} compact showActions={showActions} onAdd={onAdd} isAdded={isAdded?.(movie)} badge={cardBadge?.(movie, index)} />{cardFooter(movie)}</div> : <MovieCard key={`${movie.mediaType}-${movie.id}`} movie={movie} compact showActions={showActions} onAdd={onAdd} isAdded={isAdded?.(movie)} badge={cardBadge?.(movie, index)} />)}</div></section>;
 }
+
+export const MemoizedMovieRow = memo(MovieRow);
 
 export function HeroMovie({ movie, onAdd, className = '' }: { movie: Movie; onAdd?: (movie: Movie) => void | Promise<void>; className?: string }) {
   const [pending, setPending] = useState<'add' | null>(null);

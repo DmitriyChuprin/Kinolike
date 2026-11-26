@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { GenreCard, HeroMovie, MovieRow } from '../components/ui';
+import { startTransition, useEffect, useRef, useState } from 'react';
+import { GenreCard, HeroMovie, MemoizedMovieRow as MovieRow } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, imageUrl, listItemToMovie, recommendationToMovie, tmdbListToMovies, toMovie, type NewEpisode, type PhantomContinuePosition, type PremiereSection, type StreamingTrending } from '../services/api';
@@ -78,6 +78,7 @@ export function HomePage() {
   const [heroInteracting, setHeroInteracting] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const heroPauseUntil = useRef(0);
+  const heroHasChanged = useRef(false);
   const heroTouchStart = useRef<{ x: number; y: number } | null>(null);
   const [popular, setPopular] = useState<Movie[]>([]);
   const [cinema, setCinema] = useState<Movie[]>([]);
@@ -104,6 +105,7 @@ export function HomePage() {
   const selectHero = (index: number, manual = true) => {
     if (!heroes.length) return;
     if (manual) heroPauseUntil.current = Date.now() + 30_000;
+    heroHasChanged.current = true;
     setHeroIndex((index + heroes.length) % heroes.length);
     setHeroEpoch(value => value + 1);
   };
@@ -146,6 +148,7 @@ export function HomePage() {
     setHeroLoading(true);
     setHeroes([]);
     setHeroIndex(0);
+    heroHasChanged.current = false;
     let coreFailures = 0;
     let coreSettled = 0;
     let hasFeatured = false;
@@ -173,15 +176,15 @@ export function HomePage() {
     void api.tmdb.popular().then(data => {
       if (cancelled) return;
       const movies = tmdbListToMovies(data.results, 'movie');
-      setPopular(movies.slice(0, 10));
+      startTransition(() => setPopular(current => cancelled ? current : movies.slice(0, 10)));
       setFallbackHero(movies);
       void api.tmdb.genres().then(genreData => {
-        if (!cancelled) setGenres((genreData.movie || []).slice(0, 8).map(genre => ({ id: String(genre.id), name: genre.name, image: toMovie(data.results.find(item => item.genre_ids?.includes(genre.id))).poster, href: `/catalog?type=movie&genre=${genre.id}` })));
+        if (!cancelled) startTransition(() => setGenres(current => cancelled ? current : (genreData.movie || []).slice(0, 8).map(genre => ({ id: String(genre.id), name: genre.name, image: toMovie(data.results.find(item => item.genre_ids?.includes(genre.id))).poster, href: `/catalog?type=movie&genre=${genre.id}` }))));
       }).catch(() => {});
     }).catch(coreFailed).finally(coreFinished);
-    void api.tmdb.trending('tv').then(data => { if (!cancelled) setTvTrending(tmdbListToMovies(data.results, 'tv').slice(0, 10)); }).catch(() => {});
-    void api.tmdb.nowPlaying().then(data => { if (!cancelled) setCinema(tmdbListToMovies(data.results, 'movie').slice(0, 10)); }).catch(() => {});
-    void api.tmdb.topRated().then(data => { if (!cancelled) setTopRated(tmdbListToMovies(data.results, 'movie').slice(0, 10)); }).catch(() => {});
+    void api.tmdb.trending('tv').then(data => { if (!cancelled) startTransition(() => setTvTrending(current => cancelled ? current : tmdbListToMovies(data.results, 'tv').slice(0, 10))); }).catch(() => {});
+    void api.tmdb.nowPlaying().then(data => { if (!cancelled) startTransition(() => setCinema(current => cancelled ? current : tmdbListToMovies(data.results, 'movie').slice(0, 10))); }).catch(() => {});
+    void api.tmdb.topRated().then(data => { if (!cancelled) startTransition(() => setTopRated(current => cancelled ? current : tmdbListToMovies(data.results, 'movie').slice(0, 10))); }).catch(() => {});
     return () => { cancelled = true; };
   }, [heroRetry]);
 
@@ -191,9 +194,9 @@ export function HomePage() {
     setPremieres({ movies: [], series: [], russian: [], upcoming: [] });
     for (const { id } of premiereSections) {
       void api.home.premieres(id).then(data => {
-        if (!cancelled) setPremieres(current => ({ ...current, [id]: (data.items || []).slice(0, 8).map(item => ({
+        if (!cancelled) startTransition(() => setPremieres(current => cancelled ? current : ({ ...current, [id]: (data.items || []).slice(0, 8).map(item => ({
           movie: toMovie(item, item.media_type), date: String(item.release_date || item.first_air_date || ''),
-        })) }));
+        })) })));
       }).catch(() => {});
     }
     return () => { cancelled = true; };
@@ -264,13 +267,13 @@ export function HomePage() {
           seen.add(key);
           return true;
         }).slice(0, 20);
-        setRecommended(items);
+        startTransition(() => setRecommended(current => cancelled ? current : items));
         if (recs.pending && attempt < 6) recommendationTimer = window.setTimeout(() => loadRecommendations(attempt + 1), 5000);
       }).catch(() => { if (!cancelled) setRecommended([]); });
     };
     loadRecommendations();
-    void api.lists.get('want_to_watch', { compact: 1 }).then(data => { if (!cancelled) setWant(data.items.map(listItemToMovie).slice(0, 10)); }).catch(() => {});
-    void api.home.newEpisodes().then(data => { if (!cancelled) setNewEpisodes(Array.isArray(data.items) ? data.items : []); }).catch(() => { if (!cancelled) setNewEpisodes([]); });
+    void api.lists.get('want_to_watch', { compact: 1 }).then(data => { if (!cancelled) startTransition(() => setWant(current => cancelled ? current : data.items.map(listItemToMovie).slice(0, 10))); }).catch(() => {});
+    void api.home.newEpisodes().then(data => { if (!cancelled) startTransition(() => setNewEpisodes(current => cancelled ? current : Array.isArray(data.items) ? data.items : [])); }).catch(() => { if (!cancelled) setNewEpisodes([]); });
     setContinueLoading(true);
     void api.streaming.phantomContinue().then(async ({ items }) => {
       const resolved = await Promise.all(items.map(async (item) => {
@@ -289,7 +292,7 @@ export function HomePage() {
       onFocusCapture={() => setHeroInteracting(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setHeroInteracting(false); }}
       onTouchStart={event => { heroTouchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY }; heroPauseUntil.current = Date.now() + 30_000; setHeroEpoch(value => value + 1); }}
       onTouchEnd={event => { const start = heroTouchStart.current; heroTouchStart.current = null; if (!start) return; const dx = event.changedTouches[0].clientX - start.x; const dy = event.changedTouches[0].clientY - start.y; if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.3) selectHero(heroIndex + (dx < 0 ? 1 : -1)); }}>
-      <HeroMovie movie={hero} className="hero-transition" key={`${hero.mediaType}-${hero.id}`} />
+      <HeroMovie movie={hero} className={heroHasChanged.current ? 'hero-transition' : ''} key={`${hero.mediaType}-${hero.id}`} />
       {heroes.length > 1 && <><div className="hero-carousel-arrows" role="group" aria-label="Переключение новинок"><button type="button" onClick={() => selectHero(heroIndex - 1)} aria-label="Предыдущий фильм"><Icon name="left" /></button><button type="button" onClick={() => selectHero(heroIndex + 1)} aria-label="Следующий фильм"><Icon name="right" /></button></div><div className="hero-carousel-dots" role="tablist" aria-label="Выбор фильма">{heroes.map((movie, index) => <button key={`${movie.mediaType}-${movie.id}`} type="button" role="tab" aria-selected={heroIndex === index} className={heroIndex === index ? 'active' : ''} onClick={() => selectHero(index)} aria-label={`Показать: ${movie.title}`} />)}</div></>}
     </div>}
     {user && <ContinueWatching items={continueWatching} loading={continueLoading} onRemove={(item) => void removeContinue(item)} onPlay={playContinue} openingKey={openingKey} />}

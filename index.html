@@ -14,6 +14,17 @@
         const dark = matchMedia('(prefers-color-scheme: dark)').matches;
         document.documentElement.dataset.theme = preference === 'system' ? (dark ? 'dark' : 'light') : preference;
         document.documentElement.dataset.themePreference = preference;
+        if (location.pathname === '/') {
+          const token = localStorage.getItem('authToken');
+          const headers = token ? { Authorization: `Bearer ${token}` } : {};
+          const featured = fetch('/api/home/featured', { credentials: 'include', headers })
+            .then(response => {
+              if (!response.ok) throw new Error('Featured collection unavailable');
+              return response.json();
+            });
+          featured.catch(() => {});
+          window.__kinolikeFeaturedRequest = featured;
+        }
       })();
     </script>
     <title>KinoLike</title>

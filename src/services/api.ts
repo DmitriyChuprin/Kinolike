@@ -184,7 +184,16 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
 export const api = {
   home: {
     newEpisodes: () => request<{ items: NewEpisode[] }>('/api/home/new-episodes' + queryString({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' })),
-    featured: () => request<{ results: TmdbItem[]; generatedAt?: string; unavailable?: boolean }>('/api/home/featured'),
+    featured: () => {
+      type FeaturedResponse = { results: TmdbItem[]; generatedAt?: string; unavailable?: boolean };
+      const bootstrap = window as typeof window & { __kinolikeFeaturedRequest?: Promise<FeaturedResponse> };
+      const pending = bootstrap.__kinolikeFeaturedRequest;
+      if (pending) {
+        delete bootstrap.__kinolikeFeaturedRequest;
+        return pending;
+      }
+      return request<FeaturedResponse>('/api/home/featured');
+    },
     russianNew: () => request<{ results: TmdbItem[]; generatedAt?: string; unavailable?: boolean }>('/api/home/russian-new'),
     premieres: (section: PremiereSection) => request<{ items: PremiereItem[]; generatedAt?: string; unavailable?: boolean; stale?: boolean }>(`/api/home/premieres/${section}`),
   },
