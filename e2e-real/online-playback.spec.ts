@@ -44,7 +44,7 @@ async function openOnlineMovie(page: Page) {
 async function openOnlineEpisode(page: Page) {
   await page.goto(`/tv/${seriesId}`); await expect(page.getByRole('heading', { name: seriesTitle })).toBeVisible();
   const panel = online(page); await panel.getByRole('button', { name: 'Проверить онлайн' }).click(); await expect(panel.getByText('Сериал найден')).toBeVisible();
-  await expect(panel.locator('select')).toHaveCount(3); await panel.getByRole('button', { name: 'Смотреть онлайн' }).click();
+  await expect(panel.getByRole('button', { name: 'Смотреть онлайн' })).toBeEnabled(); await panel.getByRole('button', { name: 'Смотреть онлайн' }).click();
   await expect(page.getByRole('dialog', { name: `Онлайн-просмотр: ${seriesTitle}`, exact: true })).toBeVisible();
   const video = page.locator('.jellyfin-player-dialog video'); await expect.poll(() => video.evaluate(element => element.readyState), { timeout: 20_000 }).toBeGreaterThanOrEqual(2); return video;
 }
@@ -94,7 +94,7 @@ test('real browser: Phantom series selection switches to the exact next episode 
   test.setTimeout(55_000); const email = `online-e2e-${Date.now()}@example.test`; const userId = await register(page, email); const first = await openOnlineEpisode(page);
   await expect.poll(() => first.evaluate(element => element.currentTime), { timeout: 15_000 }).toBeGreaterThan(0.25);
   await page.getByRole('button', { name: 'Следующая серия' }).click();
-  await expect(page.locator('.jellyfin-player-title')).toContainText('Сезон 1, серия 2', { timeout: 15_000 }); const second = page.locator('.jellyfin-player-dialog video'); await expect.poll(() => second.evaluate(element => element.readyState), { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
+  await expect(page.locator('.jellyfin-current-episode')).toContainText('Сезон 1, серия 2', { timeout: 15_000 }); const second = page.locator('.jellyfin-player-dialog video'); await expect.poll(() => second.evaluate(element => element.readyState), { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
   await expect.poll(async () => Number((await pool.query(`SELECT COUNT(*)::int AS count FROM playback_progress_claims WHERE user_id=$1 AND tmdb_id=$2 AND media_type='tv' AND season=1 AND episode=2`, [userId, seriesId])).rows[0].count), { timeout: 15_000 }).toBeGreaterThan(0);
   const wrong = await pool.query(`SELECT COUNT(*)::int AS count FROM phantom_watch_positions WHERE user_id=$1 AND tmdb_id=$2 AND media_type='tv' AND season=1 AND episode=1 AND active_session_id=(SELECT active_session_id FROM phantom_watch_positions WHERE user_id=$1 AND tmdb_id=$2 AND media_type='tv' AND season=1 AND episode=2)`, [userId, seriesId]); expect(Number(wrong.rows[0].count)).toBe(0); await close(page);
 });

@@ -152,7 +152,7 @@ function staleSessionError() {
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   const version = sessionRequestVersion;
   const sessionScoped = url.startsWith('/api/') && !['/api/auth/me', '/api/auth/login', '/api/auth/register', '/api/auth/logout'].includes(url);
-  const personal = /^\/api\/(home|lists|recommendations|streaming\/progress|stats|taste-profile|watched)/.test(url);
+  const personal = /^\/api\/(v1|admin|home|lists|recommendations|streaming|stats|taste-profile|watched|tmdb\/person)(?:\/|\?|$)/.test(url);
   const token = window.localStorage.getItem('authToken');
   const headers = new Headers(options.headers);
   if (options.body !== undefined) headers.set('Content-Type', 'application/json');

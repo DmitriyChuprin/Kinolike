@@ -87,31 +87,15 @@ async function savePosition(page: Page, seconds: number) {
   await expect(page.getByRole('dialog', { name: /Просмотр:/ })).toBeHidden();
 }
 
-async function selectOptionByText(select: ReturnType<Page['locator']>, text: string) {
-  const option = select.locator('option').filter({ hasText: text }).first();
-  await expect(option).toHaveCount(1);
-  const value = await option.getAttribute('value');
-  expect(value).toBeTruthy();
-  await select.selectOption(value!);
-}
-
-async function selectSeason(select: ReturnType<Page['locator']>, season: number) {
-  const options = await select.locator('option').evaluateAll((items) => items.map((item) => ({ value: item.getAttribute('value') || '', text: item.textContent || '' })));
-  const target = options.find((option) => new RegExp(`(?:season|сезон)\\s*${season}\\b`, 'i').test(option.text));
-  expect(target, `Jellyfin season ${season} must be present`).toBeTruthy();
-  await select.selectOption(target!.value);
-}
-
 async function openSeriesEpisode(page: Page, season: number, episode: number) {
   await page.goto(`/tv/${seriesId}`);
   await expect(page.getByRole('heading', { name: seriesTitle })).toBeVisible();
   const jellyfin = page.locator('.jellyfin-availability').filter({ hasText: 'JELLYFIN' });
   await jellyfin.getByRole('button', { name: 'Проверить в Jellyfin' }).click();
   await expect(jellyfin.getByText('Сериал найден')).toBeVisible({ timeout: 15_000 });
-  const seasonSelect = jellyfin.locator('select').nth(0);
-  await selectSeason(seasonSelect, season);
-  const episodeSelect = jellyfin.locator('select').nth(1);
-  await selectOptionByText(episodeSelect, `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`);
+  // The current Netflix UI chooses the first episode here; all other episode
+  // choices live inside the player menu rather than the old page selects.
+  await expect(jellyfin.locator('.jellyfin-watch')).toBeEnabled({ timeout: 15_000 });
   const playback = page.waitForResponse(response => response.url().includes('/api/streaming/jellyfin/playback/') && response.status() === 200);
   await jellyfin.locator('.jellyfin-watch').click();
   await playback;
@@ -119,12 +103,20 @@ async function openSeriesEpisode(page: Page, season: number, episode: number) {
   const video = page.locator('.jellyfin-player-dialog video');
   await expect(video).toBeVisible();
   await expect.poll(() => video.evaluate(element => element.readyState), { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
+  if (season !== 1 || episode !== 1) {
+    await page.getByRole('button', { name: 'Серии', exact: true }).click();
+    const menu = page.locator('.player-netflix-menu');
+    await menu.getByRole('button', { name: `Сезон ${season}`, exact: true }).click();
+    await menu.getByRole('button', { name: new RegExp(`^Серия ${episode}\\b`) }).click();
+    await expect(page.locator('.jellyfin-current-episode')).toContainText(`Сезон ${season}, серия ${episode}`, { timeout: 15_000 });
+    await expect.poll(() => video.evaluate(element => element.readyState), { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
+  }
   if (await video.evaluate(element => element.paused)) await video.click({ position: { x: 20, y: 20 } });
   return video;
 }
 
 async function waitForEpisode(page: Page, season: number, episode: number) {
-  await expect(page.locator('.jellyfin-player-title')).toContainText(`Сезон ${season}, серия ${episode}`, { timeout: 35_000 });
+  await expect(page.locator('.jellyfin-current-episode')).toContainText(`Сезон ${season}, серия ${episode}`, { timeout: 35_000 });
   const video = page.locator('.jellyfin-player-dialog video');
   await expect.poll(() => video.evaluate(element => element.readyState), { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
   return video;
@@ -183,8 +175,9 @@ test.afterAll(async () => {
 test('real browser: authorization and Jellyfin HLS playback through Artplayer', async ({ page }) => {
   const email = `browser-e2e-${Date.now()}@example.test`;
   await register(page, email);
+  const playbackResponse = page.waitForResponse(response => response.url().includes('/api/streaming/jellyfin/playback/') && response.status() === 200);
   const video = await openMoviePlayer(page);
-  await expect(page.locator('.jellyfin-playback-debug')).toContainText('Режим: HLS');
+  expect((await (await playbackResponse).json()).diagnostics?.protocol).toBe('HLS');
   const decodingErrors: string[] = [];
   page.on('console', message => {
     if (message.type() === 'error' || /decode|media error|video error/i.test(message.text())) decodingErrors.push(message.text());

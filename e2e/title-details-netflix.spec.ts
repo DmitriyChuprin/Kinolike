@@ -163,7 +163,10 @@ test('Jellyfin switches season and episode inside the player without opening an 
   const requests = await mockTitle(page, { playable: true });
   await page.goto('/tv/1399');
   await page.getByRole('button', { name: 'Проверить в Jellyfin' }).click();
-  await page.getByRole('button', { name: 'Смотреть', exact: true }).last().click();
+  const jellyfin = page.locator('.jellyfin-availability').filter({ hasText: 'JELLYFIN' });
+  await expect(jellyfin.getByText('Сериал найден')).toBeVisible();
+  await expect(jellyfin.locator('.jellyfin-watch')).toBeEnabled();
+  await jellyfin.locator('.jellyfin-watch').click();
   await expect(page.getByRole('dialog', { name: /Просмотр:/ })).toBeVisible();
   await page.getByRole('button', { name: 'Серии' }).click();
   await page.getByRole('button', { name: 'Сезон 2' }).click();

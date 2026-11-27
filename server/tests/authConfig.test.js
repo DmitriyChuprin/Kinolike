@@ -2,6 +2,20 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const jwt = require('jsonwebtoken');
 const db = require('../db/database');
+const personalCache = require('../middleware/personalCache');
+
+test('personal API and media proxy responses cannot be stored in HTTP caches', () => {
+  for (const path of ['/v1/watchlist', '/v1/profile/preferences', '/admin/users', '/home/featured', '/lists', '/recommendations', '/streaming/progress', '/streaming/jellyfin/proxy', '/streaming/phantom/hls/ref', '/tmdb/person/42']) {
+    const headers = {};
+    let called = false;
+    personalCache({ path }, { setHeader(name, value) { headers[name] = value; } }, () => { called = true; });
+    assert.equal(headers['Cache-Control'], 'private, no-store', path);
+    assert.equal(called, true, path);
+  }
+  const headers = {};
+  personalCache({ path: '/tmdb/movie/popular' }, { setHeader(name, value) { headers[name] = value; } }, () => {});
+  assert.equal(headers['Cache-Control'], undefined);
+});
 
 function withAuth({ nodeEnv, jwtSecret }, run) {
   const oldEnv = process.env.NODE_ENV;

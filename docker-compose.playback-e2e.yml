@@ -110,6 +110,9 @@ services:
           # isolated Compose network.
           - app.test
     volumes:
+      # The production image excludes test helpers; mount this entrypoint only
+      # in the isolated playback stack.
+      - ./server/cli/e2e-app-entrypoint.sh:/app/server/cli/e2e-app-entrypoint.sh:ro
       - playback-e2e-runtime:/runtime:ro
       - playback-e2e-media:/mnt/e2e-media:ro
     depends_on:

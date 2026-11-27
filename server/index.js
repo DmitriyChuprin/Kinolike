@@ -11,6 +11,7 @@ const { startTmdbSyncScheduler } = require('./services/tmdbSyncScheduler');
 const { startPlaybackWatchdog } = require('./services/playbackLifecycle');
 const { startStreamingTrendingScheduler } = require('./services/streamingTrendingScheduler');
 const { assertJwtConfigured } = require('./middleware/auth');
+const personalCache = require('./middleware/personalCache');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -59,13 +60,7 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // Personalized responses must not be reused for a different account.
-app.use('/api', (req, res, next) => {
-  if (/^\/(?:auth|home|lists|recommendations|watched|stats|taste-profile)(?:\/|$)/.test(req.path)
-    || /^\/streaming\/progress(?:\/|$)/.test(req.path)) {
-    res.setHeader('Cache-Control', 'private, no-store');
-  }
-  next();
-});
+app.use('/api', personalCache);
 
 // A local liveness probe must not depend on TMDB, Jellyfin, or a browser
 // bundle: orchestration needs to distinguish a live server from an upstream

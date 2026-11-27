@@ -147,7 +147,7 @@ function proxy(req, res, reference, userId, redirects = 0) {
     const contentType = String(response.headers['content-type'] || ''); const manifest = /mpegurl/i.test(contentType) || /\.m3u8(?::|\?|$)/i.test(target.pathname);
     res.status(response.statusCode || 502);
     if (manifest) { let body = ''; response.setEncoding('utf8'); response.on('data', (chunk) => { body += chunk; }); response.on('end', () => res.type('application/vnd.apple.mpegurl').send(rewriteManifest(body, target, userId, reference.watch))); response.on('error', () => res.end()); return; }
-    for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'cache-control']) if (response.headers[name]) res.setHeader(name, response.headers[name]); response.pipe(res);
+    for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges']) if (response.headers[name]) res.setHeader(name, response.headers[name]); response.pipe(res);
   });
   upstream.on('timeout', () => upstream.destroy(new Error('timeout'))); upstream.on('error', (error) => { if (!res.headersSent) res.status(502).json({ error: `Rezka stream unavailable: ${error.message}` }); else res.end(); }); upstream.end();
 }

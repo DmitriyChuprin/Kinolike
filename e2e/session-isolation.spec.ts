@@ -10,7 +10,7 @@ const title = (owner: string) => `PRIVATE ${owner}`;
 const movie = (owner: string) => ({ id: owner === 'A' ? 101 : owner === 'B' ? 102 : owner === 'C' ? 103 : 104,
   title: title(owner), release_date: '2026-11-20', backdrop_path: `/${owner}.jpg`, poster_path: `/${owner}.jpg` });
 
-async function fixture(page: Page, initial: Viewer, options: { delayedFirstOwner?: string; rejectRecommendation?: boolean; wrongFirstOwner?: boolean; delayedPersonal?: boolean; delayedProfile?: boolean; rejectProfile?: boolean; failLogout?: boolean } = {}) {
+async function fixture(page: Page, initial: Viewer, options: { delayedFirstOwner?: string; slowAuthMs?: number; rejectRecommendation?: boolean; wrongFirstOwner?: boolean; delayedPersonal?: boolean; delayedProfile?: boolean; rejectProfile?: boolean; failLogout?: boolean } = {}) {
   let viewer = initial;
   let featuredRequests = 0;
   const initialId = initial?.id ?? null;
@@ -37,7 +37,7 @@ async function fixture(page: Page, initial: Viewer, options: { delayedFirstOwner
   if (initial) await page.addInitScript(() => localStorage.setItem('authToken', 'fixture-token'));
   await page.addInitScript(() => {
     (window as typeof window & { __privacyViolations?: string[] }).__privacyViolations = [];
-    new MutationObserver(() => {
+    const check = () => {
       const text = document.body?.textContent || '';
       const current = document.querySelector('.profile-name')?.textContent || (document.querySelector('.topbar-login') ? 'guest' : 'loading');
       for (const owner of ['A', 'B', 'C', 'GUEST']) {
@@ -45,12 +45,21 @@ async function fixture(page: Page, initial: Viewer, options: { delayedFirstOwner
           (window as typeof window & { __privacyViolations: string[] }).__privacyViolations.push(`${current}:${owner}`);
         }
       }
-    }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    };
+    const observe = () => {
+      if (!document.documentElement) { setTimeout(observe, 0); return; }
+      new MutationObserver(check).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+      check();
+    };
+    observe();
   });
   await page.route('**/api/**', async route => {
     const path = new URL(route.request().url()).pathname;
     const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'Cache-Control': 'private, no-store' }, body: JSON.stringify(body) });
-    if (path === '/api/auth/me') return viewer ? json({ user: viewer }) : json({ error: 'No session' }, 401);
+    if (path === '/api/auth/me') {
+      if (options.slowAuthMs) await new Promise(resolve => setTimeout(resolve, options.slowAuthMs));
+      return viewer ? json({ user: viewer }) : json({ error: 'No session' }, 401);
+    }
     if (path === '/api/auth/logout') {
       if (options.failLogout) return json({ error: 'Service unavailable' }, 503);
       viewer = null; return json({ message: 'ok' });
@@ -120,6 +129,18 @@ test('A logout discards a delayed personalized preload even when abort is ignore
   await expect(page.getByRole('heading', { name: title('GUEST') })).toBeVisible();
   await expect(page.getByText(title('A'))).toHaveCount(0);
   expect(await page.evaluate(() => (window as typeof window & { __featuredAborts?: number }).__featuredAborts || 0)).toBe(1);
+  await noLeak(page);
+});
+
+test('personalized preload never appears before the account is confirmed', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fixture(page, users.a, { delayedFirstOwner: 'A', slowAuthMs: 4000 });
+  await page.goto('/');
+  await page.waitForTimeout(2100);
+  await noLeak(page);
+  await expect(page.getByText(title('A'))).toHaveCount(0);
+  await expect(page.locator('.profile-name')).toHaveText('User A');
+  await expect(page.getByRole('heading', { name: title('A') })).toBeVisible();
   await noLeak(page);
 });
 

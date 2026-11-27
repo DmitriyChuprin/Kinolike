@@ -108,6 +108,7 @@ async function jellyfinItem(itemId, token) {
     assert.ok(playback.url.startsWith('/api/streaming/jellyfin/proxy?'), 'Jellyfin media stays behind KinoLike proxy');
     const proxy = await fetch(`${appUrl}${playback.url}`, { headers: { Cookie: authCookie, Range: 'bytes=0-1023' } });
     assert.ok(proxy.status === 200 || proxy.status === 206, `proxied real Jellyfin video returns ${proxy.status}`);
+    assert.equal(proxy.headers.get('cache-control'), 'private, no-store', 'authenticated media must not enter a shared or cross-account HTTP cache');
     assert.ok((await proxy.arrayBuffer()).byteLength > 0, 'proxied real Jellyfin video has bytes');
 
     await appPost('/api/streaming/jellyfin/session/start', authCookie, { playSessionId: playback.playSessionId, clientSessionId: movieClient, position: 0, duration: 18, eventSequence: 1, eventId: `${playback.playSessionId}-start` });

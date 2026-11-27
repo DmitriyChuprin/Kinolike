@@ -1004,7 +1004,7 @@ router.get('/subtitles/:reference', async (req, res) => {
   try {
     const content = await subtitles.contentFor(req.user.id, req.params.reference);
     if (!content) return res.status(404).end();
-    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.setHeader('Cache-Control', 'private, no-store');
     res.type('text/vtt; charset=utf-8').send(content);
   } catch (err) { console.warn('[Subtitles] cached content unavailable:', err.message); res.status(404).end(); }
 });
@@ -1021,7 +1021,7 @@ router.get('/phantom/hls/:reference', async (req, res) => {
     if (req.headers.range) headers.Range = req.headers.range;
     const upstream = await fetch(upstreamUrl, { headers, signal: controller.signal });
     res.status(upstream.status);
-    for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'cache-control', 'etag', 'last-modified']) {
+    for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) {
       const value = upstream.headers.get(name); if (value) res.setHeader(name, value);
     }
     const contentType = upstream.headers.get('content-type') || '';
@@ -1059,7 +1059,7 @@ router.get('/videohub/hls/:reference', async (req, res) => {
     const upstream = await fetch(upstreamUrl, { headers, signal: controller.signal });
     if (STREAMING_DIAGNOSTICS) console.info(`[VideoHUB HLS] response status=${upstream.status} sourcePath=${upstreamUrl.pathname}`);
     res.status(upstream.status);
-    for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'cache-control', 'etag', 'last-modified']) { const value = upstream.headers.get(name); if (value) res.setHeader(name, value); }
+    for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) { const value = upstream.headers.get(name); if (value) res.setHeader(name, value); }
     const contentType = upstream.headers.get('content-type') || '';
     if (/mpegurl/i.test(contentType) || /\.m3u8$/i.test(upstreamUrl.pathname)) {
       const manifest = await upstream.text(); complete = true;
@@ -1356,7 +1356,7 @@ router.get('/jellyfin/proxy', requireJellyfinAccess, async (req, res) => {
     }
     const upstream = await jellyfin.jellyfinFetch(upstreamUrl.toString(), { headers, signal: controller.signal });
     res.status(upstream.status);
-    for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'cache-control', 'etag', 'last-modified']) {
+    for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) {
       const value = upstream.headers.get(name);
       if (value) res.setHeader(name, value);
     }
