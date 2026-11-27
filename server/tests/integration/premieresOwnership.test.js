@@ -31,7 +31,7 @@ async function main() {
     const router = require('../../routes/home');
     const handler = router.stack.find(layer => layer.route?.path === '/premieres/:section').route.stack.at(-1).handle;
     const invoke = user => new Promise(resolve => {
-      const res = { json: resolve, status() { return this; } };
+      const res = { json: resolve, status() { return this; }, setHeader() {} };
       void handler({ params: { section: 'movies' }, user }, res);
     });
     const alice = await invoke({ id: ids[0] });

@@ -18,7 +18,7 @@ async function mockCatalog(page: Page, initial: ContinueItem[], options: { jelly
     const json = (value: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
     if (path === '/api/tmdb/image') return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#482b37"/></svg>' });
     if (path === '/api/auth/me') return json({ user });
-    if (path === '/api/home/featured') return json({ results: [movie] });
+    if (path === '/api/home/featured') return json({ results: [movie], viewerId: user.id });
     if (path === '/api/tmdb/trending/movie/week' || path === '/api/tmdb/movie/popular') return json({ results: [movie] });
     if (path === '/api/tmdb/trending/tv/week') return json({ results: [series] });
     if (path === '/api/tmdb/movie/now_playing' || path === '/api/tmdb/movie/upcoming' || path === '/api/tmdb/movie/top_rated') return json({ results: [] });

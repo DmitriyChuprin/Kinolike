@@ -64,7 +64,7 @@ async function authMiddleware(req, res, next) {
     req.user = decoded;
     // Backward-compatible migration: an old client may only have the JWT in
     // localStorage. The first authenticated request upgrades it to HttpOnly.
-    if (!cookieMatch && bearerMatch) setTokenCookie(res, token);
+    if (bearerMatch && (!cookieMatch || cookieMatch[1] !== token)) setTokenCookie(res, token);
     next();
   } catch (err) {
     // Токен может остаться у браузера после смены JWT_SECRET или переноса

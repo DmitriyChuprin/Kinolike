@@ -17,13 +17,14 @@
         if (location.pathname === '/') {
           const token = localStorage.getItem('authToken');
           const headers = token ? { Authorization: `Bearer ${token}` } : {};
-          const featured = fetch('/api/home/featured', { credentials: 'include', headers })
+          const controller = new AbortController();
+          const featured = fetch('/api/home/featured', { credentials: 'include', headers, cache: 'no-store', signal: controller.signal })
             .then(response => {
               if (!response.ok) throw new Error('Featured collection unavailable');
               return response.json();
             });
           featured.catch(() => {});
-          window.__kinolikeFeaturedRequest = featured;
+          window.__kinolikeFeaturedRequest = { promise: featured, controller };
         }
       })();
     </script>

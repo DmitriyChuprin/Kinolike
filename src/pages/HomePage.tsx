@@ -143,6 +143,7 @@ export function HomePage() {
   };
 
   useEffect(() => {
+    if (authLoading) return;
     let cancelled = false;
     setHeroError('');
     setHeroLoading(true);
@@ -163,7 +164,7 @@ export function HomePage() {
       if (coreFailures === 2 && !cancelled && !hasFeatured) setHeroError(requestError instanceof Error ? requestError.message : 'Не удалось загрузить каталог');
     };
 
-    void api.home.featured().then(data => {
+    void api.home.featured(user?.id ?? null).then(data => {
       if (!cancelled && data.results.length) {
         hasFeatured = true;
         setHeroError('');
@@ -186,7 +187,7 @@ export function HomePage() {
     void api.tmdb.nowPlaying().then(data => { if (!cancelled) startTransition(() => setCinema(current => cancelled ? current : tmdbListToMovies(data.results, 'movie').slice(0, 10))); }).catch(() => {});
     void api.tmdb.topRated().then(data => { if (!cancelled) startTransition(() => setTopRated(current => cancelled ? current : tmdbListToMovies(data.results, 'movie').slice(0, 10))); }).catch(() => {});
     return () => { cancelled = true; };
-  }, [heroRetry]);
+  }, [heroRetry, user?.id, authLoading]);
 
   useEffect(() => {
     if (authLoading) return;

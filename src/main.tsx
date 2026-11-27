@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AppLayout, AuthProvider, LoadingPage, NotFoundPage, ProtectedRoute } from './App';
+import { SessionAppLayout, AuthProvider, LoadingPage, NotFoundPage, ProtectedRoute } from './App';
 import { ThemeProvider } from './theme';
 import './styles.css';
 import './glass.css';
@@ -25,7 +25,7 @@ const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage').then(module =
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <ThemeProvider><BrowserRouter><AuthProvider><Suspense fallback={<LoadingPage />}><Routes>
-    <Route element={<AppLayout />}>
+    <Route element={<SessionAppLayout />}>
       <Route path="/" element={<HomePage />} />
       <Route path="/premieres" element={<PremieresPage />} />
       <Route path="/catalog" element={<CatalogPage />} />

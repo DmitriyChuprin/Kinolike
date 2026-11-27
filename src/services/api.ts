@@ -131,12 +131,34 @@ function queryString(params: Record<string, string | number | undefined>) {
   return result ? `?${result}` : '';
 }
 
+type FeaturedResponse = { results: TmdbItem[]; viewerId: number | null; generatedAt?: string; unavailable?: boolean };
+type FeaturedBootstrap = { promise: Promise<FeaturedResponse>; controller: AbortController };
+const featuredWindow = window as typeof window & { __kinolikeFeaturedRequest?: FeaturedBootstrap };
+const activeSessionRequests = new Set<AbortController>();
+let sessionRequestVersion = 0;
+
+export function invalidateSessionRequests() {
+  sessionRequestVersion += 1;
+  featuredWindow.__kinolikeFeaturedRequest?.controller.abort();
+  delete featuredWindow.__kinolikeFeaturedRequest;
+  for (const controller of activeSessionRequests) controller.abort();
+  activeSessionRequests.clear();
+}
+
+function staleSessionError() {
+  return new DOMException('Session changed', 'AbortError');
+}
+
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const version = sessionRequestVersion;
+  const sessionScoped = url.startsWith('/api/') && !['/api/auth/me', '/api/auth/login', '/api/auth/register', '/api/auth/logout'].includes(url);
+  const personal = /^\/api\/(home|lists|recommendations|streaming\/progress|stats|taste-profile|watched)/.test(url);
   const token = window.localStorage.getItem('authToken');
   const headers = new Headers(options.headers);
   if (options.body !== undefined) headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', `Bearer ${token}`);
   const controller = options.keepalive ? null : new AbortController();
+  if (sessionScoped && controller) activeSessionRequests.add(controller);
   let timedOut = false;
   const timeout = controller ? window.setTimeout(() => { timedOut = true; controller.abort(); }, 20_000) : null;
   const cancel = () => controller?.abort(options.signal?.reason);
@@ -144,18 +166,23 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   if (options.signal?.aborted) cancel();
   let response: Response;
   try {
-    response = await fetch(url, { credentials: 'include', ...options, headers, signal: controller?.signal || options.signal });
+    response = await fetch(url, { credentials: 'include', ...options, cache: personal ? 'no-store' : options.cache, headers, signal: controller?.signal || options.signal });
   } catch (error) {
     if (timedOut) throw new ApiRequestError('Сервис слишком долго не отвечает. Попробуйте ещё раз.', 408, null, error);
     throw error;
   } finally {
     if (timeout !== null) window.clearTimeout(timeout);
     options.signal?.removeEventListener('abort', cancel);
+    if (controller) activeSessionRequests.delete(controller);
   }
   const contentType = response.headers.get('content-type') || '';
   const text = await response.text();
+  if (sessionScoped && version !== sessionRequestVersion) throw staleSessionError();
   if (!response.ok) {
     if (response.status === 401 && text.includes('INVALID_TOKEN')) window.localStorage.removeItem('authToken');
+    const protectedSessionError = /^\/api\/(?:auth\/(?:profile|password)|streaming|admin)(?:\/|$)/.test(url)
+      && /INVALID_TOKEN|Необходима авторизация|Сессия истекла/.test(text);
+    if (response.status === 401 && (personal || protectedSessionError)) window.dispatchEvent(new Event('kinolike:auth-expired'));
     let message = response.status === 401 ? 'Требуется авторизация' : response.status === 403 ? 'Недостаточно прав для этого действия' : response.status === 404 ? 'Запрошенные данные не найдены' : response.status >= 500 ? 'Сервис временно недоступен. Попробуйте ещё раз.' : 'Не удалось выполнить запрос';
     let payload: unknown = null;
     try {
@@ -177,6 +204,7 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   } catch {
     throw new Error('Сервис вернул некорректный ответ. Попробуйте ещё раз.');
   }
+  if (sessionScoped && version !== sessionRequestVersion) throw staleSessionError();
   if (url === '/api/auth/me' || url === '/api/auth/login' || url === '/api/auth/register') window.localStorage.removeItem('authToken');
   return data as T;
 }
@@ -184,15 +212,27 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
 export const api = {
   home: {
     newEpisodes: () => request<{ items: NewEpisode[] }>('/api/home/new-episodes' + queryString({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' })),
-    featured: () => {
-      type FeaturedResponse = { results: TmdbItem[]; generatedAt?: string; unavailable?: boolean };
-      const bootstrap = window as typeof window & { __kinolikeFeaturedRequest?: Promise<FeaturedResponse> };
-      const pending = bootstrap.__kinolikeFeaturedRequest;
+    featured: async (viewerId: number | null): Promise<FeaturedResponse> => {
+      const pending = featuredWindow.__kinolikeFeaturedRequest;
+      delete featuredWindow.__kinolikeFeaturedRequest;
+      const version = sessionRequestVersion;
+      let data: FeaturedResponse;
       if (pending) {
-        delete bootstrap.__kinolikeFeaturedRequest;
-        return pending;
+        activeSessionRequests.add(pending.controller);
+        try { data = await pending.promise; }
+        catch (error) {
+          if (version !== sessionRequestVersion) throw staleSessionError();
+          throw error;
+        } finally { activeSessionRequests.delete(pending.controller); }
+      } else {
+        data = await request<FeaturedResponse>('/api/home/featured');
       }
-      return request<FeaturedResponse>('/api/home/featured');
+      if (version !== sessionRequestVersion) throw staleSessionError();
+      if (data.viewerId !== viewerId) {
+        if (pending) return api.home.featured(viewerId);
+        throw new Error('Featured collection belongs to another session');
+      }
+      return data;
     },
     russianNew: () => request<{ results: TmdbItem[]; generatedAt?: string; unavailable?: boolean }>('/api/home/russian-new'),
     premieres: (section: PremiereSection) => request<{ items: PremiereItem[]; generatedAt?: string; unavailable?: boolean; stale?: boolean }>(`/api/home/premieres/${section}`),
@@ -202,8 +242,8 @@ export const api = {
   },
   auth: {
     me: () => request<{ user: User }>('/api/auth/me'),
-    login: (email: string, password: string) => request<{ user: User }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
-    register: (username: string, email: string, password: string) => request<{ user: User }>('/api/auth/register', { method: 'POST', body: JSON.stringify({ username, email, password }) }),
+    login: (email: string, password: string, signal?: AbortSignal) => request<{ user: User }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }), signal }),
+    register: (username: string, email: string, password: string, signal?: AbortSignal) => request<{ user: User }>('/api/auth/register', { method: 'POST', body: JSON.stringify({ username, email, password }), signal }),
     logout: () => request<{ message: string }>('/api/auth/logout', { method: 'POST' }),
     updateProfile: (data: Partial<Pick<User, 'username' | 'email' | 'avatar_url' | 'preferred_streaming_source' | 'english_subtitles_enabled'>>) => request<{ user: User }>('/api/auth/profile', { method: 'PUT', body: JSON.stringify(data) }),
     changePassword: (currentPassword: string, newPassword: string) => request<{ message: string }>('/api/auth/password', { method: 'PUT', body: JSON.stringify({ currentPassword, newPassword }) }),

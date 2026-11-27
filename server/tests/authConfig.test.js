@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const jwt = require('jsonwebtoken');
+const db = require('../db/database');
 
 function withAuth({ nodeEnv, jwtSecret }, run) {
   const oldEnv = process.env.NODE_ENV;
@@ -22,4 +24,19 @@ test('production refuses a missing or placeholder JWT secret', () => {
 
 test('production accepts a sufficiently long configured JWT secret', () => {
   assert.doesNotThrow(() => withAuth({ nodeEnv: 'production', jwtSecret: 'a'.repeat(32) }, (auth) => auth.assertJwtConfigured()));
+});
+
+test('a valid legacy bearer token replaces a different stale cookie', async () => {
+  const auth = require('../middleware/auth');
+  const token = jwt.sign({ id: 7, token_version: 0 }, auth.getJwtSecret());
+  const originalQuery = db.query;
+  db.query = async () => ({ rows: [{ token_version: 0 }] });
+  const cookies = [];
+  let nextCalled = false;
+  try {
+    await auth.authMiddleware({ headers: { authorization: `Bearer ${token}`, cookie: 'token=stale-other-user' } },
+      { append(name, value) { if (name === 'Set-Cookie') cookies.push(value); } }, () => { nextCalled = true; });
+    assert.equal(nextCalled, true);
+    assert(cookies.some(value => value.startsWith(`token=${encodeURIComponent(token)};`)));
+  } finally { db.query = originalQuery; }
 });

@@ -18,6 +18,8 @@ router.get('/new-episodes', authMiddleware, async (req, res) => {
 
 // Shared daily Kino-first source; only local reads personalize the seven slides.
 router.get('/featured', optionalAuth, async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const viewerId = req.user?.id || null;
   try {
     const data = await getDynamicHero();
     let results = data.results || [];
@@ -26,16 +28,17 @@ router.get('/featured', optionalAuth, async (req, res) => {
     } else {
       results = selectDynamicHero(results, { limit: 7 });
     }
-    res.json({ ...data, results });
+    res.json({ ...data, results, viewerId });
   } catch (err) {
     console.error('[Home] Featured movies unavailable:', err.message);
     // The frontend retains its normal TMDB fallback; a failed enhancement must
     // never prevent the rest of the home page from rendering.
-    res.json({ results: [], unavailable: true });
+    res.json({ results: [], unavailable: true, viewerId });
   }
 });
 
 router.get('/premieres/:section', optionalAuth, async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
   const section = String(req.params.section);
   if (!SECTIONS.has(section)) return res.status(400).json({ error: 'Неизвестный раздел новинок' });
   try {
@@ -51,6 +54,7 @@ router.get('/premieres/:section', optionalAuth, async (req, res) => {
 // The curated TMDB list is shared and cached; this small per-user query only
 // removes completed titles. "want_to_watch" deliberately remains visible.
 router.get('/russian-new', optionalAuth, async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
   try {
     const data = await tmdbService.getRussianNew();
     let watched = new Set();

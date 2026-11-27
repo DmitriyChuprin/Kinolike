@@ -31,12 +31,18 @@ test('featured route excludes each account’s watched movies and series without
     const router = require('../routes/home');
     const handler = router.stack.find(layer => layer.route?.path === '/featured').route.stack.at(-1).handle;
     const invoke = user => new Promise((resolve, reject) => {
-      const res = { json: resolve, status() { return this; } };
+      const res = { json(body) { resolve({ ...body, cacheControl: this.cacheControl }); }, status() { return this; }, setHeader(name, value) { if (name === 'Cache-Control') this.cacheControl = value; } };
       Promise.resolve(handler({ user }, res)).catch(reject);
     });
     const first = await invoke({ id: 1 });
     const second = await invoke({ id: 2 });
     const guest = await invoke(null);
+    assert.equal(first.viewerId, 1);
+    assert.equal(second.viewerId, 2);
+    assert.equal(guest.viewerId, null);
+    assert.equal(first.cacheControl, 'private, no-store');
+    assert.equal(second.cacheControl, 'private, no-store');
+    assert.equal(guest.cacheControl, 'private, no-store');
     assert(!first.results.some(item => item.media_type === 'movie' && item.id === 101));
     assert(!first.results.some(item => item.media_type === 'tv' && item.id === 103));
     assert(first.results.some(item => item.media_type === 'tv' && item.id === 101));

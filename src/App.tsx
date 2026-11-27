@@ -1,13 +1,14 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Icon } from './components/Icon';
 import { Sidebar, SearchBar } from './components/AppNavigation';
-import { api } from './services/api';
+import { api, invalidateSessionRequests } from './services/api';
 import type { User } from './types';
 
 type AuthContextValue = {
   user: User | null;
   loading: boolean;
+  sessionVersion: number;
   login: (email: string, password: string) => Promise<void>;
   register: (username: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -19,17 +20,89 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sessionVersion, setSessionVersion] = useState(0);
+  const sessionVersionRef = useRef(0);
+  const currentUserId = useRef<number | null>(null);
+  const authOperationVersion = useRef(0);
+  const authMutation = useRef<AbortController | null>(null);
+  const changeUser = (next: User | null, initial = false) => {
+    const nextId = next?.id ?? null;
+    if (currentUserId.current !== nextId) {
+      if (!initial) invalidateSessionRequests();
+      currentUserId.current = nextId;
+      sessionVersionRef.current += 1;
+      setSessionVersion(sessionVersionRef.current);
+    }
+    setUser(next);
+  };
 
   useEffect(() => {
-    api.auth.me().then(({ user: currentUser }) => setUser(currentUser)).catch(() => setUser(null)).finally(() => setLoading(false));
+    let cancelled = false;
+    const initialVersion = authOperationVersion.current;
+    const expired = () => {
+      authOperationVersion.current += 1;
+      authMutation.current?.abort();
+      authMutation.current = null;
+      invalidateSessionRequests();
+      changeUser(null);
+      setLoading(false);
+    };
+    window.addEventListener('kinolike:auth-expired', expired);
+    const isCurrent = () => !cancelled && initialVersion === authOperationVersion.current;
+    api.auth.me().then(({ user: currentUser }) => { if (isCurrent()) changeUser(currentUser, true); })
+      .catch(() => { if (isCurrent()) changeUser(null, true); })
+      .finally(() => { if (isCurrent()) setLoading(false); });
+    return () => { cancelled = true; window.removeEventListener('kinolike:auth-expired', expired); };
   }, []);
 
   const value = useMemo<AuthContextValue>(() => ({
-    user, loading, setUser,
-    async login(email, password) { const result = await api.auth.login(email, password); localStorage.removeItem('authToken'); setUser(result.user); },
-    async register(username, email, password) { const result = await api.auth.register(username, email, password); localStorage.removeItem('authToken'); setUser(result.user); },
-    async logout() { await api.auth.logout().catch(() => {}); localStorage.removeItem('authToken'); setUser(null); },
-  }), [user, loading]);
+    user, loading, sessionVersion, setUser: next => { if (sessionVersion === sessionVersionRef.current) changeUser(next); },
+    async login(email, password) {
+      const version = ++authOperationVersion.current;
+      authMutation.current?.abort();
+      const controller = new AbortController();
+      authMutation.current = controller;
+      try {
+        const result = await api.auth.login(email, password, controller.signal);
+        if (version !== authOperationVersion.current) throw new DOMException('Session changed', 'AbortError');
+        localStorage.removeItem('authToken'); changeUser(result.user);
+      } finally {
+        if (authMutation.current === controller) authMutation.current = null;
+        if (version === authOperationVersion.current) setLoading(false);
+      }
+    },
+    async register(username, email, password) {
+      const version = ++authOperationVersion.current;
+      authMutation.current?.abort();
+      const controller = new AbortController();
+      authMutation.current = controller;
+      try {
+        const result = await api.auth.register(username, email, password, controller.signal);
+        if (version !== authOperationVersion.current) throw new DOMException('Session changed', 'AbortError');
+        localStorage.removeItem('authToken'); changeUser(result.user);
+      } finally {
+        if (authMutation.current === controller) authMutation.current = null;
+        if (version === authOperationVersion.current) setLoading(false);
+      }
+    },
+    async logout() {
+      const previousUser = user;
+      authOperationVersion.current += 1;
+      authMutation.current?.abort();
+      authMutation.current = null;
+      setLoading(true);
+      invalidateSessionRequests();
+      changeUser(null);
+      try {
+        await api.auth.logout();
+        localStorage.removeItem('authToken');
+      } catch {
+        // An HttpOnly cookie cannot be cleared locally. Keep the account state
+        // consistent with the still-active server session and allow a retry.
+        changeUser(previousUser);
+      } finally { setLoading(false); }
+    },
+  }), [user, loading, sessionVersion]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
@@ -38,6 +111,11 @@ export function useAuth() {
   const context = useContext(AuthContext);
   if (!context) throw new Error('useAuth должен использоваться внутри AuthProvider');
   return context;
+}
+
+export function SessionAppLayout() {
+  const { sessionVersion, loading } = useAuth();
+  return loading ? <LoadingPage /> : <AppLayout key={sessionVersion} />;
 }
 
 export function ProtectedRoute() {

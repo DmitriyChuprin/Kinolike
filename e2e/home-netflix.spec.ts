@@ -23,7 +23,7 @@ async function mockHome(page: Page, options: { empty?: boolean; fail?: boolean; 
     if (path === '/api/auth/me') return response({ user });
     if (path === '/api/home/featured') {
       if (options.featuredDelayMs) await new Promise(resolve => setTimeout(resolve, options.featuredDelayMs));
-      return response({ results: options.empty || options.fail ? [] : options.heroItems || movies.slice(0, 1) });
+      return response({ results: options.empty || options.fail ? [] : options.heroItems || movies.slice(0, 1), viewerId: user.id });
     }
     if (path === '/api/home/new-episodes') return response({ items: options.newEpisodes ? [
       { tmdbId: 1399, title: 'Игра престолов', posterPath: '/thrones.jpg', backdropPath: '/thrones-wide.jpg', season: 2, episode: 4, episodeTitle: 'Новая глава', airDate: '2026-11-22', source: 'phantom', translationId: 'voice-1' },
@@ -224,7 +224,7 @@ test('banner returns after its source recovers and the user retries', async ({ p
   const independentRequests: string[] = [];
   page.on('request', request => { if (/\/api\/(home\/new-episodes|recommendations|streaming\/progress\/continue)/.test(request.url())) independentRequests.push(request.url()); });
   let available = false;
-  await page.route('**/api/home/featured', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ results: available ? [movies[0]] : [] }) }));
+  await page.route('**/api/home/featured', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ results: available ? [movies[0]] : [], viewerId: user.id }) }));
   await page.goto('/');
   await expect(page.getByRole('status').getByText('Новинки временно недоступны.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Новые серии' })).toBeVisible();

@@ -23,7 +23,7 @@ test('premiere route filters watched titles per user after shared cache and reje
     const handler = router.stack.find(layer => layer.route?.path === '/premieres/:section').route.stack.at(-1).handle;
     const invoke = (section, user) => new Promise(resolve => {
       let status = 200;
-      const res = { status(code) { status = code; return this; }, json(body) { resolve({ status, body }); } };
+      const res = { status(code) { status = code; return this; }, json(body) { resolve({ status, body }); }, setHeader() {} };
       void handler({ params: { section }, user }, res);
     });
     const alice = await invoke('movies', { id: 1 });
@@ -55,7 +55,7 @@ test('watched filtering happens before the 24-card response limit', async () => 
     const router = require('../routes/home');
     const handler = router.stack.find(layer => layer.route?.path === '/premieres/:section').route.stack.at(-1).handle;
     const result = await new Promise(resolve => {
-      const res = { json: resolve, status() { return this; } };
+      const res = { json: resolve, status() { return this; }, setHeader() {} };
       void handler({ params: { section: 'movies' }, user: { id: 1 } }, res);
     });
     assert.deepEqual(result.items.map(item => item.id), [25, 26, 27, 28, 29, 30]);

@@ -26,7 +26,7 @@ async function mock(page: Page, unavailable: string[] = []) {
       return json({ item: { id: 1, ...data } }, 201);
     }
     if (path === '/api/lists') return json({ items: [] });
-    if (path === '/api/home/featured') return json({ results: [] });
+    if (path === '/api/home/featured') return json({ results: [], viewerId: user.id });
     if (path === '/api/tmdb/trending/movie/week' || path === '/api/tmdb/movie/popular') return json({ error: 'unavailable' }, 503);
     if (path === '/api/tmdb/trending/tv/week' || path === '/api/tmdb/movie/now_playing' || path === '/api/tmdb/movie/top_rated' || path === '/api/tmdb/movie/upcoming') return json({ results: [] });
     if (path === '/api/home/new-episodes' || path === '/api/streaming/progress/continue') return json({ items: [] });

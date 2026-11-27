@@ -58,6 +58,15 @@ app.use('/api', (req, res, next) => {
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
+// Personalized responses must not be reused for a different account.
+app.use('/api', (req, res, next) => {
+  if (/^\/(?:auth|home|lists|recommendations|watched|stats|taste-profile)(?:\/|$)/.test(req.path)
+    || /^\/streaming\/progress(?:\/|$)/.test(req.path)) {
+    res.setHeader('Cache-Control', 'private, no-store');
+  }
+  next();
+});
+
 // A local liveness probe must not depend on TMDB, Jellyfin, or a browser
 // bundle: orchestration needs to distinguish a live server from an upstream
 // catalog outage.
