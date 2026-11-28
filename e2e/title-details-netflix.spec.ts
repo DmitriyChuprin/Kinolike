@@ -195,8 +195,10 @@ test('online stream error offers retry of the same provider', async ({ page }) =
 test('Jellyfin PlaybackInfo error retries the same item and saved position', async ({ page }) => {
   const requests = await mockTitle(page, { playable: true, jellyfinPlaybackError: true });
   await page.goto('/movie/550');
-  await page.getByRole('button', { name: 'Проверить в Jellyfin' }).click();
-  await page.getByRole('button', { name: 'Смотреть', exact: true }).last().click();
+  const jellyfin = page.locator('.jellyfin-availability').filter({ hasText: 'JELLYFIN' });
+  await jellyfin.getByRole('button', { name: 'Проверить в Jellyfin' }).click();
+  await expect(jellyfin.getByText('Фильм найден')).toBeVisible();
+  await jellyfin.getByRole('button', { name: 'Смотреть', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Не удалось начать воспроизведение' })).toBeVisible();
   await page.getByRole('button', { name: 'Повторить' }).click();
   await expect.poll(() => requests.filter(item => item.path === '/api/streaming/jellyfin/playback/movie-550').length).toBe(2);
