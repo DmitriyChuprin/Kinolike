@@ -222,9 +222,10 @@ test('a delayed profile save cannot restore a user after logout', async ({ page 
   await expect(page.locator('.profile-name')).toHaveText('User A');
   await page.getByRole('button', { name: 'Редактировать' }).click();
   await page.getByRole('button', { name: 'Сохранить' }).click();
-  await logout(page);
-  await page.waitForTimeout(1500);
+  await page.getByRole('button', { name: 'Открыть меню' }).click();
+  await page.getByRole('button', { name: 'Выйти', exact: true }).click();
   await expect(page).toHaveURL(/\/login/);
+  await page.waitForTimeout(1500);
   await expect(page.getByRole('heading', { name: 'С возвращением' })).toBeVisible();
   await expect(page.locator('.profile-name')).toHaveCount(0);
   await noLeak(page);
