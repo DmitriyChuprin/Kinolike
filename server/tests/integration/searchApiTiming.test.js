@@ -73,6 +73,22 @@ async function run() {
       assert.equal(upstreamCalls - before, 3, 'warm API call uses PostgreSQL TMDB cache');
     }
     console.log(`Search HTTP API, 8 cold/warm pairs, simulated 30ms TMDB transport: cold p50=${percentile(cold, 0.5)}ms p95=${percentile(cold, 0.95)}ms; warm p50=${percentile(warm, 0.5)}ms p95=${percentile(warm, 0.95)}ms`);
+    for (const [endpoint, paramsHash] of keys.values()) {
+      await db.query('DELETE FROM tmdb_cache WHERE endpoint=$1 AND params_hash=$2', [endpoint, paramsHash]);
+    }
+    tmdb.__test.setTransport(async () => {
+      upstreamCalls += 1;
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      throw new Error('TMDB unavailable');
+    });
+    const started = performance.now();
+    const degradedResponse = await fetch(`http://127.0.0.1:${server.address().port}/api/tmdb/search?query=${encodeURIComponent('Матрица')}`);
+    const degraded = await degradedResponse.json();
+    const degradedMs = performance.now() - started;
+    assert.equal(degradedResponse.status, 200, 'local search survives a slow, failing TMDB');
+    assert(degraded.results.some(item => item.id === id));
+    assert(degradedMs < 1000, `local HTTP result waited ${Math.round(degradedMs)}ms for TMDB`);
+    console.log(`Search HTTP API with slow/unavailable TMDB: ${Math.round(degradedMs)}ms, local result returned`);
   } finally {
     tmdb.__test.setTransport(null);
     if (server) await new Promise(resolve => server.close(resolve));
