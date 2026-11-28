@@ -963,8 +963,11 @@ router.post('/phantom/playback', async (req, res) => {
         if (source === 'rezka') {
           const selected = await rezka.stream(result.data, { translationId, season, episode });
           const reference = rezka.createReference(req.user.id, selected.url, selected.watch);
+          let subtitle = { available: false };
+          try { subtitle = await subtitles.resolve({ userId: req.user.id, input: { ...input, season, episode, source, translationId }, sourceData: result.data, stream: selected.url, adapter: null }); }
+          catch (subtitleError) { console.warn('[Subtitles] Rezka playback lookup unavailable:', subtitleError.message); }
           console.info(`[Streaming] Rezka 720p stream found mediaType=${input.mediaType} tmdbId=${input.tmdbId || 'unknown'}${season ? ` season=${season} episode=${episode}` : ''}`);
-          return res.json({ url: `/api/streaming/rezka/hls/${reference}`, type: 'm3u8', source, stream: true, quality: '720p', season: season || null, episode: episode || null, translation: translationId || null, subtitle: { available: false } });
+          return res.json({ url: `/api/streaming/rezka/hls/${reference}`, type: 'm3u8', source, stream: true, quality: '720p', season: season || null, episode: episode || null, translation: translationId || null, subtitle });
         }
         // Episode matching is exact; if a fallback provider does not expose
         // the previous provider's translation ID, use its selected/default

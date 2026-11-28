@@ -1,4 +1,4 @@
-// English subtitle resolution for the online (Lampac) players.  This module
+// English subtitle resolution for online players. This module
 // never returns provider/OpenSubtitles URLs to browsers: text is fetched,
 // bounded, normalized to WebVTT and exposed through a user-bound short-lived
 // reference instead.
@@ -66,6 +66,9 @@ function toVtt(text) {
 }
 function isEnglish(item) { const lang = String(item?.language || item?.lang || item?.srclang || item?.attributes?.language || '').toLowerCase(); return lang === 'en' || lang.startsWith('en-') || /english/i.test(String(item?.label || item?.title || item?.name || '')); }
 function providerCandidates(data, stream, adapter) {
+  // Rezka has no Lampac URL resolver. It can still use the common
+  // OpenSubtitles fallback without attempting to fetch an unsafe provider URL.
+  if (!adapter) return Promise.resolve([]);
   const values = []; const visit = (x) => { if (Array.isArray(x)) return x.forEach(visit); if (!x || typeof x !== 'object') return; values.push(x); Object.values(x).forEach(visit); }; visit(data);
   const tracks = values.filter(isEnglish).flatMap((item) => [item.url, item.src, item.file, item.subtitle_url, item.vtt, item.srt].filter(Boolean));
   // HLS master manifests are also a documented source of embedded subtitle
