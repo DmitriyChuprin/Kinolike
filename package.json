@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "test:frontend": "vitest run",
     "test:search": "node server/tests/smartSearch.test.js",
+    "test:search:production-perf": "KINOLIKE_SEARCH_PERF=1 PGHOST=127.0.0.1 PGPORT=55434 PGDATABASE=kinolike_search PGUSER=kinolike_search PGPASSWORD=kl14_search_only node server/tests/integration/searchProductionPerformance.test.js",
     "test:e2e": "playwright test",
     "test:postgres:smoke": "KINOLIKE_PG_INTEGRATION=1 PGHOST=127.0.0.1 PGPORT=55432 PGDATABASE=kinolike_integration PGUSER=kinolike_test PGPASSWORD=kinolike_test_only node server/tests/integration/postgresSmoke.test.js",
     "test:postgres:for-you": "KINOLIKE_PG_INTEGRATION=1 PGHOST=127.0.0.1 PGPORT=55432 PGDATABASE=kinolike_integration PGUSER=kinolike_test PGPASSWORD=kinolike_test_only node server/tests/integration/forYouCache.test.js",

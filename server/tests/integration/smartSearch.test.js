@@ -36,6 +36,9 @@ async function run() {
       [personIds[2], 'Том Харди', ['actor']]);
     assert.deepEqual((await searchCachedMetadata('Интерстелар')).map(item => item.id), [ids[0]], 'one-letter typo finds cached title');
     assert.deepEqual((await searchCachedMetadata('Интер')).map(item => item.id), [ids[0]], 'partial title finds cached title');
+    assert.deepEqual((await searchCachedMetadata('Ин', 'movie')).map(item => item.id), [ids[0]], 'two-character prefix uses the local catalog');
+    assert.deepEqual((await searchCachedMetadata('Иг', 'tv')).map(item => item.id), [ids[1]], 'short TV suggestions retain the content type');
+    assert.deepEqual((await searchCachedMetadata('Ма', 'movie', '1999')).map(item => item.id), [ids[2]], 'short prefix respects the year');
     assert.deepEqual((await searchCachedMetadata('Interstellar')).map(item => item.id), [ids[0]], 'original title is indexed');
     assert.deepEqual((await searchCachedMetadata('Гай Ричи', 'person')).map(item => [item.id, item.known_for_department]), [[personIds[0], 'Directing']]);
     assert.deepEqual((await searchCachedMetadata('Киану Ривс', 'person')).map(item => [item.id, item.known_for_department]), [[personIds[1], 'Acting']]);
