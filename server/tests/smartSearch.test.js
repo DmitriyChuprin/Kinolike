@@ -1,9 +1,26 @@
 const assert = require('node:assert/strict');
 const { createCatalogService } = require('../services/catalog');
-const { normalize, queryVariants, titleAndYear, rankResults } = require('../services/searchRanking');
+const { normalize, queryVariants, titleAndYear, relevance, rankResults } = require('../services/searchRanking');
 
 async function run() {
   assert.equal(normalize('  Ёжик: В ТУМАНЕ! '), 'ежик в тумане');
+  assert.equal(normalize('బెదురులంక 2012'), 'బెదురులంక 2012');
+  assert.equal(normalize('東京 2012'), '東京 2012');
+  assert.equal(normalize('Café 2012'), 'cafe 2012');
+  assert.equal(normalize('देवनागरी 2012'), 'देवनागरी 2012');
+  assert.equal(normalize('Кино東京 2012'), 'кино東京 2012');
+  assert.equal(relevance({ title: 'బెదురులంక 2012' }, ['2012']) < 1000, true);
+  assert.deepEqual(rankResults([
+    { id: 1055200, title: 'Bedurulanka 2012', original_title: 'బెదురులంక 2012' },
+    { id: 14161, title: '2012' },
+    { id: 3, title: '２０１２' },
+  ], '2012').map(item => item.id), [14161, 3, 1055200], 'literal numeric title wins across scripts');
+  assert.deepEqual(rankResults([
+    { id: 1, title: 'Café' }, { id: 2, title: 'Cafe' }, { id: 3, title: 'Café 東京' },
+  ], 'Cafe').map(item => item.id), [2, 1, 3], 'literal title precedes accent-folded title');
+  assert.deepEqual(rankResults([
+    { id: 1, title: '2012!' }, { id: 2, title: '2012' },
+  ], '2012').map(item => item.id), [2, 1], 'punctuation folding does not create a literal tie');
   assert.ok(queryVariants('brat').includes('брат'));
   assert.ok(queryVariants('bynt') .includes('инте'));
   assert.ok(queryVariants('интерстеллар').includes('interstellar'));

@@ -61,11 +61,11 @@ function createCatalogService(tmdbRequest, { searchLocal = null } = {}) {
     const inlineYear = !year && type !== 'person' ? titleAndYear(query) : null;
     // A title/year match can already exist locally even when the literal query
     // does not. Find it before deciding how long to wait for the upstream API.
-    const localByYear = inlineYear && !local.some(item => relevance(item, [query]) === 1000)
+    const localByYear = inlineYear && !local.some(item => relevance(item, [query]) >= 1000)
       ? await searchCached(inlineYear.title, inlineYear.year) : [];
     let remote = await queryWithLocalDeadline(query, year, local.length ? local : localByYear);
     const exactTitle = [...local, ...remote.successful.flatMap(source => source.results)]
-      .some(item => relevance(item, [query]) === 1000);
+      .some(item => relevance(item, [query]) >= 1000);
     if (inlineYear && !exactTitle) {
       searchQuery = inlineYear.title;
       searchYear = inlineYear.year;
@@ -110,7 +110,7 @@ function createCatalogService(tmdbRequest, { searchLocal = null } = {}) {
       // Preserve exact numeric titles before applying the year to every page
       // collected for the existing global sort.
       const literal = await tmdbRequest(`/search/${type}`, { ...base, page: 1 }, { ttlHours: 1 });
-      if (!(literal.results || []).some(item => relevance(item, [base.query]) === 1000)) {
+      if (!(literal.results || []).some(item => relevance(item, [base.query]) >= 1000)) {
         base.query = inlineYear.title;
         year = inlineYear.year;
       }

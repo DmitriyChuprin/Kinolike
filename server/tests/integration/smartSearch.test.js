@@ -3,6 +3,7 @@ const { performance } = require('node:perf_hooks');
 const db = require('../../db/database');
 const { searchCachedMetadata } = require('../../services/localSearch');
 const { createCatalogService } = require('../../services/catalog');
+const { normalize } = require('../../services/searchRanking');
 
 const expected = {
   PGHOST: '127.0.0.1', PGPORT: '55432', PGDATABASE: 'kinolike_integration',
@@ -13,7 +14,7 @@ if (process.env.KINOLIKE_PG_INTEGRATION !== '1' || Object.entries(expected).some
 }
 
 async function run() {
-  const ids = [930001, 930002, 930005, 930006, 930007, 930008];
+  const ids = [930001, 930002, 930005, 930006, 930007, 930008, 930010, 930011, 930012];
   const personIds = [930003, 930004, 930009];
   try {
     await db.initSchema();
@@ -30,6 +31,14 @@ async function run() {
       await db.query('INSERT INTO media_metadata(tmdb_id,media_type,title,release_year,data) VALUES($1,$2,$3,$4,$5)',
         [id, 'movie', title, Number(releaseDate.slice(0, 4)), JSON.stringify({ id, title, original_title: originalTitle, release_date: releaseDate })]);
     }
+    for (const [id, title, originalTitle] of [
+      [ids[6], 'Bedurulanka 2012', 'బెదురులంక 2012'],
+      [ids[7], '東京の映画', '東京の映画'],
+      [ids[8], 'Café', 'Café'],
+    ]) {
+      await db.query('INSERT INTO media_metadata(tmdb_id,media_type,title,release_year,data) VALUES($1,$2,$3,$4,$5)',
+        [id, 'movie', title, 2023, JSON.stringify({ id, title, original_title: originalTitle, release_date: '2023-01-01' })]);
+    }
     await db.query('INSERT INTO people(tmdb_id,name,imdb_primary_professions) VALUES($1,$2,$3),($4,$5,$6)',
       [personIds[0], 'Гай Ричи', ['director'], personIds[1], 'Киану Ривз', ['actor']]);
     await db.query('INSERT INTO people(tmdb_id,name,imdb_primary_professions) VALUES($1,$2,$3)',
@@ -41,6 +50,12 @@ async function run() {
     assert.deepEqual((await searchCachedMetadata('Ма', 'movie', '1999')).map(item => item.id), [ids[2]], 'short prefix respects the year');
     assert.deepEqual((await searchCachedMetadata('Interstellar')).map(item => item.id), [ids[0]], 'original title is indexed');
     assert.deepEqual((await searchCachedMetadata('Гай Ричи', 'person')).map(item => [item.id, item.known_for_department]), [[personIds[0], 'Directing']]);
+    assert((await searchCachedMetadata('東京の映画', 'movie')).some(item => item.id === ids[7]), 'PostgreSQL retains CJK letters in local candidates');
+    assert((await searchCachedMetadata('Café', 'movie')).some(item => item.id === ids[8]), 'PostgreSQL retains diacritics in local candidates');
+    const unicode = await db.query("SELECT lower($1::text) AS telugu, lower($2::text) AS cjk",
+      ['బెదురులంక 2012', '東京の映画']);
+    assert.equal(normalize(unicode.rows[0].telugu), 'బెదురులంక 2012', 'SQL and JS both retain Telugu letters');
+    assert.equal(normalize(unicode.rows[0].cjk), '東京の映画', 'SQL and JS both retain CJK letters');
     assert.deepEqual((await searchCachedMetadata('Киану Ривс', 'person')).map(item => [item.id, item.known_for_department]), [[personIds[1], 'Acting']]);
     assert.deepEqual(await searchCachedMetadata('Интерстелар', 'movie', '2020'), [], 'year is a hard filter');
     const offline = createCatalogService(async () => { throw new Error('TMDB offline'); }, { searchLocal: searchCachedMetadata });
@@ -52,6 +67,9 @@ async function run() {
     ]) {
       assert.equal((await offline.search({ query })).results[0]?.id, id, `${query} works using local PostgreSQL when TMDB is unavailable`);
     }
+    const numeric = await offline.search({ query: '2012', type: 'movie' });
+    assert.equal(numeric.results[0]?.id, ids[3], 'literal 2012 title outranks a Telugu original title ending in 2012');
+    assert.equal((await offline.search({ query: '東京の映画', type: 'movie' })).results[0]?.id, ids[7]);
     const timings = [];
     for (let index = 0; index < 20; index += 1) {
       const start = performance.now();

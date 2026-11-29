@@ -85,6 +85,21 @@ async function run() {
       { name: 'igra prestolov', id: 1399, run: async () => (await offline.search({ query: 'igra prestolov' })).results },
     ], 1_000);
 
+    const slow = createCatalogService(async () => {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      throw new Error('TMDB timeout');
+    }, { searchLocal: searchCachedMetadata });
+    const slowStart = performance.now();
+    const slowResult = await slow.search({ query: 'Interstellar', type: 'movie' });
+    const slowElapsed = Math.round(performance.now() - slowStart);
+    assert.equal(slowResult.results[0]?.id, 157336, 'local exact result survives slow TMDB');
+    assert(slowElapsed < 2_000, 'local HTTP response must not await external timeout');
+    const noResultStart = performance.now();
+    assert.deepEqual(await searchCachedMetadata('zzzxxyy_no_catalog_result', 'movie'), []);
+    const noResultElapsed = Math.round(performance.now() - noResultStart);
+    assert(noResultElapsed < 2_000, 'no-result local search exceeded 2s');
+    console.log(`slow_tmdb_local=${slowElapsed}ms no_results=${noResultElapsed}ms`);
+
     const starts = Array.from({ length: 8 }, () => performance.now());
     await Promise.all(starts.map(() => searchCachedMetadata('Interstellar', 'movie')));
     const concurrent = Math.round(performance.now() - Math.min(...starts));

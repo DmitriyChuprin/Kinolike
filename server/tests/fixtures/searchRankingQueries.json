@@ -1,0 +1,736 @@
+[
+  {
+    "query": "2012",
+    "category": "numeric_exact",
+    "injectExact": {
+      "id": 14161,
+      "title": "2012",
+      "media_type": "movie"
+    }
+  },
+  {
+    "query": "1917",
+    "category": "numeric_exact"
+  },
+  {
+    "query": "1984",
+    "category": "numeric_exact"
+  },
+  {
+    "query": "Interstellar",
+    "category": "original_title"
+  },
+  {
+    "query": "Интерстеллар",
+    "category": "cyrillic_title"
+  },
+  {
+    "query": "Интерстелар",
+    "category": "typo"
+  },
+  {
+    "query": "Матрица 1999",
+    "category": "title_year"
+  },
+  {
+    "query": "Бегущий по лезвию 2049",
+    "category": "numeric_title"
+  },
+  {
+    "query": "Игра прест",
+    "category": "partial"
+  },
+  {
+    "query": "igra prestolov",
+    "category": "transliteration"
+  },
+  {
+    "query": "interstellar ",
+    "category": "normalization"
+  },
+  {
+    "query": "Гай Ричи",
+    "category": "director"
+  },
+  {
+    "query": "Том Харди",
+    "category": "actor"
+  },
+  {
+    "query": "Том Холланд",
+    "category": "actor"
+  },
+  {
+    "query": "Кристофер Нолан",
+    "category": "director"
+  },
+  {
+    "query": "Ин",
+    "category": "short_prefix"
+  },
+  {
+    "query": "Ма",
+    "category": "short_prefix"
+  },
+  {
+    "query": "Ca",
+    "category": "short_prefix"
+  },
+  {
+    "query": "Не",
+    "category": "short_prefix"
+  },
+  {
+    "query": "zzzxxyy_no_catalog_result",
+    "category": "no_results"
+  },
+  {
+    "query": "qwertyzzqq_none",
+    "category": "no_results"
+  },
+  {
+    "query": "Café",
+    "category": "diacritic"
+  },
+  {
+    "query": "Cafe",
+    "category": "diacritic"
+  },
+  {
+    "query": "東京",
+    "category": "east_asian"
+  },
+  {
+    "query": "బెదురులంక 2012",
+    "category": "other_script"
+  },
+  {
+    "query": "देवनागरी",
+    "category": "other_script"
+  },
+  {
+    "query": "Кино東京",
+    "category": "mixed_script"
+  },
+  {
+    "query": "Interstelar",
+    "category": "typo"
+  },
+  {
+    "query": "Игра престолов",
+    "category": "cyrillic_title"
+  },
+  {
+    "query": "Мaтрица",
+    "category": "mixed_script"
+  },
+  {
+    "query": "Substitute for Love",
+    "category": "latin",
+    "expectedId": 297474,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "Two Young Soccer Teams",
+    "category": "latin",
+    "expectedId": 752887,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Fish I",
+    "category": "latin",
+    "expectedId": 1288925,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Sulaiman's ring",
+    "category": "latin",
+    "expectedId": 249271,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "Action",
+    "category": "latin",
+    "expectedId": 1727525,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Mambo",
+    "category": "latin",
+    "expectedId": 564418,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Orpheus",
+    "category": "latin",
+    "expectedId": 4558,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Tiny Apocalypse",
+    "category": "latin",
+    "expectedId": 1316789,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Dogtail Grass in Front of the Tomb",
+    "category": "latin",
+    "expectedId": 1364605,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Hourglass on Side",
+    "category": "latin",
+    "expectedId": 1699919,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "With Iron Teeth",
+    "category": "latin",
+    "expectedId": 1669690,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "NEWS Oyama's stylish camp!",
+    "category": "latin",
+    "expectedId": 282639,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "Introduction to Philosophy",
+    "category": "latin",
+    "expectedId": 324822,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "Kandachime",
+    "category": "latin",
+    "expectedId": 1373506,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Adrian's Tears",
+    "category": "latin",
+    "expectedId": 1113700,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "The Kid Crow",
+    "category": "latin",
+    "expectedId": 982206,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "ThoughtScribe",
+    "category": "latin",
+    "expectedId": 952106,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Cora",
+    "category": "latin",
+    "expectedId": 1533122,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "The Forty-Niners",
+    "category": "latin",
+    "expectedId": 284445,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Date Loop",
+    "category": "latin",
+    "expectedId": 1213546,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Не по-детски",
+    "category": "cyrillic",
+    "expectedId": 1707444,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Звезда родилась",
+    "category": "cyrillic",
+    "expectedId": 332562,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Место встречи изменить нельзя",
+    "category": "cyrillic",
+    "expectedId": 67467,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Знакомство родителей",
+    "category": "cyrillic",
+    "expectedId": 1226747,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "День независимости",
+    "category": "cyrillic",
+    "expectedId": 602,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Подводная лодка",
+    "category": "cyrillic",
+    "expectedId": 387,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Без оглядки",
+    "category": "cyrillic",
+    "expectedId": 1588205,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Партизаны",
+    "category": "cyrillic",
+    "expectedId": 322242,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "Человек-паук 3: Враг в отражении",
+    "category": "cyrillic",
+    "expectedId": 559,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Призрачный мир",
+    "category": "cyrillic",
+    "expectedId": 1548,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Удар молнии ниндзя",
+    "category": "cyrillic",
+    "expectedId": 89483,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Элита",
+    "category": "cyrillic",
+    "expectedId": 76669,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "Космос засыпает",
+    "category": "cyrillic",
+    "expectedId": 1253751,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Тёмный город",
+    "category": "cyrillic",
+    "expectedId": 2666,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Касл",
+    "category": "cyrillic",
+    "expectedId": 1419,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "Вакфу",
+    "category": "cyrillic",
+    "expectedId": 64414,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "Освободите Вилли",
+    "category": "cyrillic",
+    "expectedId": 1634,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Львы для ягнят",
+    "category": "cyrillic",
+    "expectedId": 4515,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "эхо",
+    "category": "cyrillic",
+    "expectedId": 1736942,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Невеста",
+    "category": "cyrillic",
+    "expectedId": 1335064,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "철학자의 요리",
+    "category": "east_asian",
+    "expectedId": 314201,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "ときめきを止めるな！～私たち、超ときめき宣伝部です！～",
+    "category": "east_asian",
+    "expectedId": 224116,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "别惹少帅夫人",
+    "category": "east_asian",
+    "expectedId": 275114,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "穿成古代小姑我带全家致富",
+    "category": "east_asian",
+    "expectedId": 295668,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "2024 드림 인 코리아 K-POP 경연대회",
+    "category": "east_asian",
+    "expectedId": 259548,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "大国博弈：多边主义与全球治理",
+    "category": "east_asian",
+    "expectedId": 286595,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "谷遠山上有書院",
+    "category": "east_asian",
+    "expectedId": 219730,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "我才不要当太子妃呢",
+    "category": "east_asian",
+    "expectedId": 259591,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "我带你回家",
+    "category": "east_asian",
+    "expectedId": 275802,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "登峰造极",
+    "category": "east_asian",
+    "expectedId": 277178,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "يبان عادي",
+    "category": "other_script",
+    "expectedId": 331100,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "فاصل ونواصل 2",
+    "category": "other_script",
+    "expectedId": 249615,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "إيش طابخين يا دانية",
+    "category": "other_script",
+    "expectedId": 276533,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "شكرا مليون",
+    "category": "other_script",
+    "expectedId": 249873,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "حكاياتجينجر بدون حدف",
+    "category": "other_script",
+    "expectedId": 306633,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "رمضان يجمعنا",
+    "category": "other_script",
+    "expectedId": 274813,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "هم دونوں",
+    "category": "other_script",
+    "expectedId": 260795,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "ذئاب الليل 3",
+    "category": "other_script",
+    "expectedId": 254259,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "Les mégots du désir",
+    "category": "diacritic",
+    "expectedId": 1526027,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Bashar, de la pharmacie au dabké",
+    "category": "diacritic",
+    "expectedId": 1297310,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Marion ou la métamorphose",
+    "category": "diacritic",
+    "expectedId": 1308017,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Erlkönigin",
+    "category": "diacritic",
+    "expectedId": 1488015,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Espíritu de Navidad",
+    "category": "diacritic",
+    "expectedId": 307020,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "Mulheres Araucárias",
+    "category": "diacritic",
+    "expectedId": 1302685,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Pós-morte",
+    "category": "diacritic",
+    "expectedId": 1412593,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Bientôt dans nos hôpitaux",
+    "category": "diacritic",
+    "expectedId": 279715,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "War Сorrespondents 3",
+    "category": "mixed_script",
+    "expectedId": 1644363,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Мамма MIA! 2",
+    "category": "mixed_script",
+    "expectedId": 458423,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Top Cat и коты Беверли-Хиллз",
+    "category": "mixed_script",
+    "expectedId": 264364,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Супер «мать её» Wумен",
+    "category": "mixed_script",
+    "expectedId": 1276369,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Legend of the Witches 2026",
+    "category": "numbered",
+    "expectedId": 1645481,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "AAA Alianzas Noviembre 2025 - Day 3",
+    "category": "numbered",
+    "expectedId": 1590140,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Stardom Dream Queendom 2025",
+    "category": "numbered",
+    "expectedId": 1553203,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "HIMEHINA LIVE 2024 Day2 「涙の薫りがする」",
+    "category": "numbered",
+    "expectedId": 1523576,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "giah42071",
+    "category": "numbered",
+    "expectedId": 281951,
+    "mediaType": "tv",
+    "exact": true
+  },
+  {
+    "query": "Moguai - Nature One 2025",
+    "category": "numbered",
+    "expectedId": 1542281,
+    "mediaType": "movie",
+    "exact": true
+  },
+  {
+    "query": "Алексей Чадов",
+    "category": "person",
+    "expectedId": 101433,
+    "mediaType": "person",
+    "exact": true
+  },
+  {
+    "query": "Жамель Деббуз",
+    "category": "person",
+    "expectedId": 2408,
+    "mediaType": "person",
+    "exact": true
+  },
+  {
+    "query": "Софа Цибирева",
+    "category": "person",
+    "expectedId": 4313609,
+    "mediaType": "person",
+    "exact": true
+  },
+  {
+    "query": "Шон Коннери",
+    "category": "person",
+    "expectedId": 738,
+    "mediaType": "person",
+    "exact": true
+  },
+  {
+    "query": "Ким Бейсингер",
+    "category": "person",
+    "expectedId": 326,
+    "mediaType": "person",
+    "exact": true
+  },
+  {
+    "query": "Мила Ершова",
+    "category": "person",
+    "expectedId": 2463299,
+    "mediaType": "person",
+    "exact": true
+  },
+  {
+    "query": "Александр Михайлов",
+    "category": "person",
+    "expectedId": 96516,
+    "mediaType": "person",
+    "exact": true
+  },
+  {
+    "query": "Алексей Розин",
+    "category": "person",
+    "expectedId": 583284,
+    "mediaType": "person",
+    "exact": true
+  },
+  {
+    "query": "Элла Битти",
+    "category": "person",
+    "expectedId": 4481381,
+    "mediaType": "person",
+    "exact": true
+  },
+  {
+    "query": "Том Уилкинсон",
+    "category": "person",
+    "expectedId": 207,
+    "mediaType": "person",
+    "exact": true
+  },
+  {
+    "query": "Марк Руффало",
+    "category": "person",
+    "expectedId": 103,
+    "mediaType": "person",
+    "exact": true
+  }
+]

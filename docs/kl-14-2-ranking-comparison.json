@@ -1,0 +1,3577 @@
+{
+  "catalogSize": 269001,
+  "previousCommit": "eea2516af803bb1cdb4bdb317f4dd560d4d79f9d",
+  "comparison": [
+    {
+      "query": "2012",
+      "category": "numeric_exact",
+      "injectExact": {
+        "id": 14161,
+        "title": "2012",
+        "media_type": "movie"
+      },
+      "candidateCount": 13,
+      "oldTop": [
+        {
+          "id": 1055200,
+          "type": "movie",
+          "title": "Bedurulanka 2012"
+        },
+        {
+          "id": 14161,
+          "type": "movie",
+          "title": "2012"
+        },
+        {
+          "id": 1026939,
+          "type": "movie",
+          "title": "2012/Through the heart"
+        },
+        {
+          "id": 1654317,
+          "type": "movie",
+          "title": "緑黄色社会 × 日本武道館 “20122022\""
+        },
+        {
+          "id": 1560550,
+          "type": "movie",
+          "title": "Canap 2012"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 14161,
+          "type": "movie",
+          "title": "2012"
+        },
+        {
+          "id": 1026939,
+          "type": "movie",
+          "title": "2012/Through the heart"
+        },
+        {
+          "id": 1560550,
+          "type": "movie",
+          "title": "Canap 2012"
+        },
+        {
+          "id": 1055200,
+          "type": "movie",
+          "title": "Bedurulanka 2012"
+        },
+        {
+          "id": 1654317,
+          "type": "movie",
+          "title": "緑黄色社会 × 日本武道館 “20122022\""
+        }
+      ],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "1917",
+      "category": "numeric_exact",
+      "candidateCount": 7,
+      "oldTop": [
+        {
+          "id": 530915,
+          "type": "movie",
+          "title": "1917"
+        },
+        {
+          "id": 1371008,
+          "type": "movie",
+          "title": "USSR (1917-1991)"
+        },
+        {
+          "id": 1418623,
+          "type": "movie",
+          "title": "Helsinki 1917: Escape From The Russian Empire"
+        },
+        {
+          "id": 1239047,
+          "type": "movie",
+          "title": "Arras 1917, l'histoire des tunneliers néo-zélandais"
+        },
+        {
+          "id": 269305,
+          "type": "movie",
+          "title": "1918"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 530915,
+          "type": "movie",
+          "title": "1917"
+        },
+        {
+          "id": 1371008,
+          "type": "movie",
+          "title": "USSR (1917-1991)"
+        },
+        {
+          "id": 1418623,
+          "type": "movie",
+          "title": "Helsinki 1917: Escape From The Russian Empire"
+        },
+        {
+          "id": 1239047,
+          "type": "movie",
+          "title": "Arras 1917, l'histoire des tunneliers néo-zélandais"
+        },
+        {
+          "id": 269305,
+          "type": "movie",
+          "title": "1918"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "1984",
+      "category": "numeric_exact",
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 504097,
+          "type": "movie",
+          "title": "1984"
+        },
+        {
+          "id": 1107550,
+          "type": "movie",
+          "title": "1984"
+        },
+        {
+          "id": 1298650,
+          "type": "movie",
+          "title": "1984"
+        },
+        {
+          "id": 1984,
+          "type": "movie",
+          "title": "1984"
+        },
+        {
+          "id": 322624,
+          "type": "tv",
+          "title": "热辣滚烫的1984"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 504097,
+          "type": "movie",
+          "title": "1984"
+        },
+        {
+          "id": 1107550,
+          "type": "movie",
+          "title": "1984"
+        },
+        {
+          "id": 1298650,
+          "type": "movie",
+          "title": "1984"
+        },
+        {
+          "id": 1984,
+          "type": "movie",
+          "title": "1984"
+        },
+        {
+          "id": 1483659,
+          "type": "movie",
+          "title": "1984 Death Only Cure"
+        }
+      ],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "Interstellar",
+      "category": "original_title",
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 157336,
+          "type": "movie",
+          "title": "Интерстеллар"
+        },
+        {
+          "id": 1282990,
+          "type": "movie",
+          "title": "Interstellar Interference"
+        },
+        {
+          "id": 1642987,
+          "type": "movie",
+          "title": "Primus Interstellar Drum Derby"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 157336,
+          "type": "movie",
+          "title": "Интерстеллар"
+        },
+        {
+          "id": 1282990,
+          "type": "movie",
+          "title": "Interstellar Interference"
+        },
+        {
+          "id": 1642987,
+          "type": "movie",
+          "title": "Primus Interstellar Drum Derby"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Интерстеллар",
+      "category": "cyrillic_title",
+      "candidateCount": 2,
+      "oldTop": [
+        {
+          "id": 157336,
+          "type": "movie",
+          "title": "Интерстеллар"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 157336,
+          "type": "movie",
+          "title": "Интерстеллар"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Интерстелар",
+      "category": "typo",
+      "candidateCount": 4,
+      "oldTop": [
+        {
+          "id": 157336,
+          "type": "movie",
+          "title": "Интерстеллар"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 157336,
+          "type": "movie",
+          "title": "Интерстеллар"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Матрица 1999",
+      "category": "title_year",
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 603,
+          "type": "movie",
+          "title": "Матрица"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 603,
+          "type": "movie",
+          "title": "Матрица"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Бегущий по лезвию 2049",
+      "category": "numeric_title",
+      "candidateCount": 3,
+      "oldTop": [
+        {
+          "id": 335984,
+          "type": "movie",
+          "title": "Бегущий по лезвию 2049"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 335984,
+          "type": "movie",
+          "title": "Бегущий по лезвию 2049"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Игра прест",
+      "category": "partial",
+      "candidateCount": 7,
+      "oldTop": [
+        {
+          "id": 1399,
+          "type": "tv",
+          "title": "Игра Престолов"
+        },
+        {
+          "id": 1380804,
+          "type": "movie",
+          "title": "Игра престолов: Завоевание Эйгона"
+        },
+        {
+          "id": 340200,
+          "type": "movie",
+          "title": "Игра престолов: Один день из жизни"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1399,
+          "type": "tv",
+          "title": "Игра Престолов"
+        },
+        {
+          "id": 1380804,
+          "type": "movie",
+          "title": "Игра престолов: Завоевание Эйгона"
+        },
+        {
+          "id": 340200,
+          "type": "movie",
+          "title": "Игра престолов: Один день из жизни"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "igra prestolov",
+      "category": "transliteration",
+      "candidateCount": 5,
+      "oldTop": [
+        {
+          "id": 1399,
+          "type": "tv",
+          "title": "Игра Престолов"
+        },
+        {
+          "id": 1380804,
+          "type": "movie",
+          "title": "Игра престолов: Завоевание Эйгона"
+        },
+        {
+          "id": 340200,
+          "type": "movie",
+          "title": "Игра престолов: Один день из жизни"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1399,
+          "type": "tv",
+          "title": "Игра Престолов"
+        },
+        {
+          "id": 1380804,
+          "type": "movie",
+          "title": "Игра престолов: Завоевание Эйгона"
+        },
+        {
+          "id": 340200,
+          "type": "movie",
+          "title": "Игра престолов: Один день из жизни"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "interstellar ",
+      "category": "normalization",
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 157336,
+          "type": "movie",
+          "title": "Интерстеллар"
+        },
+        {
+          "id": 1282990,
+          "type": "movie",
+          "title": "Interstellar Interference"
+        },
+        {
+          "id": 1642987,
+          "type": "movie",
+          "title": "Primus Interstellar Drum Derby"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 157336,
+          "type": "movie",
+          "title": "Интерстеллар"
+        },
+        {
+          "id": 1282990,
+          "type": "movie",
+          "title": "Interstellar Interference"
+        },
+        {
+          "id": 1642987,
+          "type": "movie",
+          "title": "Primus Interstellar Drum Derby"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Гай Ричи",
+      "category": "director",
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 956,
+          "type": "person",
+          "title": "Гай Ричи"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 956,
+          "type": "person",
+          "title": "Гай Ричи"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Том Харди",
+      "category": "actor",
+      "candidateCount": 2,
+      "oldTop": [
+        {
+          "id": 2524,
+          "type": "person",
+          "title": "Том Харди"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 2524,
+          "type": "person",
+          "title": "Том Харди"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Том Холланд",
+      "category": "actor",
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 1136406,
+          "type": "person",
+          "title": "Том Холланд"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1136406,
+          "type": "person",
+          "title": "Том Холланд"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Кристофер Нолан",
+      "category": "director",
+      "candidateCount": 1,
+      "oldTop": [],
+      "newTop": [],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Ин",
+      "category": "short_prefix",
+      "candidateCount": 60,
+      "oldTop": [
+        {
+          "id": 242779,
+          "type": "tv",
+          "title": "Inye"
+        },
+        {
+          "id": 1518145,
+          "type": "movie",
+          "title": "Indigo"
+        },
+        {
+          "id": 10856,
+          "type": "movie",
+          "title": "Интакто"
+        },
+        {
+          "id": 32651,
+          "type": "tv",
+          "title": "Интерны"
+        },
+        {
+          "id": 207932,
+          "type": "movie",
+          "title": "Инферно"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 242779,
+          "type": "tv",
+          "title": "Inye"
+        },
+        {
+          "id": 1518145,
+          "type": "movie",
+          "title": "Indigo"
+        },
+        {
+          "id": 10856,
+          "type": "movie",
+          "title": "Интакто"
+        },
+        {
+          "id": 32651,
+          "type": "tv",
+          "title": "Интерны"
+        },
+        {
+          "id": 207932,
+          "type": "movie",
+          "title": "Инферно"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Ма",
+      "category": "short_prefix",
+      "candidateCount": 55,
+      "oldTop": [
+        {
+          "id": 1414398,
+          "type": "movie",
+          "title": "Ma"
+        },
+        {
+          "id": 1259768,
+          "type": "movie",
+          "title": "Mother"
+        },
+        {
+          "id": 1321982,
+          "type": "movie",
+          "title": "Мама"
+        },
+        {
+          "id": 1340940,
+          "type": "movie",
+          "title": "Мама"
+        },
+        {
+          "id": 1299636,
+          "type": "movie",
+          "title": "Mother"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1414398,
+          "type": "movie",
+          "title": "Ma"
+        },
+        {
+          "id": 1259768,
+          "type": "movie",
+          "title": "Mother"
+        },
+        {
+          "id": 1321982,
+          "type": "movie",
+          "title": "Мама"
+        },
+        {
+          "id": 1340940,
+          "type": "movie",
+          "title": "Мама"
+        },
+        {
+          "id": 1299636,
+          "type": "movie",
+          "title": "Mother"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Ca",
+      "category": "short_prefix",
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 1599321,
+          "type": "movie",
+          "title": "Ca$h Cow"
+        },
+        {
+          "id": 1715881,
+          "type": "movie",
+          "title": "Ca$h Cow$"
+        },
+        {
+          "id": 1285724,
+          "type": "movie",
+          "title": "Like Girls"
+        },
+        {
+          "id": 1273849,
+          "type": "movie",
+          "title": "Our Home"
+        },
+        {
+          "id": 223791,
+          "type": "tv",
+          "title": "Cammo"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1599321,
+          "type": "movie",
+          "title": "Ca$h Cow"
+        },
+        {
+          "id": 1715881,
+          "type": "movie",
+          "title": "Ca$h Cow$"
+        },
+        {
+          "id": 1285724,
+          "type": "movie",
+          "title": "Like Girls"
+        },
+        {
+          "id": 1273849,
+          "type": "movie",
+          "title": "Our Home"
+        },
+        {
+          "id": 223791,
+          "type": "tv",
+          "title": "Cammo"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Не",
+      "category": "short_prefix",
+      "candidateCount": 42,
+      "oldTop": [
+        {
+          "id": 1520963,
+          "type": "movie",
+          "title": "Not Alone"
+        },
+        {
+          "id": 1229009,
+          "type": "movie",
+          "title": "I Won't Tell"
+        },
+        {
+          "id": 1460663,
+          "type": "movie",
+          "title": "Neva"
+        },
+        {
+          "id": 1276281,
+          "type": "movie",
+          "title": "Don’t Cry"
+        },
+        {
+          "id": 1263697,
+          "type": "movie",
+          "title": "Offline"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1520963,
+          "type": "movie",
+          "title": "Not Alone"
+        },
+        {
+          "id": 1229009,
+          "type": "movie",
+          "title": "I Won't Tell"
+        },
+        {
+          "id": 1460663,
+          "type": "movie",
+          "title": "Neva"
+        },
+        {
+          "id": 1276281,
+          "type": "movie",
+          "title": "Don’t Cry"
+        },
+        {
+          "id": 1263697,
+          "type": "movie",
+          "title": "Offline"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "zzzxxyy_no_catalog_result",
+      "category": "no_results",
+      "candidateCount": 1,
+      "oldTop": [],
+      "newTop": [],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "qwertyzzqq_none",
+      "category": "no_results",
+      "candidateCount": 2,
+      "oldTop": [],
+      "newTop": [],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Café",
+      "category": "diacritic",
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 1424958,
+          "type": "movie",
+          "title": "Café"
+        },
+        {
+          "id": 1742385,
+          "type": "movie",
+          "title": "Café ?"
+        },
+        {
+          "id": 1657737,
+          "type": "movie",
+          "title": "CAFE"
+        },
+        {
+          "id": 1203235,
+          "type": "movie",
+          "title": "Cafe"
+        },
+        {
+          "id": 1310372,
+          "type": "movie",
+          "title": "Café 404"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1424958,
+          "type": "movie",
+          "title": "Café"
+        },
+        {
+          "id": 1742385,
+          "type": "movie",
+          "title": "Café ?"
+        },
+        {
+          "id": 1657737,
+          "type": "movie",
+          "title": "CAFE"
+        },
+        {
+          "id": 1203235,
+          "type": "movie",
+          "title": "Cafe"
+        },
+        {
+          "id": 1310372,
+          "type": "movie",
+          "title": "Café 404"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Cafe",
+      "category": "diacritic",
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 1203235,
+          "type": "movie",
+          "title": "Cafe"
+        },
+        {
+          "id": 1657737,
+          "type": "movie",
+          "title": "CAFE"
+        },
+        {
+          "id": 1424958,
+          "type": "movie",
+          "title": "Café"
+        },
+        {
+          "id": 1742385,
+          "type": "movie",
+          "title": "Café ?"
+        },
+        {
+          "id": 1463697,
+          "type": "movie",
+          "title": "Cafe Diem"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1203235,
+          "type": "movie",
+          "title": "Cafe"
+        },
+        {
+          "id": 1657737,
+          "type": "movie",
+          "title": "CAFE"
+        },
+        {
+          "id": 1424958,
+          "type": "movie",
+          "title": "Café"
+        },
+        {
+          "id": 1742385,
+          "type": "movie",
+          "title": "Café ?"
+        },
+        {
+          "id": 1463697,
+          "type": "movie",
+          "title": "Cafe Diem"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "東京",
+      "category": "east_asian",
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 1207855,
+          "type": "movie",
+          "title": "Tokyo Sounan"
+        },
+        {
+          "id": 1363483,
+          "type": "movie",
+          "title": "Tokyo Eyes"
+        },
+        {
+          "id": 400179,
+          "type": "movie",
+          "title": "Family of Sorrow"
+        },
+        {
+          "id": 1168997,
+          "type": "movie",
+          "title": "Geisha Playmates"
+        },
+        {
+          "id": 1404598,
+          "type": "movie",
+          "title": "When She Departed"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1207855,
+          "type": "movie",
+          "title": "Tokyo Sounan"
+        },
+        {
+          "id": 1363483,
+          "type": "movie",
+          "title": "Tokyo Eyes"
+        },
+        {
+          "id": 400179,
+          "type": "movie",
+          "title": "Family of Sorrow"
+        },
+        {
+          "id": 1168997,
+          "type": "movie",
+          "title": "Geisha Playmates"
+        },
+        {
+          "id": 1404598,
+          "type": "movie",
+          "title": "When She Departed"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "బెదురులంక 2012",
+      "category": "other_script",
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 1055200,
+          "type": "movie",
+          "title": "Bedurulanka 2012"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1055200,
+          "type": "movie",
+          "title": "Bedurulanka 2012"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "देवनागरी",
+      "category": "other_script",
+      "candidateCount": 0,
+      "oldTop": [],
+      "newTop": [],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Кино東京",
+      "category": "mixed_script",
+      "candidateCount": 4,
+      "oldTop": [
+        {
+          "id": 1363116,
+          "type": "movie",
+          "title": "Filmmakers"
+        },
+        {
+          "id": 1329160,
+          "type": "movie",
+          "title": "Кинопробы"
+        },
+        {
+          "id": 1237704,
+          "type": "movie",
+          "title": "Film School"
+        },
+        {
+          "id": 1460880,
+          "type": "movie",
+          "title": "Just Like in the Movie"
+        }
+      ],
+      "newTop": [],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "Interstelar",
+      "category": "typo",
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 157336,
+          "type": "movie",
+          "title": "Интерстеллар"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 157336,
+          "type": "movie",
+          "title": "Интерстеллар"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Игра престолов",
+      "category": "cyrillic_title",
+      "candidateCount": 5,
+      "oldTop": [
+        {
+          "id": 1399,
+          "type": "tv",
+          "title": "Игра Престолов"
+        },
+        {
+          "id": 1380804,
+          "type": "movie",
+          "title": "Игра престолов: Завоевание Эйгона"
+        },
+        {
+          "id": 340200,
+          "type": "movie",
+          "title": "Игра престолов: Один день из жизни"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1399,
+          "type": "tv",
+          "title": "Игра Престолов"
+        },
+        {
+          "id": 1380804,
+          "type": "movie",
+          "title": "Игра престолов: Завоевание Эйгона"
+        },
+        {
+          "id": 340200,
+          "type": "movie",
+          "title": "Игра престолов: Один день из жизни"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Мaтрица",
+      "category": "mixed_script",
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 603,
+          "type": "movie",
+          "title": "Матрица"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 603,
+          "type": "movie",
+          "title": "Матрица"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Substitute for Love",
+      "category": "latin",
+      "expectedId": 297474,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 297474,
+          "type": "tv",
+          "title": "Substitute for Love"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 297474,
+          "type": "tv",
+          "title": "Substitute for Love"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Two Young Soccer Teams",
+      "category": "latin",
+      "expectedId": 752887,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 2,
+      "oldTop": [
+        {
+          "id": 752887,
+          "type": "movie",
+          "title": "Two Young Soccer Teams"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 752887,
+          "type": "movie",
+          "title": "Two Young Soccer Teams"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Fish I",
+      "category": "latin",
+      "expectedId": 1288925,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 1288925,
+          "type": "movie",
+          "title": "Fish I"
+        },
+        {
+          "id": 1138954,
+          "type": "movie",
+          "title": "Fish"
+        },
+        {
+          "id": 1425346,
+          "type": "movie",
+          "title": "Fish"
+        },
+        {
+          "id": 1446157,
+          "type": "movie",
+          "title": "Fish"
+        },
+        {
+          "id": 1480153,
+          "type": "movie",
+          "title": "Fish"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1288925,
+          "type": "movie",
+          "title": "Fish I"
+        },
+        {
+          "id": 1138954,
+          "type": "movie",
+          "title": "Fish"
+        },
+        {
+          "id": 1425346,
+          "type": "movie",
+          "title": "Fish"
+        },
+        {
+          "id": 1446157,
+          "type": "movie",
+          "title": "Fish"
+        },
+        {
+          "id": 1480153,
+          "type": "movie",
+          "title": "Fish"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Sulaiman's ring",
+      "category": "latin",
+      "expectedId": 249271,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 249271,
+          "type": "tv",
+          "title": "Sulaiman's ring"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 249271,
+          "type": "tv",
+          "title": "Sulaiman's ring"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Action",
+      "category": "latin",
+      "expectedId": 1727525,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 1298875,
+          "type": "movie",
+          "title": "Action!"
+        },
+        {
+          "id": 1300678,
+          "type": "movie",
+          "title": "ACTION !"
+        },
+        {
+          "id": 1727525,
+          "type": "movie",
+          "title": "Action"
+        },
+        {
+          "id": 1183372,
+          "type": "movie",
+          "title": "Action!"
+        },
+        {
+          "id": 1186206,
+          "type": "movie",
+          "title": "Action"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1727525,
+          "type": "movie",
+          "title": "Action"
+        },
+        {
+          "id": 1186206,
+          "type": "movie",
+          "title": "Action"
+        },
+        {
+          "id": 1298875,
+          "type": "movie",
+          "title": "Action!"
+        },
+        {
+          "id": 1300678,
+          "type": "movie",
+          "title": "ACTION !"
+        },
+        {
+          "id": 1183372,
+          "type": "movie",
+          "title": "Action!"
+        }
+      ],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "Mambo",
+      "category": "latin",
+      "expectedId": 564418,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 86257,
+          "type": "movie",
+          "title": "Mambo"
+        },
+        {
+          "id": 564418,
+          "type": "movie",
+          "title": "Mambo"
+        },
+        {
+          "id": 157227,
+          "type": "movie",
+          "title": "Mambo Girl"
+        },
+        {
+          "id": 1616172,
+          "type": "movie",
+          "title": "Mambo Kids"
+        },
+        {
+          "id": 1432101,
+          "type": "movie",
+          "title": "Mambo No.2"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 86257,
+          "type": "movie",
+          "title": "Mambo"
+        },
+        {
+          "id": 564418,
+          "type": "movie",
+          "title": "Mambo"
+        },
+        {
+          "id": 157227,
+          "type": "movie",
+          "title": "Mambo Girl"
+        },
+        {
+          "id": 1616172,
+          "type": "movie",
+          "title": "Mambo Kids"
+        },
+        {
+          "id": 1432101,
+          "type": "movie",
+          "title": "Mambo No.2"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Orpheus",
+      "category": "latin",
+      "expectedId": 4558,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 27,
+      "oldTop": [
+        {
+          "id": 1487541,
+          "type": "movie",
+          "title": "Orpheus"
+        },
+        {
+          "id": 1595569,
+          "type": "movie",
+          "title": "Orpheus"
+        },
+        {
+          "id": 4558,
+          "type": "movie",
+          "title": "Orpheus"
+        },
+        {
+          "id": 1084195,
+          "type": "movie",
+          "title": "Orpheus"
+        },
+        {
+          "id": 1593627,
+          "type": "movie",
+          "title": "Orpheus"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1487541,
+          "type": "movie",
+          "title": "Orpheus"
+        },
+        {
+          "id": 1595569,
+          "type": "movie",
+          "title": "Orpheus"
+        },
+        {
+          "id": 4558,
+          "type": "movie",
+          "title": "Orpheus"
+        },
+        {
+          "id": 1084195,
+          "type": "movie",
+          "title": "Orpheus"
+        },
+        {
+          "id": 1593627,
+          "type": "movie",
+          "title": "Orpheus"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Tiny Apocalypse",
+      "category": "latin",
+      "expectedId": 1316789,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 1316789,
+          "type": "movie",
+          "title": "Tiny Apocalypse"
+        },
+        {
+          "id": 1178284,
+          "type": "movie",
+          "title": "Tiny Apocalypse"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1316789,
+          "type": "movie",
+          "title": "Tiny Apocalypse"
+        },
+        {
+          "id": 1178284,
+          "type": "movie",
+          "title": "Tiny Apocalypse"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Dogtail Grass in Front of the Tomb",
+      "category": "latin",
+      "expectedId": 1364605,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 11,
+      "oldTop": [
+        {
+          "id": 1364605,
+          "type": "movie",
+          "title": "Dogtail Grass in Front of the Tomb"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1364605,
+          "type": "movie",
+          "title": "Dogtail Grass in Front of the Tomb"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Hourglass on Side",
+      "category": "latin",
+      "expectedId": 1699919,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 13,
+      "oldTop": [
+        {
+          "id": 1699919,
+          "type": "movie",
+          "title": "Hourglass on Side"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1699919,
+          "type": "movie",
+          "title": "Hourglass on Side"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "With Iron Teeth",
+      "category": "latin",
+      "expectedId": 1669690,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 26,
+      "oldTop": [
+        {
+          "id": 1669690,
+          "type": "movie",
+          "title": "With Iron Teeth"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1669690,
+          "type": "movie",
+          "title": "With Iron Teeth"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "NEWS Oyama's stylish camp!",
+      "category": "latin",
+      "expectedId": 282639,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 282639,
+          "type": "tv",
+          "title": "NEWS Oyama's stylish camp!"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 282639,
+          "type": "tv",
+          "title": "NEWS Oyama's stylish camp!"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Introduction to Philosophy",
+      "category": "latin",
+      "expectedId": 324822,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 2,
+      "oldTop": [
+        {
+          "id": 324822,
+          "type": "tv",
+          "title": "Introduction to Philosophy"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 324822,
+          "type": "tv",
+          "title": "Introduction to Philosophy"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Kandachime",
+      "category": "latin",
+      "expectedId": 1373506,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 4,
+      "oldTop": [
+        {
+          "id": 1373506,
+          "type": "movie",
+          "title": "Kandachime"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1373506,
+          "type": "movie",
+          "title": "Kandachime"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Adrian's Tears",
+      "category": "latin",
+      "expectedId": 1113700,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 21,
+      "oldTop": [
+        {
+          "id": 1113700,
+          "type": "movie",
+          "title": "Adrian's Tears"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1113700,
+          "type": "movie",
+          "title": "Adrian's Tears"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "The Kid Crow",
+      "category": "latin",
+      "expectedId": 982206,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 982206,
+          "type": "movie",
+          "title": "The Kid Crow"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 982206,
+          "type": "movie",
+          "title": "The Kid Crow"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "ThoughtScribe",
+      "category": "latin",
+      "expectedId": 952106,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 952106,
+          "type": "movie",
+          "title": "ThoughtScribe"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 952106,
+          "type": "movie",
+          "title": "ThoughtScribe"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Cora",
+      "category": "latin",
+      "expectedId": 1533122,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 1257934,
+          "type": "movie",
+          "title": "Cora"
+        },
+        {
+          "id": 1086867,
+          "type": "movie",
+          "title": "Cora"
+        },
+        {
+          "id": 1533122,
+          "type": "movie",
+          "title": "Cora"
+        },
+        {
+          "id": 976226,
+          "type": "movie",
+          "title": "Cora Bora"
+        },
+        {
+          "id": 1169355,
+          "type": "movie",
+          "title": "Coral"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1257934,
+          "type": "movie",
+          "title": "Cora"
+        },
+        {
+          "id": 1086867,
+          "type": "movie",
+          "title": "Cora"
+        },
+        {
+          "id": 1533122,
+          "type": "movie",
+          "title": "Cora"
+        },
+        {
+          "id": 976226,
+          "type": "movie",
+          "title": "Cora Bora"
+        },
+        {
+          "id": 1169355,
+          "type": "movie",
+          "title": "Coral"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "The Forty-Niners",
+      "category": "latin",
+      "expectedId": 284445,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 284445,
+          "type": "movie",
+          "title": "The Forty-Niners"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 284445,
+          "type": "movie",
+          "title": "The Forty-Niners"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Date Loop",
+      "category": "latin",
+      "expectedId": 1213546,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 1213546,
+          "type": "movie",
+          "title": "Date Loop"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1213546,
+          "type": "movie",
+          "title": "Date Loop"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Не по-детски",
+      "category": "cyrillic",
+      "expectedId": 1707444,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 3,
+      "oldTop": [
+        {
+          "id": 1707444,
+          "type": "movie",
+          "title": "Не по-детски"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1707444,
+          "type": "movie",
+          "title": "Не по-детски"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Звезда родилась",
+      "category": "cyrillic",
+      "expectedId": 332562,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 6,
+      "oldTop": [
+        {
+          "id": 332562,
+          "type": "movie",
+          "title": "Звезда родилась"
+        },
+        {
+          "id": 3111,
+          "type": "movie",
+          "title": "Звезда родилась"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 332562,
+          "type": "movie",
+          "title": "Звезда родилась"
+        },
+        {
+          "id": 3111,
+          "type": "movie",
+          "title": "Звезда родилась"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Место встречи изменить нельзя",
+      "category": "cyrillic",
+      "expectedId": 67467,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 4,
+      "oldTop": [
+        {
+          "id": 67467,
+          "type": "movie",
+          "title": "Место встречи изменить нельзя"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 67467,
+          "type": "movie",
+          "title": "Место встречи изменить нельзя"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Знакомство родителей",
+      "category": "cyrillic",
+      "expectedId": 1226747,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 5,
+      "oldTop": [
+        {
+          "id": 1226747,
+          "type": "movie",
+          "title": "Знакомство родителей"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1226747,
+          "type": "movie",
+          "title": "Знакомство родителей"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "День независимости",
+      "category": "cyrillic",
+      "expectedId": 602,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 2,
+      "oldTop": [
+        {
+          "id": 602,
+          "type": "movie",
+          "title": "День независимости"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 602,
+          "type": "movie",
+          "title": "День независимости"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Подводная лодка",
+      "category": "cyrillic",
+      "expectedId": 387,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 4,
+      "oldTop": [
+        {
+          "id": 387,
+          "type": "movie",
+          "title": "Подводная лодка"
+        },
+        {
+          "id": 12105,
+          "type": "movie",
+          "title": "The Beatles: Желтая подводная лодка"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 387,
+          "type": "movie",
+          "title": "Подводная лодка"
+        },
+        {
+          "id": 12105,
+          "type": "movie",
+          "title": "The Beatles: Желтая подводная лодка"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Без оглядки",
+      "category": "cyrillic",
+      "expectedId": 1588205,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 3,
+      "oldTop": [
+        {
+          "id": 1588205,
+          "type": "movie",
+          "title": "Без оглядки"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1588205,
+          "type": "movie",
+          "title": "Без оглядки"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Партизаны",
+      "category": "cyrillic",
+      "expectedId": 322242,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 322242,
+          "type": "tv",
+          "title": "Партизаны"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 322242,
+          "type": "tv",
+          "title": "Партизаны"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Человек-паук 3: Враг в отражении",
+      "category": "cyrillic",
+      "expectedId": 559,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 8,
+      "oldTop": [
+        {
+          "id": 559,
+          "type": "movie",
+          "title": "Человек-паук 3: Враг в отражении"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 559,
+          "type": "movie",
+          "title": "Человек-паук 3: Враг в отражении"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Призрачный мир",
+      "category": "cyrillic",
+      "expectedId": 1548,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 7,
+      "oldTop": [
+        {
+          "id": 1548,
+          "type": "movie",
+          "title": "Призрачный мир"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1548,
+          "type": "movie",
+          "title": "Призрачный мир"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Удар молнии ниндзя",
+      "category": "cyrillic",
+      "expectedId": 89483,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 89483,
+          "type": "movie",
+          "title": "Удар молнии ниндзя"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 89483,
+          "type": "movie",
+          "title": "Удар молнии ниндзя"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Элита",
+      "category": "cyrillic",
+      "expectedId": 76669,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 3,
+      "oldTop": [
+        {
+          "id": 76669,
+          "type": "tv",
+          "title": "Элита"
+        },
+        {
+          "id": 333286,
+          "type": "tv",
+          "title": "Элита Среднего Качества"
+        },
+        {
+          "id": 333287,
+          "type": "tv",
+          "title": "Элита Среднего Качества"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 76669,
+          "type": "tv",
+          "title": "Элита"
+        },
+        {
+          "id": 333286,
+          "type": "tv",
+          "title": "Элита Среднего Качества"
+        },
+        {
+          "id": 333287,
+          "type": "tv",
+          "title": "Элита Среднего Качества"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Космос засыпает",
+      "category": "cyrillic",
+      "expectedId": 1253751,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 2,
+      "oldTop": [
+        {
+          "id": 1253751,
+          "type": "movie",
+          "title": "Космос засыпает"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1253751,
+          "type": "movie",
+          "title": "Космос засыпает"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Тёмный город",
+      "category": "cyrillic",
+      "expectedId": 2666,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 9,
+      "oldTop": [
+        {
+          "id": 2666,
+          "type": "movie",
+          "title": "Тёмный город"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 2666,
+          "type": "movie",
+          "title": "Тёмный город"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Касл",
+      "category": "cyrillic",
+      "expectedId": 1419,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 1419,
+          "type": "tv",
+          "title": "Касл"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1419,
+          "type": "tv",
+          "title": "Касл"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Вакфу",
+      "category": "cyrillic",
+      "expectedId": 64414,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 64414,
+          "type": "tv",
+          "title": "Вакфу"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 64414,
+          "type": "tv",
+          "title": "Вакфу"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Освободите Вилли",
+      "category": "cyrillic",
+      "expectedId": 1634,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 3,
+      "oldTop": [
+        {
+          "id": 1634,
+          "type": "movie",
+          "title": "Освободите Вилли"
+        },
+        {
+          "id": 18519,
+          "type": "movie",
+          "title": "Освободите Вилли 3: Спасение"
+        },
+        {
+          "id": 9073,
+          "type": "movie",
+          "title": "Освободите Вилли 2: Новое приключение"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1634,
+          "type": "movie",
+          "title": "Освободите Вилли"
+        },
+        {
+          "id": 18519,
+          "type": "movie",
+          "title": "Освободите Вилли 3: Спасение"
+        },
+        {
+          "id": 9073,
+          "type": "movie",
+          "title": "Освободите Вилли 2: Новое приключение"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Львы для ягнят",
+      "category": "cyrillic",
+      "expectedId": 4515,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 4515,
+          "type": "movie",
+          "title": "Львы для ягнят"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 4515,
+          "type": "movie",
+          "title": "Львы для ягнят"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "эхо",
+      "category": "cyrillic",
+      "expectedId": 1736942,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 4,
+      "oldTop": [
+        {
+          "id": 1614268,
+          "type": "movie",
+          "title": "Echo"
+        },
+        {
+          "id": 1736942,
+          "type": "movie",
+          "title": "эхо"
+        },
+        {
+          "id": 1731635,
+          "type": "movie",
+          "title": "The Echo of the Last"
+        },
+        {
+          "id": 1301500,
+          "type": "movie",
+          "title": "Echo: A Sonic Journey"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1614268,
+          "type": "movie",
+          "title": "Echo"
+        },
+        {
+          "id": 1736942,
+          "type": "movie",
+          "title": "эхо"
+        },
+        {
+          "id": 1731635,
+          "type": "movie",
+          "title": "The Echo of the Last"
+        },
+        {
+          "id": 1301500,
+          "type": "movie",
+          "title": "Echo: A Sonic Journey"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Невеста",
+      "category": "cyrillic",
+      "expectedId": 1335064,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 10,
+      "oldTop": [
+        {
+          "id": 1335064,
+          "type": "movie",
+          "title": "Невеста"
+        },
+        {
+          "id": 457501,
+          "type": "movie",
+          "title": "The Bride"
+        },
+        {
+          "id": 1365355,
+          "type": "movie",
+          "title": "Wife to Be"
+        },
+        {
+          "id": 229,
+          "type": "movie",
+          "title": "Невеста Франкенштейна"
+        },
+        {
+          "id": 379170,
+          "type": "movie",
+          "title": "Шерлок: Безобразная Невеста"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1335064,
+          "type": "movie",
+          "title": "Невеста"
+        },
+        {
+          "id": 457501,
+          "type": "movie",
+          "title": "The Bride"
+        },
+        {
+          "id": 1365355,
+          "type": "movie",
+          "title": "Wife to Be"
+        },
+        {
+          "id": 229,
+          "type": "movie",
+          "title": "Невеста Франкенштейна"
+        },
+        {
+          "id": 379170,
+          "type": "movie",
+          "title": "Шерлок: Безобразная Невеста"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "철학자의 요리",
+      "category": "east_asian",
+      "expectedId": 314201,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [],
+      "newTop": [
+        {
+          "id": 314201,
+          "type": "tv",
+          "title": "철학자의 요리"
+        }
+      ],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "ときめきを止めるな！～私たち、超ときめき宣伝部です！～",
+      "category": "east_asian",
+      "expectedId": 224116,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [],
+      "newTop": [
+        {
+          "id": 224116,
+          "type": "tv",
+          "title": "ときめきを止めるな！～私たち、超ときめき宣伝部です！～"
+        }
+      ],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "别惹少帅夫人",
+      "category": "east_asian",
+      "expectedId": 275114,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 2,
+      "oldTop": [],
+      "newTop": [
+        {
+          "id": 302100,
+          "type": "tv",
+          "title": "别惹少帅夫人"
+        },
+        {
+          "id": 275114,
+          "type": "tv",
+          "title": "别惹少帅夫人"
+        }
+      ],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "穿成古代小姑我带全家致富",
+      "category": "east_asian",
+      "expectedId": 295668,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [],
+      "newTop": [
+        {
+          "id": 295668,
+          "type": "tv",
+          "title": "穿成古代小姑我带全家致富"
+        }
+      ],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "2024 드림 인 코리아 K-POP 경연대회",
+      "category": "east_asian",
+      "expectedId": 259548,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 2,
+      "oldTop": [
+        {
+          "id": 259548,
+          "type": "tv",
+          "title": "2024 드림 인 코리아 K-POP 경연대회"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 259548,
+          "type": "tv",
+          "title": "2024 드림 인 코리아 K-POP 경연대회"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "大国博弈：多边主义与全球治理",
+      "category": "east_asian",
+      "expectedId": 286595,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [],
+      "newTop": [
+        {
+          "id": 286595,
+          "type": "tv",
+          "title": "大国博弈：多边主义与全球治理"
+        }
+      ],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "谷遠山上有書院",
+      "category": "east_asian",
+      "expectedId": 219730,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [],
+      "newTop": [
+        {
+          "id": 219730,
+          "type": "tv",
+          "title": "谷遠山上有書院"
+        }
+      ],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "我才不要当太子妃呢",
+      "category": "east_asian",
+      "expectedId": 259591,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [],
+      "newTop": [
+        {
+          "id": 259591,
+          "type": "tv",
+          "title": "我才不要当太子妃呢"
+        }
+      ],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "我带你回家",
+      "category": "east_asian",
+      "expectedId": 275802,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [],
+      "newTop": [
+        {
+          "id": 275802,
+          "type": "tv",
+          "title": "我带你回家"
+        }
+      ],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "登峰造极",
+      "category": "east_asian",
+      "expectedId": 277178,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 2,
+      "oldTop": [],
+      "newTop": [
+        {
+          "id": 277178,
+          "type": "tv",
+          "title": "登峰造极"
+        },
+        {
+          "id": 303587,
+          "type": "tv",
+          "title": "重生后，我登峰造极"
+        }
+      ],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "يبان عادي",
+      "category": "other_script",
+      "expectedId": 331100,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 2,
+      "oldTop": [],
+      "newTop": [
+        {
+          "id": 331100,
+          "type": "tv",
+          "title": "يبان عادي"
+        }
+      ],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "فاصل ونواصل 2",
+      "category": "other_script",
+      "expectedId": 249615,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 2,
+      "oldTop": [
+        {
+          "id": 249615,
+          "type": "tv",
+          "title": "فاصل ونواصل 2"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 249615,
+          "type": "tv",
+          "title": "فاصل ونواصل 2"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "إيش طابخين يا دانية",
+      "category": "other_script",
+      "expectedId": 276533,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [],
+      "newTop": [
+        {
+          "id": 276533,
+          "type": "tv",
+          "title": "إيش طابخين يا دانية"
+        }
+      ],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "شكرا مليون",
+      "category": "other_script",
+      "expectedId": 249873,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 2,
+      "oldTop": [
+        {
+          "id": 321063,
+          "type": "tv",
+          "title": "Million Riyal Menu"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 249873,
+          "type": "tv",
+          "title": "شكرا مليون"
+        }
+      ],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "حكاياتجينجر بدون حدف",
+      "category": "other_script",
+      "expectedId": 306633,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 3,
+      "oldTop": [],
+      "newTop": [
+        {
+          "id": 306633,
+          "type": "tv",
+          "title": "حكاياتجينجر بدون حدف"
+        }
+      ],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "رمضان يجمعنا",
+      "category": "other_script",
+      "expectedId": 274813,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 7,
+      "oldTop": [
+        {
+          "id": 314989,
+          "type": "tv",
+          "title": "Hope Unites Us"
+        },
+        {
+          "id": 315483,
+          "type": "tv",
+          "title": "Menu Ramadan"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 274813,
+          "type": "tv",
+          "title": "رمضان يجمعنا"
+        }
+      ],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "هم دونوں",
+      "category": "other_script",
+      "expectedId": 260795,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [],
+      "newTop": [
+        {
+          "id": 260795,
+          "type": "tv",
+          "title": "هم دونوں"
+        }
+      ],
+      "changed": true,
+      "exactFirst": true
+    },
+    {
+      "query": "ذئاب الليل 3",
+      "category": "other_script",
+      "expectedId": 254259,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 3,
+      "oldTop": [
+        {
+          "id": 254259,
+          "type": "tv",
+          "title": "ذئاب الليل 3"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 254259,
+          "type": "tv",
+          "title": "ذئاب الليل 3"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Les mégots du désir",
+      "category": "diacritic",
+      "expectedId": 1526027,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 6,
+      "oldTop": [
+        {
+          "id": 1526027,
+          "type": "movie",
+          "title": "Les mégots du désir"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1526027,
+          "type": "movie",
+          "title": "Les mégots du désir"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Bashar, de la pharmacie au dabké",
+      "category": "diacritic",
+      "expectedId": 1297310,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 1297310,
+          "type": "movie",
+          "title": "Bashar, de la pharmacie au dabké"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1297310,
+          "type": "movie",
+          "title": "Bashar, de la pharmacie au dabké"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Marion ou la métamorphose",
+      "category": "diacritic",
+      "expectedId": 1308017,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 8,
+      "oldTop": [
+        {
+          "id": 1308017,
+          "type": "movie",
+          "title": "Marion ou la métamorphose"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1308017,
+          "type": "movie",
+          "title": "Marion ou la métamorphose"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Erlkönigin",
+      "category": "diacritic",
+      "expectedId": 1488015,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 4,
+      "oldTop": [
+        {
+          "id": 1488015,
+          "type": "movie",
+          "title": "Erlkönigin"
+        },
+        {
+          "id": 1289290,
+          "type": "movie",
+          "title": "Erlkönig"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1488015,
+          "type": "movie",
+          "title": "Erlkönigin"
+        },
+        {
+          "id": 1289290,
+          "type": "movie",
+          "title": "Erlkönig"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Espíritu de Navidad",
+      "category": "diacritic",
+      "expectedId": 307020,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 3,
+      "oldTop": [
+        {
+          "id": 307050,
+          "type": "tv",
+          "title": "Espíritu de Navidad"
+        },
+        {
+          "id": 307020,
+          "type": "tv",
+          "title": "Espíritu de Navidad"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 307050,
+          "type": "tv",
+          "title": "Espíritu de Navidad"
+        },
+        {
+          "id": 307020,
+          "type": "tv",
+          "title": "Espíritu de Navidad"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Mulheres Araucárias",
+      "category": "diacritic",
+      "expectedId": 1302685,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 10,
+      "oldTop": [
+        {
+          "id": 1302685,
+          "type": "movie",
+          "title": "Mulheres Araucárias"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1302685,
+          "type": "movie",
+          "title": "Mulheres Araucárias"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Pós-morte",
+      "category": "diacritic",
+      "expectedId": 1412593,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 1412593,
+          "type": "movie",
+          "title": "Pós-morte"
+        },
+        {
+          "id": 1566393,
+          "type": "movie",
+          "title": "Post Mortem"
+        },
+        {
+          "id": 1686084,
+          "type": "movie",
+          "title": "Post Mortem"
+        },
+        {
+          "id": 1601822,
+          "type": "movie",
+          "title": "Post Mortem"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1412593,
+          "type": "movie",
+          "title": "Pós-morte"
+        },
+        {
+          "id": 1566393,
+          "type": "movie",
+          "title": "Post Mortem"
+        },
+        {
+          "id": 1686084,
+          "type": "movie",
+          "title": "Post Mortem"
+        },
+        {
+          "id": 1601822,
+          "type": "movie",
+          "title": "Post Mortem"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Bientôt dans nos hôpitaux",
+      "category": "diacritic",
+      "expectedId": 279715,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 279715,
+          "type": "tv",
+          "title": "Bientôt dans nos hôpitaux"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 279715,
+          "type": "tv",
+          "title": "Bientôt dans nos hôpitaux"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "War Сorrespondents 3",
+      "category": "mixed_script",
+      "expectedId": 1644363,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 8,
+      "oldTop": [
+        {
+          "id": 1644363,
+          "type": "movie",
+          "title": "War Сorrespondents 3"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1644363,
+          "type": "movie",
+          "title": "War Сorrespondents 3"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Мамма MIA! 2",
+      "category": "mixed_script",
+      "expectedId": 458423,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 14,
+      "oldTop": [
+        {
+          "id": 458423,
+          "type": "movie",
+          "title": "Мамма MIA! 2"
+        },
+        {
+          "id": 11631,
+          "type": "movie",
+          "title": "Мамма MIA!"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 458423,
+          "type": "movie",
+          "title": "Мамма MIA! 2"
+        },
+        {
+          "id": 11631,
+          "type": "movie",
+          "title": "Мамма MIA!"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Top Cat и коты Беверли-Хиллз",
+      "category": "mixed_script",
+      "expectedId": 264364,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 4,
+      "oldTop": [
+        {
+          "id": 264364,
+          "type": "movie",
+          "title": "Top Cat и коты Беверли-Хиллз"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 264364,
+          "type": "movie",
+          "title": "Top Cat и коты Беверли-Хиллз"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Супер «мать её» Wумен",
+      "category": "mixed_script",
+      "expectedId": 1276369,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 1276369,
+          "type": "movie",
+          "title": "Супер «мать её» Wумен"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1276369,
+          "type": "movie",
+          "title": "Супер «мать её» Wумен"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Legend of the Witches 2026",
+      "category": "numbered",
+      "expectedId": 1645481,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 1645481,
+          "type": "movie",
+          "title": "Legend of the Witches 2026"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1645481,
+          "type": "movie",
+          "title": "Legend of the Witches 2026"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "AAA Alianzas Noviembre 2025 - Day 3",
+      "category": "numbered",
+      "expectedId": 1590140,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 7,
+      "oldTop": [
+        {
+          "id": 1590140,
+          "type": "movie",
+          "title": "AAA Alianzas Noviembre 2025 - Day 3"
+        },
+        {
+          "id": 1586078,
+          "type": "movie",
+          "title": "AAA Alianzas Noviembre 2025 - Day 2"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1590140,
+          "type": "movie",
+          "title": "AAA Alianzas Noviembre 2025 - Day 3"
+        },
+        {
+          "id": 1586078,
+          "type": "movie",
+          "title": "AAA Alianzas Noviembre 2025 - Day 2"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Stardom Dream Queendom 2025",
+      "category": "numbered",
+      "expectedId": 1553203,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 30,
+      "oldTop": [
+        {
+          "id": 1553203,
+          "type": "movie",
+          "title": "Stardom Dream Queendom 2025"
+        },
+        {
+          "id": 1482375,
+          "type": "movie",
+          "title": "Stardom Dream Queendom 2024"
+        },
+        {
+          "id": 1225163,
+          "type": "movie",
+          "title": "Stardom Dream Queendom 2023"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1553203,
+          "type": "movie",
+          "title": "Stardom Dream Queendom 2025"
+        },
+        {
+          "id": 1482375,
+          "type": "movie",
+          "title": "Stardom Dream Queendom 2024"
+        },
+        {
+          "id": 1225163,
+          "type": "movie",
+          "title": "Stardom Dream Queendom 2023"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "HIMEHINA LIVE 2024 Day2 「涙の薫りがする」",
+      "category": "numbered",
+      "expectedId": 1523576,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 6,
+      "oldTop": [
+        {
+          "id": 1523576,
+          "type": "movie",
+          "title": "HIMEHINA LIVE 2024 Day2 「涙の薫りがする」"
+        },
+        {
+          "id": 1523568,
+          "type": "movie",
+          "title": "HIMEHINA LIVE 2024 Day1 「涙の薫りがする」"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1523576,
+          "type": "movie",
+          "title": "HIMEHINA LIVE 2024 Day2 「涙の薫りがする」"
+        },
+        {
+          "id": 1523568,
+          "type": "movie",
+          "title": "HIMEHINA LIVE 2024 Day1 「涙の薫りがする」"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "giah42071",
+      "category": "numbered",
+      "expectedId": 281951,
+      "mediaType": "tv",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 281951,
+          "type": "tv",
+          "title": "giah42071"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 281951,
+          "type": "tv",
+          "title": "giah42071"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Moguai - Nature One 2025",
+      "category": "numbered",
+      "expectedId": 1542281,
+      "mediaType": "movie",
+      "exact": true,
+      "candidateCount": 17,
+      "oldTop": [
+        {
+          "id": 1542281,
+          "type": "movie",
+          "title": "Moguai - Nature One 2025"
+        },
+        {
+          "id": 1644500,
+          "type": "movie",
+          "title": "MOGUAI - NatureOne 2023"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 1542281,
+          "type": "movie",
+          "title": "Moguai - Nature One 2025"
+        },
+        {
+          "id": 1644500,
+          "type": "movie",
+          "title": "MOGUAI - NatureOne 2023"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Алексей Чадов",
+      "category": "person",
+      "expectedId": 101433,
+      "mediaType": "person",
+      "exact": true,
+      "candidateCount": 4,
+      "oldTop": [
+        {
+          "id": 101433,
+          "type": "person",
+          "title": "Алексей Чадов"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 101433,
+          "type": "person",
+          "title": "Алексей Чадов"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Жамель Деббуз",
+      "category": "person",
+      "expectedId": 2408,
+      "mediaType": "person",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 2408,
+          "type": "person",
+          "title": "Жамель Деббуз"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 2408,
+          "type": "person",
+          "title": "Жамель Деббуз"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Софа Цибирева",
+      "category": "person",
+      "expectedId": 4313609,
+      "mediaType": "person",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 4313609,
+          "type": "person",
+          "title": "Софа Цибирева"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 4313609,
+          "type": "person",
+          "title": "Софа Цибирева"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Шон Коннери",
+      "category": "person",
+      "expectedId": 738,
+      "mediaType": "person",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 738,
+          "type": "person",
+          "title": "Шон Коннери"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 738,
+          "type": "person",
+          "title": "Шон Коннери"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Ким Бейсингер",
+      "category": "person",
+      "expectedId": 326,
+      "mediaType": "person",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 326,
+          "type": "person",
+          "title": "Ким Бейсингер"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 326,
+          "type": "person",
+          "title": "Ким Бейсингер"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Мила Ершова",
+      "category": "person",
+      "expectedId": 2463299,
+      "mediaType": "person",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 2463299,
+          "type": "person",
+          "title": "Мила Ершова"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 2463299,
+          "type": "person",
+          "title": "Мила Ершова"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Александр Михайлов",
+      "category": "person",
+      "expectedId": 96516,
+      "mediaType": "person",
+      "exact": true,
+      "candidateCount": 3,
+      "oldTop": [
+        {
+          "id": 96516,
+          "type": "person",
+          "title": "Александр Михайлов"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 96516,
+          "type": "person",
+          "title": "Александр Михайлов"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Алексей Розин",
+      "category": "person",
+      "expectedId": 583284,
+      "mediaType": "person",
+      "exact": true,
+      "candidateCount": 4,
+      "oldTop": [
+        {
+          "id": 583284,
+          "type": "person",
+          "title": "Алексей Розин"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 583284,
+          "type": "person",
+          "title": "Алексей Розин"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Элла Битти",
+      "category": "person",
+      "expectedId": 4481381,
+      "mediaType": "person",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 4481381,
+          "type": "person",
+          "title": "Элла Битти"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 4481381,
+          "type": "person",
+          "title": "Элла Битти"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Том Уилкинсон",
+      "category": "person",
+      "expectedId": 207,
+      "mediaType": "person",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 207,
+          "type": "person",
+          "title": "Том Уилкинсон"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 207,
+          "type": "person",
+          "title": "Том Уилкинсон"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    },
+    {
+      "query": "Марк Руффало",
+      "category": "person",
+      "expectedId": 103,
+      "mediaType": "person",
+      "exact": true,
+      "candidateCount": 1,
+      "oldTop": [
+        {
+          "id": 103,
+          "type": "person",
+          "title": "Марк Руффало"
+        }
+      ],
+      "newTop": [
+        {
+          "id": 103,
+          "type": "person",
+          "title": "Марк Руффало"
+        }
+      ],
+      "changed": false,
+      "exactFirst": true
+    }
+  ]
+}

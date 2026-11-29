@@ -1,6 +1,15 @@
 function normalize(value) {
-  return String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
-    .toLocaleLowerCase('ru-RU').replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/gi, ' ').trim().replace(/\s+/g, ' ');
+  // Strip accents only from Latin/Cyrillic base letters. Marks in scripts such
+  // as Telugu are part of the word and must not turn a title into a number.
+  return String(value || '').normalize('NFKD')
+    .replace(/([\p{Script=Latin}\p{Script=Cyrillic}])\p{M}+/gu, '$1')
+    .normalize('NFC').toLocaleLowerCase('ru-RU')
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim().replace(/\s+/gu, ' ');
+}
+
+function literal(value) {
+  return String(value || '').normalize('NFC').toLocaleLowerCase('ru-RU')
+    .trim().replace(/\s+/gu, ' ');
 }
 
 const latinKeys = "qwertyuiop[]asdfghjkl;'zxcvbnm,.";
@@ -56,14 +65,17 @@ function editDistanceAtMostTwo(left, right) {
 
 function relevance(item, variants) {
   const names = [item.title, item.name, item.original_title, item.original_name, ...(item.also_known_as || [])]
-    .map(normalize).filter(Boolean);
+    .filter(Boolean).map(value => ({ normalized: normalize(value), literal: literal(value) }));
+  const needles = variants.map((value, index) => ({ normalized: normalize(value), literal: literal(value), index }));
   let best = 0;
-  for (const variant of variants.map(normalize)) for (const name of names) {
-    if (name === variant) best = Math.max(best, 1000);
-    else if (name.startsWith(variant)) best = Math.max(best, 700);
-    else if (name.includes(variant)) best = Math.max(best, 500);
+  for (const { normalized: variant, literal: exact, index } of needles) for (const name of names) {
+    if (!variant || !name.normalized) continue;
+    if (name.literal === exact) best = Math.max(best, index === 0 ? 1200 : 900);
+    else if (name.normalized === variant) best = Math.max(best, index === 0 ? 1000 : 850);
+    else if (name.normalized.startsWith(variant)) best = Math.max(best, index === 0 ? 700 : 650);
+    else if (name.normalized.includes(variant)) best = Math.max(best, index === 0 ? 500 : 450);
     else if (variant.length >= 4) {
-      const distance = editDistanceAtMostTwo(name, variant);
+      const distance = editDistanceAtMostTwo(name.normalized, variant);
       if (distance <= 2) best = Math.max(best, 300 - distance * 50);
     }
   }
