@@ -1,9 +1,22 @@
 const db = require('../db/database');
+const { queryVariants, relevance } = require('./searchRanking');
 
 const LOCAL_LIMIT = 30;
 const CANDIDATES_PER_FIELD = 100;
+const pendingSearches = new Map();
 
-async function searchCachedMetadata(query, type = 'multi', year = '') {
+function rankCandidateRows(rows, variants) {
+  const seen = new Set();
+  return rows.filter(row => {
+    const key = `${row.item.media_type}:${row.item.id}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).sort((a, b) => relevance(b.item, variants) - relevance(a.item, variants))
+    .slice(0, LOCAL_LIMIT);
+}
+
+async function loadCachedMetadata(query, type = 'multi', year = '') {
   const needle = String(query).trim();
   if (needle.length < 2) return [];
   const escaped = needle.replace(/[\\%_]/g, '\\$&');
@@ -62,10 +75,28 @@ async function searchCachedMetadata(query, type = 'multi', year = '') {
       AND ($3::text IS NULL OR mm.release_year::text = $3
         OR left(COALESCE(mm.data->>'release_date', mm.data->>'first_air_date', ''), 4) = $3)`;
   if (type !== 'person') tasks.push((async () => {
+    // Fetch normalized exact titles through migration 038's expression
+    // indexes before limiting the broader LIKE/trigram candidate pool.
+    const exactQuery = `
+      WITH candidate_ids AS MATERIALIZED (
+        (SELECT id FROM media_metadata WHERE ${typeFilter} AND ${yearFilter}
+          AND kinolike_search_title_key(title) = kinolike_search_title_key($1) LIMIT $4)
+        UNION ALL
+        (SELECT id FROM media_metadata WHERE ${typeFilter} AND ${yearFilter}
+          AND kinolike_search_title_key(data->>'original_title') = kinolike_search_title_key($1) LIMIT $4)
+        UNION ALL
+        (SELECT id FROM media_metadata WHERE ${typeFilter} AND ${yearFilter}
+          AND kinolike_search_title_key(data->>'original_name') = kinolike_search_title_key($1) LIMIT $4)
+      )
+      SELECT ${mediaColumns} FROM media_metadata mm
+      JOIN (SELECT DISTINCT id FROM candidate_ids) candidates ON candidates.id = mm.id
+      WHERE ${mediaFilters}`;
     // Prefix and literal substring matches are gathered with per-field limits
     // before the expensive similarity ranking. If fewer than five literal
     // candidates exist, the anchored trigram pass fills out sparse results.
-    const literal = await db.query(`
+    const [exact, literal] = await Promise.all([
+      db.query(exactQuery, [needle, type, year || null, LOCAL_LIMIT]),
+      db.query(`
     ${literalCandidates}
     SELECT ${mediaColumns}
     FROM media_metadata mm
@@ -75,8 +106,13 @@ async function searchCachedMetadata(query, type = 'multi', year = '') {
       similarity(lower(COALESCE(mm.data->>'original_title', '')), lower($1)),
       similarity(lower(COALESCE(mm.data->>'original_name', '')), lower($1))) DESC
     LIMIT $5`, [needle, type, year || null, `${escaped}%`, LOCAL_LIMIT,
-      CANDIDATES_PER_FIELD, ...(!shortQuery ? [contains] : [])]);
-    if (literal.rows.length >= 5 || shortQuery) return literal;
+      CANDIDATES_PER_FIELD, ...(!shortQuery ? [contains] : [])])]);
+    const variants = queryVariants(needle);
+    const combined = rankCandidateRows([...exact.rows, ...literal.rows], variants);
+    if (literal.rows.length >= 5 || shortQuery
+      || combined.filter(row => relevance(row.item, variants) >= 1000).length >= 5) {
+      return { rows: combined };
+    }
     const fuzzy = await db.query(`
     SELECT COALESCE(mm.data, '{}'::jsonb) || jsonb_build_object(
       'id', mm.tmdb_id, 'media_type', mm.media_type,
@@ -92,13 +128,7 @@ async function searchCachedMetadata(query, type = 'multi', year = '') {
       similarity(lower(COALESCE(mm.data->>'original_title', '')), lower($1)),
       similarity(lower(COALESCE(mm.data->>'original_name', '')), lower($1))) DESC
     LIMIT $5`, [needle, type, year || null, anchor, LOCAL_LIMIT]);
-    const seen = new Set();
-    return { rows: [...literal.rows, ...fuzzy.rows].filter(row => {
-      const key = `${row.item.media_type}:${row.item.id}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    }).slice(0, LOCAL_LIMIT) };
+    return { rows: rankCandidateRows([...combined, ...fuzzy.rows], variants) };
   })());
   if (!year && ['multi', 'person'].includes(type)) tasks.push(db.query(`
     SELECT jsonb_build_object('id', p.tmdb_id, 'media_type', 'person', 'name', p.name,
@@ -110,6 +140,20 @@ async function searchCachedMetadata(query, type = 'multi', year = '') {
     LIMIT $3`, [needle, contains, LOCAL_LIMIT]));
   const results = await Promise.all(tasks);
   return results.flatMap(result => result.rows.map(row => row.item)).filter(item => Number(item?.id) > 0);
+}
+
+function searchCachedMetadata(query, type = 'multi', year = '') {
+  // Cached metadata is public. Reuse only an unfinished identical lookup so
+  // concurrent requests do not repeat the same SQL work or retain stale data.
+  const key = JSON.stringify([String(query).trim(), type, String(year || '')]);
+  let pending = pendingSearches.get(key);
+  if (!pending) {
+    pending = loadCachedMetadata(query, type, year);
+    pendingSearches.set(key, pending);
+    const clear = () => { if (pendingSearches.get(key) === pending) pendingSearches.delete(key); };
+    pending.then(clear, clear);
+  }
+  return pending.then(items => items.map(item => ({ ...item })));
 }
 
 module.exports = { searchCachedMetadata, LOCAL_LIMIT };

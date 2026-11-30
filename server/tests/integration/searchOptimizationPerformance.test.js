@@ -85,9 +85,11 @@ async function run() {
         JSON.stringify({ summary, rounds }, null, 2) + '\n');
     }
     for (const entry of summary) {
+      assert(entry.p95 <= 500, `${entry.round} overall p95 ${entry.p95}ms`);
+      assert(entry.p99 <= 800, `${entry.round} overall p99 ${entry.p99}ms`);
+      assert(entry.max <= 1000, `${entry.round} maximum ${entry.max}ms`);
       assert(entry.ordinaryP95 <= 500, `${entry.round} ordinary p95 ${entry.ordinaryP95}ms`);
       assert(entry.fuzzyP95 <= 1000, `${entry.round} fuzzy p95 ${entry.fuzzyP95}ms`);
-      assert(entry.max <= 2000, `${entry.round} maximum ${entry.max}ms`);
     }
     const simultaneous = await Promise.all(Array.from({ length: 8 }, async () => {
       const started = performance.now();
@@ -95,7 +97,16 @@ async function run() {
       return Math.round(performance.now() - started);
     }));
     console.log(`parallel_8_p95=${percentile(simultaneous, .95)}ms`);
-    assert(Math.max(...simultaneous) <= 2000, 'parallel search exceeded 2 seconds');
+    assert(Math.max(...simultaneous) <= 1000, 'eight identical parallel searches exceeded 1 second');
+    const mixedQueries = ['The Kid Crow', 'Mambo', 'Cora', 'The End', 'Love',
+      '2012', 'Интерстелар', 'Мaтрица'];
+    const mixed = await Promise.all(mixedQueries.map(async query => {
+      const started = performance.now();
+      await searchCachedMetadata(query, 'multi');
+      return Math.round(performance.now() - started);
+    }));
+    console.log(`parallel_8_mixed_max=${Math.max(...mixed)}ms`);
+    assert(Math.max(...mixed) <= 1000, 'eight mixed parallel searches exceeded 1 second');
   } finally { await db.pool.end(); }
 }
 

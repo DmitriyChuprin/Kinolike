@@ -48,6 +48,12 @@ async function run() {
     const { rows } = await db.query('SELECT count(*)::int AS count FROM media_metadata');
     assert(rows[0].count >= 250_000, 'catalog is not production sized');
     assert(controls.length >= 100, 'at least 100 fixed controls required');
+    const keys = await db.query(`SELECT value, kinolike_search_title_key(value) AS key
+      FROM unnest($1::text[]) AS value`, [controls.map(control => control.query)]);
+    for (const row of keys.rows) {
+      assert.equal(row.key, current.normalize(row.value),
+        `${row.value}: indexed PostgreSQL key must agree with JavaScript ranking`);
+    }
     const comparison = [];
     for (const control of controls) {
       const { query, items } = await candidates(control);

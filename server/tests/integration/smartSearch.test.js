@@ -3,7 +3,7 @@ const { performance } = require('node:perf_hooks');
 const db = require('../../db/database');
 const { searchCachedMetadata } = require('../../services/localSearch');
 const { createCatalogService } = require('../../services/catalog');
-const { normalize } = require('../../services/searchRanking');
+const { normalize, rankResults, relevance, queryVariants } = require('../../services/searchRanking');
 
 const expected = {
   PGHOST: '127.0.0.1', PGPORT: '55432', PGDATABASE: 'kinolike_integration',
@@ -16,6 +16,7 @@ if (process.env.KINOLIKE_PG_INTEGRATION !== '1' || Object.entries(expected).some
 async function run() {
   const ids = [930001, 930002, 930005, 930006, 930007, 930008, 930010, 930011, 930012];
   const personIds = [930003, 930004, 930009];
+  const accentIds = Array.from({ length: 86 }, (_, index) => 931000 + index);
   try {
     await db.initSchema();
     await db.query(`INSERT INTO media_metadata(tmdb_id,media_type,title,release_year,data) VALUES
@@ -54,10 +55,52 @@ async function run() {
     assert.deepEqual((await searchCachedMetadata('Гай Ричи', 'person')).map(item => [item.id, item.known_for_department]), [[personIds[0], 'Directing']]);
     assert((await searchCachedMetadata('東京の映画', 'movie')).some(item => item.id === ids[7]), 'PostgreSQL retains CJK letters in local candidates');
     assert((await searchCachedMetadata('Café', 'movie')).some(item => item.id === ids[8]), 'PostgreSQL retains diacritics in local candidates');
+    // More than LOCAL_LIMIT literal matches must not hide accent-folded exact
+    // titles from the final JavaScript ranker.
+    const accentTitles = ['Cafe', 'CAFE', 'Café ?', '1984',
+      ...Array.from({ length: 40 }, (_, index) => `Cafe ${String(index).padStart(2, '0')}`),
+      'Resume', 'Résumé',
+      ...Array.from({ length: 40 }, (_, index) => `Resume ${String(index).padStart(2, '0')}`)];
+    await db.query(`INSERT INTO media_metadata(tmdb_id,media_type,title,release_year,data)
+      SELECT id,'movie',title,2023,jsonb_build_object('id',id,'title',title,'release_date','2023-01-01')
+      FROM unnest($1::int[],$2::text[]) AS fixture(id,title)`, [accentIds, accentTitles]);
+    for (const [query, expected] of [
+      ['Café', [ids[8], accentIds[2], accentIds[0], accentIds[1]]],
+      ['Cafe', [accentIds[0], accentIds[1], ids[8], accentIds[2]]],
+      ['CAFE', [accentIds[0], accentIds[1], ids[8], accentIds[2]]],
+      ['Café ?', [accentIds[2], ids[8], accentIds[0], accentIds[1]]],
+      ['Resume', [accentIds[44], accentIds[45]]],
+      ['Résumé', [accentIds[45], accentIds[44]]],
+    ]) {
+      const candidates = await searchCachedMetadata(query, 'movie');
+      const ranked = rankResults(candidates, query);
+      assert(relevance(ranked[0], queryVariants(query)) === 1200,
+        `${query}: literal title first`);
+      assert.deepEqual(new Set(ranked.slice(0, expected.length).map(item => item.id)), new Set(expected),
+        `${query}: accent-folded exact matches survive a saturated literal limit`);
+      assert(ranked.slice(0, expected.length).every(item => relevance(item, queryVariants(query)) >= 1000),
+        `${query}: no prefix with score 700 displaces an exact match`);
+    }
+    assert.equal(rankResults(await searchCachedMetadata('1984', 'movie'), '1984')[0]?.id, accentIds[3]);
+    const originalQuery = db.query;
+    let sqlCalls = 0;
+    db.query = (...args) => { sqlCalls += 1; return originalQuery(...args); };
+    try {
+      const simultaneous = await Promise.all(Array.from({ length: 8 }, () => searchCachedMetadata('Cafe', 'movie')));
+      assert(simultaneous.every(items => items.some(item => item.id === ids[8])));
+      assert.equal(sqlCalls, 2, 'identical concurrent local searches share their two SQL queries');
+      await searchCachedMetadata('Cafe', 'movie');
+      assert.equal(sqlCalls, 4, 'completed lookup is not retained as a stale cache');
+    } finally { db.query = originalQuery; }
     const unicode = await db.query("SELECT lower($1::text) AS telugu, lower($2::text) AS cjk",
       ['బెదురులంక 2012', '東京の映画']);
     assert.equal(normalize(unicode.rows[0].telugu), 'బెదురులంక 2012', 'SQL and JS both retain Telugu letters');
     assert.equal(normalize(unicode.rows[0].cjk), '東京の映画', 'SQL and JS both retain CJK letters');
+    for (const sample of ['Café', 'Cafe', 'CAFE', 'Café ?', 'Résumé', 'Resume',
+      'Ångström', '東京の映画', 'బెదురులంక 2012', 'Мaтрица', '2012', '1917', '1984']) {
+      const key = await db.query('SELECT kinolike_search_title_key($1::text) AS value', [sample]);
+      assert.equal(key.rows[0].value, normalize(sample), `${sample}: PostgreSQL and JavaScript normalization agree`);
+    }
     assert.deepEqual((await searchCachedMetadata('Киану Ривс', 'person')).map(item => [item.id, item.known_for_department]), [[personIds[1], 'Acting']]);
     assert.deepEqual(await searchCachedMetadata('Интерстелар', 'movie', '2020'), [], 'year is a hard filter');
     const offline = createCatalogService(async () => { throw new Error('TMDB offline'); }, { searchLocal: searchCachedMetadata });
@@ -82,6 +125,7 @@ async function run() {
     console.log(`Smart search PostgreSQL: typo, partial, original title, actor, director and year OK; local p50=${timings[9].toFixed(1)}ms p95=${timings[18].toFixed(1)}ms`);
   } finally {
     await db.query('DELETE FROM media_metadata WHERE tmdb_id = ANY($1::int[])', [ids]);
+    await db.query('DELETE FROM media_metadata WHERE tmdb_id = ANY($1::int[])', [accentIds]);
     await db.query('DELETE FROM people WHERE tmdb_id = ANY($1::int[])', [personIds]);
     await db.pool.end();
   }
