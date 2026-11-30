@@ -122,7 +122,8 @@
   },
   {
     "query": "Мaтрица",
-    "category": "mixed_script"
+    "category": "mixed_script",
+    "expectedId": 603
   },
   {
     "query": "Substitute for Love",

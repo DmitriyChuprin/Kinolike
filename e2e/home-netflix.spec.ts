@@ -14,7 +14,7 @@ function artwork(name: string) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700"><defs><linearGradient id="sky" x2="1" y2="1"><stop stop-color="${palette[0]}"/><stop offset=".55" stop-color="${palette[1]}"/><stop offset="1" stop-color="${palette[2]}"/></linearGradient><radialGradient id="glow"><stop stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="1200" height="700" fill="url(#sky)"/><circle cx="850" cy="220" r="270" fill="url(#glow)"/><path d="M0 520 Q180 430 360 520 T720 500 T1200 490 V700 H0" fill="#11171d" opacity=".55"/><path d="M0 620 Q230 510 470 620 T960 560 T1200 610 V700 H0" fill="#0a0e13" opacity=".6"/><circle cx="775" cy="415" r="52" fill="#0c1118" opacity=".65"/><path d="M715 700 Q720 470 775 465 Q850 475 865 700" fill="#0c1118" opacity=".65"/></svg>`;
 }
 
-async function mockHome(page: Page, options: { empty?: boolean; fail?: boolean; coreFail?: boolean; featuredDelayMs?: number; continueItem?: boolean; newEpisodes?: boolean; streamUnavailable?: boolean; forYou?: boolean; recommendationsFail?: boolean; heroItems?: Record<string, unknown>[] } = {}) {
+async function mockHome(page: Page, options: { empty?: boolean; fail?: boolean; coreFail?: boolean; continueItem?: boolean; newEpisodes?: boolean; streamUnavailable?: boolean; forYou?: boolean; recommendationsFail?: boolean; heroItems?: Record<string, unknown>[] } = {}) {
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url());
     const path = url.pathname;
@@ -22,7 +22,6 @@ async function mockHome(page: Page, options: { empty?: boolean; fail?: boolean; 
     if (path === '/api/tmdb/image') return route.fulfill({ contentType: 'image/svg+xml', body: artwork(url.searchParams.get('path') || '') });
     if (path === '/api/auth/me') return response({ user });
     if (path === '/api/home/featured') {
-      if (options.featuredDelayMs) await new Promise(resolve => setTimeout(resolve, options.featuredDelayMs));
       return response({ results: options.empty || options.fail ? [] : options.heroItems || movies.slice(0, 1), viewerId: user.id });
     }
     if (path === '/api/home/new-episodes') return response({ items: options.newEpisodes ? [
@@ -210,12 +209,23 @@ test('authentication failure keeps the guest boundary when the banner is unavail
 });
 
 test('slow featured request leaves independently loaded content usable', async ({ page }) => {
-  await mockHome(page, { coreFail: true, featuredDelayMs: 1800, continueItem: true, newEpisodes: true, forYou: true });
+  await mockHome(page, { coreFail: true, continueItem: true, newEpisodes: true, forYou: true });
+  let requestStarted = () => {};
+  let releaseFeatured = () => {};
+  const started = new Promise<void>(resolve => { requestStarted = resolve; });
+  const pending = new Promise<void>(resolve => { releaseFeatured = resolve; });
+  await page.route('**/api/home/featured', async route => {
+    requestStarted();
+    await pending;
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ results: [movies[0]], viewerId: user.id }) });
+  });
   await page.goto('/');
+  await started;
   await expect(page.getByRole('heading', { name: 'Продолжить просмотр' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Новые серии' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Для вас', exact: true })).toBeVisible();
   await expect(page.locator('.hero-carousel')).toHaveCount(0);
+  releaseFeatured();
   await expect(page.getByRole('heading', { name: 'Интерстеллар', level: 1 })).toBeVisible();
 });
 

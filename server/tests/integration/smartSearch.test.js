@@ -48,6 +48,8 @@ async function run() {
     assert.deepEqual((await searchCachedMetadata('Ин', 'movie')).map(item => item.id), [ids[0]], 'two-character prefix uses the local catalog');
     assert.deepEqual((await searchCachedMetadata('Иг', 'tv')).map(item => item.id), [ids[1]], 'short TV suggestions retain the content type');
     assert.deepEqual((await searchCachedMetadata('Ма', 'movie', '1999')).map(item => item.id), [ids[2]], 'short prefix respects the year');
+    assert.deepEqual((await searchCachedMetadata('Мaтрица', 'movie')).map(item => item.id), [ids[2]],
+      'mixed-script typo retains the Cyrillic title in the anchored fuzzy pass');
     assert.deepEqual((await searchCachedMetadata('Interstellar')).map(item => item.id), [ids[0]], 'original title is indexed');
     assert.deepEqual((await searchCachedMetadata('Гай Ричи', 'person')).map(item => [item.id, item.known_for_department]), [[personIds[0], 'Directing']]);
     assert((await searchCachedMetadata('東京の映画', 'movie')).some(item => item.id === ids[7]), 'PostgreSQL retains CJK letters in local candidates');

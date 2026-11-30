@@ -10,13 +10,13 @@ const title = (owner: string) => `PRIVATE ${owner}`;
 const movie = (owner: string) => ({ id: owner === 'A' ? 101 : owner === 'B' ? 102 : owner === 'C' ? 103 : 104,
   title: title(owner), release_date: '2026-11-20', backdrop_path: `/${owner}.jpg`, poster_path: `/${owner}.jpg` });
 
-async function fixture(page: Page, initial: Viewer, options: { delayedFirstOwner?: string; slowAuthMs?: number; rejectRecommendation?: boolean; wrongFirstOwner?: boolean; delayedPersonal?: boolean; delayedProfile?: boolean; rejectProfile?: boolean; failLogout?: boolean } = {}) {
+async function fixture(page: Page, initial: Viewer, options: { delayedFirstOwner?: string; holdFirstOwner?: boolean; slowAuthMs?: number; rejectRecommendation?: boolean; wrongFirstOwner?: boolean; delayedPersonal?: boolean; delayedProfile?: boolean; rejectProfile?: boolean; failLogout?: boolean } = {}) {
   let viewer = initial;
   let featuredRequests = 0;
   const initialId = initial?.id ?? null;
   if (options.delayedFirstOwner) {
     // This synthetic fetch ignores AbortSignal to prove the response guard works on its own.
-    await page.addInitScript(({ owner, viewerId }) => {
+    await page.addInitScript(({ owner, viewerId, hold }) => {
       const original = window.fetch.bind(window);
       let first = true;
       window.fetch = (input, init) => {
@@ -26,13 +26,17 @@ async function fixture(page: Page, initial: Viewer, options: { delayedFirstOwner
             const state = window as typeof window & { __featuredAborts?: number };
             state.__featuredAborts = (state.__featuredAborts || 0) + 1;
           });
-          return new Promise<Response>(resolve => setTimeout(() => resolve(new Response(JSON.stringify({
-            results: [{ id: owner === 'A' ? 101 : 104, title: `PRIVATE ${owner}`, release_date: '2026-11-20', backdrop_path: `/${owner}.jpg` }], viewerId,
-          }), { status: 200, headers: { 'Content-Type': 'application/json' } })), 1400));
+          return new Promise<Response>(resolve => {
+            const release = () => resolve(new Response(JSON.stringify({
+              results: [{ id: owner === 'A' ? 101 : 104, title: `PRIVATE ${owner}`, release_date: '2026-11-20', backdrop_path: `/${owner}.jpg` }], viewerId,
+            }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+            if (hold) (window as typeof window & { __releaseFeatured?: () => void }).__releaseFeatured = release;
+            else setTimeout(release, 1400);
+          });
         }
         return original(input, init);
       };
-    }, { owner: options.delayedFirstOwner, viewerId: initialId });
+    }, { owner: options.delayedFirstOwner, viewerId: initialId, hold: options.holdFirstOwner });
   }
   if (initial) await page.addInitScript(() => localStorage.setItem('authToken', 'fixture-token'));
   await page.addInitScript(() => {
@@ -121,14 +125,15 @@ async function noLeak(page: Page) {
 
 test('A logout discards a delayed personalized preload even when abort is ignored', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await fixture(page, users.a, { delayedFirstOwner: 'A' });
+  await fixture(page, users.a, { delayedFirstOwner: 'A', holdFirstOwner: true });
   await page.goto('/');
   await expect(page.locator('.profile-name')).toHaveText('User A');
+  await expect.poll(() => page.evaluate(() => Boolean((window as typeof window & { __releaseFeatured?: () => void }).__releaseFeatured))).toBe(true);
   await logout(page);
-  await page.waitForTimeout(1700);
+  expect(await page.evaluate(() => (window as typeof window & { __featuredAborts?: number }).__featuredAborts || 0)).toBe(1);
+  await page.evaluate(() => (window as typeof window & { __releaseFeatured?: () => void }).__releaseFeatured?.());
   await expect(page.getByRole('heading', { name: title('GUEST') })).toBeVisible();
   await expect(page.getByText(title('A'))).toHaveCount(0);
-  expect(await page.evaluate(() => (window as typeof window & { __featuredAborts?: number }).__featuredAborts || 0)).toBe(1);
   await noLeak(page);
 });
 
