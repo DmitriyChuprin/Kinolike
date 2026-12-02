@@ -26,6 +26,7 @@ function percentile(values, fraction) {
 
 async function run() {
   const id = 939999;
+  const partialId = 939998;
   const keys = new Map();
   let server;
   let upstreamCalls = 0;
@@ -89,6 +90,20 @@ async function run() {
     assert(degraded.results.some(item => item.id === id));
     assert(degradedMs < 1000, `local HTTP result waited ${Math.round(degradedMs)}ms for TMDB`);
     console.log(`Search HTTP API with slow/unavailable TMDB: ${Math.round(degradedMs)}ms, local result returned`);
+
+    // A partial local hit must not cut off a later literal TMDB title. This
+    // reproduced the production failure for "2012" at the former 400ms limit.
+    await db.query('INSERT INTO media_metadata(tmdb_id,media_type,title,release_year,data) VALUES($1,$2,$3,$4,$5)',
+      [partialId, 'movie', 'Canap 2012', 2012, JSON.stringify({ id: partialId, title: 'Canap 2012', release_date: '2012-01-01' })]);
+    tmdb.__test.setTransport(async () => {
+      await new Promise(resolve => setTimeout(resolve, 800));
+      return { results: [{ id: 14161, title: '2012', release_date: '2009-11-13' }], total_pages: 1, total_results: 1 };
+    });
+    const hybridResponse = await fetch(`http://127.0.0.1:${server.address().port}/api/tmdb/search?query=2012&type=movie`);
+    const hybrid = await hybridResponse.json();
+    assert.equal(hybridResponse.status, 200);
+    assert.equal(hybrid.results[0]?.id, 14161, 'later remote exact title must outrank partial local results');
+    assert.equal(new Set(hybrid.results.map(item => item.id)).size, hybrid.results.length);
   } finally {
     tmdb.__test.setTransport(null);
     if (server) await new Promise(resolve => server.close(resolve));
@@ -96,6 +111,7 @@ async function run() {
       await db.query('DELETE FROM tmdb_cache WHERE endpoint=$1 AND params_hash=$2', [endpoint, paramsHash]);
     }
     await db.query('DELETE FROM media_metadata WHERE tmdb_id=$1', [id]);
+    await db.query('DELETE FROM media_metadata WHERE tmdb_id=$1', [partialId]);
     await db.pool.end();
   }
 }

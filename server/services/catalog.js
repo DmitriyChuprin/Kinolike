@@ -3,6 +3,10 @@
 const MAX_SEARCH_PAGES = 50;
 const PAGE_SIZE = 20;
 const LOCAL_RESULT_REMOTE_WAIT_MS = 400;
+// Partial local matches cannot prove that TMDB has no exact title. Give that
+// one upstream request a bounded chance to contribute before ranking results.
+const PARTIAL_RESULT_REMOTE_WAIT_MS = 3_250;
+const LITERAL_EXACT_RELEVANCE = 1_200;
 const { queryVariants, titleAndYear, rankResults, relevance } = require('./searchRanking');
 
 function badRequest(message, status = 400) {
@@ -38,17 +42,19 @@ function createCatalogService(tmdbRequest, { searchLocal = null } = {}) {
     };
     const queryWithLocalDeadline = async (value, releaseYear, localResults) => {
       if (!localResults.length) return queryTmdb(value, releaseYear);
+      const waitMs = localResults.some(item => relevance(item, [value]) >= LITERAL_EXACT_RELEVANCE)
+        ? LOCAL_RESULT_REMOTE_WAIT_MS : PARTIAL_RESULT_REMOTE_WAIT_MS;
       const controller = new AbortController();
       let timer;
       try {
         return await Promise.race([
           queryTmdb(value, releaseYear, { signal: controller.signal, maxRetries: 0,
-            timeoutMs: LOCAL_RESULT_REMOTE_WAIT_MS }),
+            timeoutMs: waitMs }),
           new Promise(resolve => {
             timer = setTimeout(() => {
               controller.abort();
               resolve({ successful: [], error: new Error('TMDB search deadline exceeded') });
-            }, LOCAL_RESULT_REMOTE_WAIT_MS);
+            }, waitMs);
           }),
         ]);
       } finally {

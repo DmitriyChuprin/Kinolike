@@ -81,8 +81,8 @@ async function run() {
     throw new Error('TMDB offline');
   }, { searchLocal: async () => [{ id: 50, media_type: 'tv', name: 'Локальный сериал' }] });
   const slowStarted = Date.now();
-  assert.equal((await slowRemote.search({ query: 'локальный' })).results[0].id, 50);
-  assert(Date.now() - slowStarted < 1000, 'local results must not wait for TMDB timeout');
+  assert.equal((await slowRemote.search({ query: 'Локальный сериал' })).results[0].id, 50);
+  assert(Date.now() - slowStarted < 1000, 'local literal exact result must not wait for TMDB timeout');
   await assert.rejects(createCatalogService(async () => { throw new Error('TMDB offline'); }).search({ query: 'unknown' }), /TMDB offline/);
 
   const matrix = { id: 603, media_type: 'movie', title: 'Матрица', original_title: 'The Matrix', release_date: '1999-03-31' };
