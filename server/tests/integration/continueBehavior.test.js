@@ -118,6 +118,12 @@ async function run() {
     phantom.lookup = originalPhantom;
     videohub.lookup = originalVideohub;
     await new Promise(resolve => server.close(resolve));
+    // This test deliberately applies 035 outside the migration journal to
+    // inspect legacy rows. Do not leave that partial migration for the next
+    // integration test's initSchema() to apply a second time.
+    await db.query('DROP SCHEMA public CASCADE');
+    await db.query('CREATE SCHEMA public');
+    await db.query('GRANT ALL ON SCHEMA public TO kinolike_test');
     await db.pool.end();
   }
 }

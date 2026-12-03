@@ -193,12 +193,25 @@ test('online stream error offers retry of the same provider', async ({ page }) =
 });
 
 test('Jellyfin PlaybackInfo error retries the same item and saved position', async ({ page }) => {
+  // JellyfinPlayer is loaded only after Watch is pressed. Keep the chunk in
+  // flight longer than the ordinary assertion timeout to cover that boundary.
+  let playerChunkRequests = 0;
+  await page.route(/\/assets\/JellyfinPlayer-[^/]+\.js(?:\?.*)?$/, async route => {
+    playerChunkRequests += 1;
+    await new Promise(resolve => setTimeout(resolve, 6_000));
+    await route.continue();
+  });
   const requests = await mockTitle(page, { playable: true, jellyfinPlaybackError: true });
   await page.goto('/movie/550');
   const jellyfin = page.locator('.jellyfin-availability').filter({ hasText: 'JELLYFIN' });
   await jellyfin.getByRole('button', { name: 'Проверить в Jellyfin' }).click();
   await expect(jellyfin.getByText('Фильм найден')).toBeVisible();
   await jellyfin.getByRole('button', { name: 'Смотреть', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Загружаем плеер' })).toBeVisible();
+  await expect.poll(() => playerChunkRequests).toBe(1);
+  // The explicit six-second network delay proves that this asynchronous
+  // loading phase cannot be judged by the default five-second alert timeout.
+  await expect(page.getByRole('status').filter({ hasText: 'Загружаем плеер' })).toBeHidden({ timeout: 12_000 });
   await expect(page.getByRole('alert').filter({ hasText: 'Не удалось начать воспроизведение' })).toBeVisible();
   await page.getByRole('button', { name: 'Повторить' }).click();
   await expect.poll(() => requests.filter(item => item.path === '/api/streaming/jellyfin/playback/movie-550').length).toBe(2);

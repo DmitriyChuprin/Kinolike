@@ -12,10 +12,22 @@ const rateLimit = require('../../services/kinoapiRateLimit');
 const { runPass, JOB_KEY } = require('../../services/kinoapiBackfill');
 const enrichment = require('../../services/kinoapiEnrichment');
 const fixture = name => JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/kinoapi-live', `${name}.json`))).body;
-const movies = [135, 419, 550, 293166, 446858, 774817, 966341, 1090869, 1284186, 1624675];
-const series = [1399, 24428, 61507, 328311, 328317, 329369, 330772, 330773, 330774, 331942];
+const movies = [135, 419, 550, 293166, 446858, 774817, 966341, 1090869, 1284186, 1624675].map(id => id + 9_000_000);
+const series = [1399, 24428, 61507, 328311, 328317, 329369, 330772, 330773, 330774, 331942].map(id => id + 9_000_000);
+const fixtureIds = [...movies, ...series];
+// runPass scans the whole catalog in production. Scope only this test's
+// candidate query so rows left by another integration test cannot enter its job.
+const fixtureDatabase = {
+  query(sql, params) {
+    assert.match(sql, /SELECT id, tmdb_id, media_type, data FROM media_metadata/);
+    return db.query(`SELECT id, tmdb_id, media_type, data FROM media_metadata
+      WHERE id > $1 AND media_type IN ('movie', 'tv') AND tmdb_id = ANY($3::int[])
+      ORDER BY id LIMIT $2`, [...params, fixtureIds]);
+  },
+};
 
 async function main() {
+  await db.initSchema();
   const database = (await db.query('SELECT current_database() AS name')).rows[0].name;
   assert.equal(database, 'kinolike_integration');
   await db.query('DELETE FROM kinoapi_cache WHERE cache_key = $1', [JOB_KEY]);
@@ -48,17 +60,17 @@ async function main() {
       calls.push(Date.now());
       creditCalls += 1;
       if (creditCalls === 4) stop = true;
-      return fixture(id === 419 ? 'movie-director-credits' : type === 'movie' ? 'movie-credits' : 'tv-credits');
+      return fixture(id === 9_000_419 ? 'movie-director-credits' : type === 'movie' ? 'movie-credits' : 'tv-credits');
     },
   };
 
-  const first = await runPass({ maxItems: 20, batchSize: 5, rescan: true, client, shouldStop: () => stop });
+  const first = await runPass({ maxItems: 20, batchSize: 5, rescan: true, client, database: fixtureDatabase, shouldStop: () => stop });
   assert.equal(first.status, 'paused');
   assert.equal(first.processed, 4);
   stop = false;
-  const second = await runPass({ maxItems: 20, batchSize: 5, client });
+  const second = await runPass({ maxItems: 20, batchSize: 5, client, database: fixtureDatabase });
   assert.equal(second.processed, 20);
-  const completed = await runPass({ maxItems: 1, client });
+  const completed = await runPass({ maxItems: 1, client, database: fixtureDatabase });
   assert.equal(completed.status, 'complete');
   assert.equal(creditCalls, 20);
   assert.ok(calls.every((time, index) => index === 0 || time - calls[index - 1] >= 400), 'background requests were spaced');
@@ -76,12 +88,12 @@ async function main() {
     assert.equal(merged.credits.cast.filter(actor => actor.id === 900002).length, 1);
     assert.equal(new Set(merged.credits.cast.map(actor => actor.id)).size, merged.credits.cast.length);
     assert.equal(merged.credits.crew[0].name, 'TMDB director');
-    assert.equal(merged.credits.crew.length, row.tmdb_id === 419 ? 2 : 1);
+    assert.equal(merged.credits.crew.length, row.tmdb_id === 9_000_419 ? 2 : 1);
     if (row.tmdb_id % 2) assert.equal(merged.overview, 'Existing TMDB overview');
     else assert.equal(merged.overview, '[redacted]');
   }
 
-  const repeat = await runPass({ maxItems: 20, batchSize: 10, rescan: true, client, sleepFn: async () => {} });
+  const repeat = await runPass({ maxItems: 20, batchSize: 10, rescan: true, client, database: fixtureDatabase, sleepFn: async () => {} });
   assert.equal(repeat.processed, 20);
   assert.equal(repeat.updated, 0, 'repeated enrichment must not rewrite identical snapshots');
   const waits = await Promise.all(Array.from({ length: 6 }, () => rateLimit.reserveSlot()));
@@ -93,4 +105,8 @@ async function main() {
     creditCalls, minReservationSpanMs: Math.round(sorted[5] - sorted[0]) }));
 }
 
-main().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => db.pool.end());
+main().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
+  await db.query('DELETE FROM kinoapi_cache WHERE cache_key = $1', [JOB_KEY]).catch(() => {});
+  await db.query('DELETE FROM media_metadata WHERE tmdb_id = ANY($1::int[])', [fixtureIds]).catch(() => {});
+  await db.pool.end();
+});
