@@ -293,7 +293,6 @@ test('iPhone portrait fullscreen rotates the inline player and keeps episode con
     const dialog = page.getByRole('dialog', { name: /Онлайн-просмотр/ });
     const video = dialog.locator('video');
     await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).readyState)).toBeGreaterThan(0);
-    await page.screenshot({ path: 'docs/screenshots/player-iphone-portrait-before.png', animations: 'disabled' });
 
     await expect(dialog.locator('.art-bottom').getByRole('button', { name: 'Полный экран' })).toBeVisible();
     await dialog.getByRole('button', { name: 'Полный экран' }).tap();
@@ -314,11 +313,9 @@ test('iPhone portrait fullscreen rotates the inline player and keeps episode con
     await expect.poll(() => dialog.locator('video track[srclang="en"]').evaluate(track => (track as HTMLTrackElement).track.mode)).toBe('showing');
     await dialog.getByRole('button', { name: 'Закрыть меню' }).tap();
     expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
-    await page.screenshot({ path: 'docs/screenshots/player-iphone-landscape-css.png', animations: 'disabled' });
 
     await dialog.getByRole('button', { name: 'Серии' }).tap();
     await expect(dialog.getByRole('complementary', { name: 'Выбор серии' })).toBeVisible();
-    await page.screenshot({ path: 'docs/screenshots/player-iphone-landscape-episodes.png', animations: 'disabled' });
     await dialog.getByRole('button', { name: /Серия 2.*Эпизод 2/ }).tap();
     await expect.poll(() => requests.filter(item => item.path === '/api/streaming/phantom/playback').at(-1)?.body).toMatchObject({ season: 1, episode: 2 });
     await expect(dialog.getByText(/Сезон 1, серия 2/)).toBeVisible();
@@ -328,14 +325,12 @@ test('iPhone portrait fullscreen rotates the inline player and keeps episode con
     await page.setViewportSize({ width: 844, height: 390 });
     await expect(dialog).toHaveClass(/player-ios-landscape/);
     await expect(dialog).not.toHaveClass(/player-ios-rotated/);
-    await page.screenshot({ path: 'docs/screenshots/player-iphone-landscape-native.png', animations: 'disabled' });
     await page.setViewportSize({ width: 390, height: 664 });
     await expect(dialog).toHaveClass(/player-ios-rotated/);
     await dialog.getByRole('button', { name: 'Выйти из полноэкранного режима' }).tap();
     await expect(dialog).not.toHaveClass(/player-ios-landscape/);
     expect(await dialog.evaluate(element => getComputedStyle(element).transform)).toBe('none');
     await expect(video).toBeVisible();
-    await page.screenshot({ path: 'docs/screenshots/player-iphone-portrait-restored.png', animations: 'disabled' });
   } finally { await context.close(); }
 });
 

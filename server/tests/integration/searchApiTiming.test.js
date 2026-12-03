@@ -88,7 +88,7 @@ async function run() {
     const degradedMs = performance.now() - started;
     assert.equal(degradedResponse.status, 200, 'local search survives a slow, failing TMDB');
     assert(degraded.results.some(item => item.id === id));
-    assert(degradedMs < 1000, `local HTTP result waited ${Math.round(degradedMs)}ms for TMDB`);
+    assert(degradedMs < 3250, `local HTTP result exceeded the bounded TMDB wait: ${Math.round(degradedMs)}ms`);
     console.log(`Search HTTP API with slow/unavailable TMDB: ${Math.round(degradedMs)}ms, local result returned`);
 
     // A partial local hit must not cut off a later literal TMDB title. This

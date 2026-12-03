@@ -101,6 +101,18 @@ async function run() {
       const key = await db.query('SELECT kinolike_search_title_key($1::text) AS value', [sample]);
       assert.equal(key.rows[0].value, normalize(sample), `${sample}: PostgreSQL and JavaScript normalization agree`);
     }
+    const isolatedPath = await db.connect();
+    try {
+      await isolatedPath.query('BEGIN');
+      await isolatedPath.query("SET LOCAL search_path = ''");
+      const key = await isolatedPath.query("SELECT public.kinolike_search_title_key('Café') AS value");
+      assert.equal(key.rows[0].value, 'cafe', 'normalization must work with pg_restore search_path');
+      await isolatedPath.query('ROLLBACK');
+    } finally { isolatedPath.release(); }
+    const indexes = await db.query(`SELECT indexrelid::regclass::text AS name, indisvalid, indisready
+      FROM pg_index WHERE indexrelid::regclass::text LIKE 'idx_media_metadata_%_normalized_exact'`);
+    assert.equal(indexes.rowCount, 3, 'all normalized exact indexes must exist');
+    assert(indexes.rows.every(index => index.indisvalid && index.indisready), 'normalized exact indexes must be usable');
     assert.deepEqual((await searchCachedMetadata('Киану Ривс', 'person')).map(item => [item.id, item.known_for_department]), [[personIds[1], 'Acting']]);
     assert.deepEqual(await searchCachedMetadata('Интерстелар', 'movie', '2020'), [], 'year is a hard filter');
     const offline = createCatalogService(async () => { throw new Error('TMDB offline'); }, { searchLocal: searchCachedMetadata });

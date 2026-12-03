@@ -2,11 +2,9 @@
 // set before sorting, then paginate it. Never return a silently truncated set.
 const MAX_SEARCH_PAGES = 50;
 const PAGE_SIZE = 20;
-const LOCAL_RESULT_REMOTE_WAIT_MS = 400;
-// Partial local matches cannot prove that TMDB has no exact title. Give that
-// one upstream request a bounded chance to contribute before ranking results.
-const PARTIAL_RESULT_REMOTE_WAIT_MS = 3_250;
-const LITERAL_EXACT_RELEVANCE = 1_200;
+// Even a literal local title can belong to a different TMDB work. Allow one
+// bounded upstream request to contribute before deduplicating and ranking.
+const LOCAL_RESULT_REMOTE_WAIT_MS = 3_250;
 const { queryVariants, titleAndYear, rankResults, relevance } = require('./searchRanking');
 
 function badRequest(message, status = 400) {
@@ -29,31 +27,33 @@ function createCatalogService(tmdbRequest, { searchLocal = null } = {}) {
       }
       return [];
     };
-    const queryTmdb = async (value, releaseYear, options = {}) => {
+    const queryTmdb = async (value, releaseYear, options = {}, onSuccess = () => {}) => {
       const types = type === 'multi' && releaseYear ? ['movie', 'tv'] : [type];
       const settled = await Promise.allSettled(types.map(async mediaType => {
         const params = { query: value, include_adult: false, page,
           ...(releaseYear ? { [mediaType === 'tv' ? 'first_air_date_year' : 'primary_release_year']: releaseYear } : {}) };
         const result = await tmdbRequest(`/search/${mediaType}`, params, { ttlHours: 1, ...options });
-        return { ...result, results: (result.results || []).map(item => ({ ...item, media_type: item.media_type || mediaType })) };
+        const source = { ...result, results: (result.results || []).map(item => ({ ...item, media_type: item.media_type || mediaType })) };
+        onSuccess(source);
+        return source;
       }));
       const successful = settled.filter(result => result.status === 'fulfilled').map(result => result.value);
       return { successful, error: settled.find(result => result.status === 'rejected')?.reason };
     };
     const queryWithLocalDeadline = async (value, releaseYear, localResults) => {
       if (!localResults.length) return queryTmdb(value, releaseYear);
-      const waitMs = localResults.some(item => relevance(item, [value]) >= LITERAL_EXACT_RELEVANCE)
-        ? LOCAL_RESULT_REMOTE_WAIT_MS : PARTIAL_RESULT_REMOTE_WAIT_MS;
+      const waitMs = LOCAL_RESULT_REMOTE_WAIT_MS;
       const controller = new AbortController();
+      const completed = [];
       let timer;
       try {
         return await Promise.race([
           queryTmdb(value, releaseYear, { signal: controller.signal, maxRetries: 0,
-            timeoutMs: waitMs }),
+            timeoutMs: waitMs }, source => completed.push(source)),
           new Promise(resolve => {
             timer = setTimeout(() => {
               controller.abort();
-              resolve({ successful: [], error: new Error('TMDB search deadline exceeded') });
+              resolve({ successful: [...completed], error: new Error('TMDB search deadline exceeded') });
             }, waitMs);
           }),
         ]);
