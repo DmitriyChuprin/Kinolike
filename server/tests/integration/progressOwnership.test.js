@@ -2,8 +2,14 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
+const { runInDisposableDatabase, databaseName } = require('./disposableDatabase');
 
-const expected = { host: '127.0.0.1', port: 55432, database: 'kinolike_integration', user: 'kinolike_test' };
+if (process.env.KINOLIKE_DISPOSABLE_TEST !== 'progress_ownership') {
+  runInDisposableDatabase(__filename, 'progress_ownership').then(code => { process.exitCode = code; })
+    .catch(error => { console.error(error); process.exitCode = 1; });
+} else {
+
+const expected = { host: '127.0.0.1', port: 55432, database: databaseName('progress_ownership'), user: 'kinolike_test' };
 if (process.env.KINOLIKE_PG_INTEGRATION !== '1') throw new Error('Refusing ownership integration test: set KINOLIKE_PG_INTEGRATION=1.');
 for (const [key, value] of Object.entries(expected)) {
   const envKey = `PG${key === 'database' ? 'DATABASE' : key.toUpperCase()}`;
@@ -249,3 +255,4 @@ async function run() {
 }
 
 run().catch((error) => { console.error(error); process.exitCode = 1; });
+}

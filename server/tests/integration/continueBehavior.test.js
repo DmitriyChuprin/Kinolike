@@ -2,8 +2,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { runInDisposableDatabase, databaseName } = require('./disposableDatabase');
 
-const expected = { PGHOST: '127.0.0.1', PGPORT: '55432', PGDATABASE: 'kinolike_integration', PGUSER: 'kinolike_test', PGPASSWORD: 'kinolike_test_only' };
+if (process.env.KINOLIKE_DISPOSABLE_TEST !== 'continue') {
+  runInDisposableDatabase(__filename, 'continue').then(code => { process.exitCode = code; })
+    .catch(error => { console.error(error); process.exitCode = 1; });
+} else {
+
+const expected = { PGHOST: '127.0.0.1', PGPORT: '55432', PGDATABASE: databaseName('continue'), PGUSER: 'kinolike_test', PGPASSWORD: 'kinolike_test_only' };
 if (process.env.KINOLIKE_PG_INTEGRATION !== '1' || Object.entries(expected).some(([key, value]) => process.env[key] !== value)) {
   throw new Error('Refusing Continue integration test outside the isolated PostgreSQL instance.');
 }
@@ -23,9 +29,6 @@ require('../../middleware/auth').authMiddleware = (req, res, next) => {
 const streaming = require('../../routes/streaming');
 
 async function migrateThrough(version) {
-  await db.query('DROP SCHEMA public CASCADE');
-  await db.query('CREATE SCHEMA public');
-  await db.query('GRANT ALL ON SCHEMA public TO kinolike_test');
   await db.query(fs.readFileSync(path.join(root, 'server/db/schema.sql'), 'utf8'));
   await db.query('CREATE TABLE schema_migrations (filename TEXT PRIMARY KEY, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)');
   const files = fs.readdirSync(path.join(root, 'server/db/migrations')).filter(name => /^\d+_.+\.sql$/.test(name)).sort();
@@ -118,14 +121,9 @@ async function run() {
     phantom.lookup = originalPhantom;
     videohub.lookup = originalVideohub;
     await new Promise(resolve => server.close(resolve));
-    // This test deliberately applies 035 outside the migration journal to
-    // inspect legacy rows. Do not leave that partial migration for the next
-    // integration test's initSchema() to apply a second time.
-    await db.query('DROP SCHEMA public CASCADE');
-    await db.query('CREATE SCHEMA public');
-    await db.query('GRANT ALL ON SCHEMA public TO kinolike_test');
     await db.pool.end();
   }
 }
 
 run().catch(error => { console.error(error); process.exitCode = 1; });
+}

@@ -1,8 +1,15 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { runInDisposableDatabase, databaseName } = require('./disposableDatabase');
 
-const expected = { PGHOST: '127.0.0.1', PGPORT: '55432', PGDATABASE: 'kinolike_integration', PGUSER: 'kinolike_test' };
+if (process.env.KINOLIKE_DISPOSABLE_TEST !== 'kinoapi_enrichment') {
+  runInDisposableDatabase(__filename, 'kinoapi_enrichment').then(code => { process.exitCode = code; })
+    .catch(error => { console.error(error); process.exitCode = 1; });
+} else {
+
+const expected = { PGHOST: '127.0.0.1', PGPORT: '55432', PGDATABASE: databaseName('kinoapi_enrichment'), PGUSER: 'kinolike_test', PGPASSWORD: 'kinolike_test_only' };
+if (process.env.KINOLIKE_PG_INTEGRATION !== '1') throw new Error('Isolated PostgreSQL opt-in required');
 for (const [key, value] of Object.entries(expected)) {
   if (process.env[key] !== value) throw new Error(`Refusing to write: ${key} must identify isolated PostgreSQL`);
 }
@@ -29,7 +36,7 @@ const fixtureDatabase = {
 async function main() {
   await db.initSchema();
   const database = (await db.query('SELECT current_database() AS name')).rows[0].name;
-  assert.equal(database, 'kinolike_integration');
+  assert.equal(database, databaseName('kinoapi_enrichment'));
   await db.query('DELETE FROM kinoapi_cache WHERE cache_key = $1', [JOB_KEY]);
   await db.query('DELETE FROM media_metadata WHERE tmdb_id = ANY($1::int[]) AND media_type = $2', [movies, 'movie']);
   await db.query('DELETE FROM media_metadata WHERE tmdb_id = ANY($1::int[]) AND media_type = $2', [series, 'tv']);
@@ -96,17 +103,53 @@ async function main() {
   const repeat = await runPass({ maxItems: 20, batchSize: 10, rescan: true, client, database: fixtureDatabase, sleepFn: async () => {} });
   assert.equal(repeat.processed, 20);
   assert.equal(repeat.updated, 0, 'repeated enrichment must not rewrite identical snapshots');
-  const waits = await Promise.all(Array.from({ length: 6 }, () => rateLimit.reserveSlot()));
-  assert.ok(waits.every(wait => wait !== null));
-  const sorted = waits.map(Number).sort((a, b) => a - b);
-  assert.ok(sorted[5] - sorted[0] >= 750, 'shared limiter must space concurrent reservations');
+  await db.query('DELETE FROM kinoapi_cache WHERE cache_key = $1', [rateLimit.SLOT_KEY]);
+  const originalQuery = db.query;
+  const reservations = [];
+  try {
+    // Capture the deadline returned by the same atomic reservation statement.
+    // wait_ms is relative to each SQL completion and shrinks under DB/OS load;
+    // comparing those values does not measure the reserved slot spacing.
+    db.query = (sql, params) => {
+      if (params?.[0] !== rateLimit.SLOT_KEY || !sql.includes('AS wait_ms')) return originalQuery(sql, params);
+      return originalQuery(sql.replace('AS wait_ms',
+        'AS wait_ms, (EXTRACT(EPOCH FROM expires_at) * 1000000)::bigint AS reserved_at_us'), params)
+        .then(result => {
+          if (result.rows[0]) reservations.push(BigInt(result.rows[0].reserved_at_us));
+          return result;
+        });
+    };
+    const waits = await Promise.all(Array.from({ length: 6 }, () => rateLimit.reserveSlot()));
+    assert.ok(waits.every(wait => wait !== null), 'all concurrent requests reserve a slot');
+  } finally {
+    db.query = originalQuery;
+  }
+  assert.equal(reservations.length, 6);
+  reservations.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+  const gaps = reservations.slice(1).map((value, index) => value - reservations[index]);
+  assert.ok(gaps.every(gap => gap >= BigInt(rateLimit.INTERVAL_MS) * 1000n),
+    `shared limiter must reserve at least ${rateLimit.INTERVAL_MS}ms between starts: ${gaps}`);
   console.log(JSON.stringify({ isolatedDatabase: database, seededMovies: movies.length, seededSeries: series.length,
     processed: second.processed, stoppedAfter: first.processed, repeatedUpdates: repeat.updated,
-    creditCalls, minReservationSpanMs: Math.round(sorted[5] - sorted[0]) }));
+    creditCalls, minReservationGapMs: Number(gaps.reduce((a, b) => a < b ? a : b)) / 1000 }));
 }
 
-main().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
-  await db.query('DELETE FROM kinoapi_cache WHERE cache_key = $1', [JOB_KEY]).catch(() => {});
-  await db.query('DELETE FROM media_metadata WHERE tmdb_id = ANY($1::int[])', [fixtureIds]).catch(() => {});
-  await db.pool.end();
-});
+async function run() {
+  try {
+    await main();
+  } finally {
+    try {
+      await db.query('DELETE FROM kinoapi_cache WHERE cache_key = ANY($1::text[])',
+        [[JOB_KEY, rateLimit.SLOT_KEY, rateLimit.COOLDOWN_KEY]]);
+      await db.query('DELETE FROM media_metadata WHERE tmdb_id = ANY($1::int[])', [fixtureIds]);
+      const remaining = await db.query('SELECT count(*)::int AS count FROM kinoapi_cache WHERE cache_key = ANY($1::text[])',
+        [[JOB_KEY, rateLimit.SLOT_KEY, rateLimit.COOLDOWN_KEY]]);
+      assert.equal(remaining.rows[0].count, 0, 'limiter and job records must be removed');
+    } finally {
+      await db.pool.end();
+    }
+  }
+}
+
+run().catch(error => { console.error(error); process.exitCode = 1; });
+}

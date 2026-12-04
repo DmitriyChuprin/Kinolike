@@ -2,11 +2,17 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
+const { runInDisposableDatabase, databaseName } = require('./disposableDatabase');
+
+if (process.env.KINOLIKE_DISPOSABLE_TEST !== 'migration031') {
+  runInDisposableDatabase(__filename, 'migration031').then(code => { process.exitCode = code; })
+    .catch(error => { console.error(error); process.exitCode = 1; });
+} else {
 
 const expected = {
   host: '127.0.0.1',
   port: 55432,
-  database: 'kinolike_integration',
+  database: databaseName('migration031'),
   user: 'kinolike_test',
 };
 
@@ -299,3 +305,4 @@ async function verifyIntegrity(pool, userId) {
   console.error(error);
   process.exitCode = 1;
 });
+}
