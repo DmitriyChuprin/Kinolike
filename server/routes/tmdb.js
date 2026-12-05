@@ -5,6 +5,7 @@ const path = require('path');
 const tmdbService = require('../services/tmdb');
 const { summarizeReviews } = require('../services/ai');
 const reviewSummaryModel = require('../models/reviewSummary');
+const { normalizeReviewPage } = require('../services/reviews');
 const catalogService = require('../services/catalog').createCatalogService(tmdbService.tmdbRequest, {
   searchLocal: require('../services/localSearch').searchCachedMetadata,
 });
@@ -343,14 +344,20 @@ async function sendReviewSummary(mediaType, req, res) {
 
 router.get('/movie/:id/review-summary', (req, res) => sendReviewSummary('movie', req, res));
 
-router.get('/movie/:id/reviews', async (req, res) => {
+async function sendReviews(mediaType, req, res) {
   try {
-    res.json(await tmdbService.getReviews('movie', req.params.id));
+    const data = await tmdbService.getReviews(mediaType, req.params.id, {
+      page: req.query.page, language: req.query.language,
+    });
+    res.json(process.env.REVIEWS_FEED_ENABLED === 'true' ? normalizeReviewPage(data) : data);
   } catch (err) {
-    console.error('Ошибка отзывов TMDB:', err);
-    res.status(502).json({ error: 'Не удалось загрузить отзывы' });
+    if (err instanceof TypeError) return res.status(400).json({ error: err.message });
+    console.error('Ошибка отзывов TMDB:', err.message);
+    res.status(err.name === 'AbortError' || /timed?\s?out/i.test(err.message) ? 504 : 502).json({ error: 'Не удалось загрузить отзывы' });
   }
-});
+}
+
+router.get('/movie/:id/reviews', (req, res) => sendReviews('movie', req, res));
 
 // Популярные сериалы
 router.get('/tv/popular', async (req, res) => {
@@ -419,14 +426,7 @@ router.get('/tv/:id/similar', async (req, res) => {
 
 router.get('/tv/:id/review-summary', (req, res) => sendReviewSummary('tv', req, res));
 
-router.get('/tv/:id/reviews', async (req, res) => {
-  try {
-    res.json(await tmdbService.getReviews('tv', req.params.id));
-  } catch (err) {
-    console.error('Ошибка отзывов TMDB:', err);
-    res.status(502).json({ error: 'Не удалось загрузить отзывы' });
-  }
-});
+router.get('/tv/:id/reviews', (req, res) => sendReviews('tv', req, res));
 
 // Жанры
 router.get('/genres/movie', async (req, res) => {

@@ -47,6 +47,10 @@ let testTransport = null;
 // Deduplicate only identical metadata hydrations; unrelated TMDB IDs still
 // run with the recommendation pipeline's bounded concurrency.
 const metadataHydrations = new Map();
+const reviewRequests = new Map();
+const REVIEW_TTL_HOURS = 24;
+const REVIEW_LANGUAGES = new Set(['ru-RU', 'en-US']);
+const MAX_REVIEW_PAGE = 500;
 
 function throwIfAborted(signal) {
   if (signal?.aborted) {
@@ -98,14 +102,15 @@ function localizedCacheParams(params = {}) {
 /**
  * Получить закэшированный ответ из БД
  */
-async function getFromCache(endpoint, params, { allowExpired = false } = {}) {
+async function getFromCache(endpoint, params, { allowExpired = false, maxTtlHours = null } = {}) {
   try {
     const hash = paramsHash(params);
     const { rows } = await db.query(
       `SELECT response FROM tmdb_cache
        WHERE endpoint = $1 AND params_hash = $2 ${allowExpired ? '' : 'AND expires_at > NOW()'}
+       ${maxTtlHours ? "AND expires_at <= NOW() + ($3 * INTERVAL '1 hour')" : ''}
        ORDER BY created_at DESC LIMIT 1`,
-      [endpoint, hash]
+      maxTtlHours ? [endpoint, hash, maxTtlHours] : [endpoint, hash]
     );
     if (rows.length > 0) {
       console.log(`[TMDB Cache] HIT: ${endpoint}`);
@@ -394,7 +399,7 @@ async function saveToCache(endpoint, params, response, ttlHours = null) {
 async function tmdbRequest(endpoint, params = {}, opts = {}) {
   const cacheParams = localizedCacheParams(params);
   // Пробуем получить из кэша
-  const cached = await getFromCache(endpoint, cacheParams);
+  const cached = await getFromCache(endpoint, cacheParams, { maxTtlHours: opts.maxCacheTtlHours });
   if (cached) return cached;
   if (testTransport) return testTransport(endpoint, params, opts);
 
@@ -432,9 +437,12 @@ async function tmdbRequest(endpoint, params = {}, opts = {}) {
       }
 
       const data = await response.json();
+      if (opts.validateResponse && !opts.validateResponse(data)) throw new Error('TMDB вернул некорректный ответ');
 
       // Сохраняем в кэш
-      saveToCache(endpoint, cacheParams, data, opts.ttlHours).catch(() => {});
+      const cacheWrite = saveToCache(endpoint, cacheParams, data, opts.ttlHours);
+      if (opts.awaitCacheWrite) await cacheWrite;
+      else cacheWrite.catch(() => {});
 
       return data;
     } catch (err) {
@@ -801,16 +809,55 @@ async function getTvDetails(id, opts = {}) {
   }
 }
 
-async function getReviews(mediaType, id) {
-  if (!['movie', 'tv'].includes(mediaType)) throw new Error(`Неподдерживаемый тип медиа: ${mediaType}`);
-  const endpoint = `/${mediaType}/${id}/reviews`;
-  const localized = await tmdbRequest(endpoint, { page: 1 });
-  if (localized?.results?.length) return { ...localized, language: TMDB_LOCALE };
+function reviewInput(mediaType, id, options = {}) {
+  if (!['movie', 'tv'].includes(mediaType)) throw new TypeError('Некорректный тип произведения');
+  const parsedId = Number(id);
+  if (!/^\d+$/.test(String(id)) || !Number.isSafeInteger(parsedId) || parsedId <= 0) throw new TypeError('Некорректный ID произведения');
+  const page = options.page === undefined ? 1 : Number(options.page);
+  if (!/^\d+$/.test(String(options.page ?? 1)) || !Number.isInteger(page) || page < 1 || page > MAX_REVIEW_PAGE) throw new TypeError('Некорректная страница отзывов');
+  const language = options.language === undefined ? null : options.language;
+  if (language !== null && !REVIEW_LANGUAGES.has(language)) throw new TypeError('Некорректный язык отзывов');
+  return { mediaType, id: parsedId, page, language };
+}
 
-  // TMDB often has no Russian review for a title. Fall back to the original
-  // English reviews instead of rendering an empty section.
-  const fallback = await tmdbRequest(endpoint, { page: 1, language: 'en-US' });
-  return { ...fallback, language: 'en-US' };
+function reviewPage(mediaType, id, page, language) {
+  const key = `${mediaType}:${id}:${language}:${page}`;
+  if (reviewRequests.has(key)) return reviewRequests.get(key);
+  const work = (async () => {
+    const data = await tmdbRequest(`/${mediaType}/${id}/reviews`, { page, language }, {
+      ttlHours: REVIEW_TTL_HOURS, maxCacheTtlHours: REVIEW_TTL_HOURS,
+      awaitCacheWrite: true, maxRetries: 1, timeoutMs: 5_000,
+      validateResponse: (value) => Boolean(value && Array.isArray(value.results) && Number.isInteger(value.total_pages) && Number.isInteger(value.total_results)),
+    });
+    if (!data || !Array.isArray(data.results) || !Number.isInteger(data.total_pages) || !Number.isInteger(data.total_results)) {
+      throw new Error('TMDB вернул некорректную страницу отзывов');
+    }
+    return data;
+  })().finally(() => reviewRequests.delete(key));
+  reviewRequests.set(key, work);
+  return work;
+}
+
+function uniqueReviews(items) {
+  const seen = new Set();
+  return items.filter((item) => {
+    if (!item || typeof item.id !== 'string' || !item.id || seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+}
+
+async function getReviews(mediaType, id, options = {}) {
+  const input = reviewInput(mediaType, id, options);
+  let language = input.language;
+  if (!language) {
+    const firstRussian = await reviewPage(mediaType, input.id, 1, TMDB_LOCALE);
+    // Choose a language from page one and retain it for all later pages.
+    language = firstRussian.results.length ? TMDB_LOCALE : 'en-US';
+    if (language === TMDB_LOCALE && input.page === 1) return { ...firstRussian, results: uniqueReviews(firstRussian.results), language };
+  }
+  const data = await reviewPage(mediaType, input.id, input.page, language);
+  return { ...data, results: uniqueReviews(data.results), language };
 }
 
 async function ensureLocalizedMetadata(tmdbId, mediaType) {
