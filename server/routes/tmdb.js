@@ -344,6 +344,11 @@ async function sendReviewSummary(mediaType, req, res) {
 
 router.get('/movie/:id/review-summary', (req, res) => sendReviewSummary('movie', req, res));
 
+router.get('/reviews-feed/status', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ enabled: process.env.REVIEWS_FEED_ENABLED === 'true' });
+});
+
 async function sendReviews(mediaType, req, res) {
   // Publication rights for the feed are separate from internal AI summaries.
   // Check before touching either TMDB or its cache.

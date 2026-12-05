@@ -5,16 +5,20 @@ export class ApiRequestError extends Error {
   status: number;
   payload: unknown;
   cause: unknown;
+  retryAfter: number | null;
 
-  constructor(message: string, status: number, payload: unknown, cause: unknown = undefined) {
+  constructor(message: string, status: number, payload: unknown, cause: unknown = undefined, retryAfter: number | null = null) {
     super(message);
     this.name = 'ApiRequestError';
     this.status = status;
     this.payload = payload;
     this.cause = cause;
+    this.retryAfter = retryAfter;
   }
 }
 export type TmdbItem = Json & { id: number; media_type?: MediaType | 'person'; title?: string; name?: string; release_date?: string; first_air_date?: string; profile_path?: string; known_for_department?: string; genre_ids?: number[] };
+export type ViewerReview = { sourceId: string; author: string; createdAt: string | null; rating: number | null; content: string; originalUrl: string | null; spoiler: boolean | null };
+export type ViewerReviewPage = { source: string; language: string; page: number; totalPages: number; totalResults: number; reviews: ViewerReview[] };
 export type PremiereSection = 'movies' | 'series' | 'russian' | 'upcoming';
 export type PremiereItem = TmdbItem & { media_type: MediaType; _premiere_country: 'ru' | 'foreign' | 'unknown'; _premiere_source: 'kino' | 'tmdb' };
 type ListItem = Json & { id: number; tmdb_id: number; media_type: MediaType; status: ListStatus; details?: Json | null };
@@ -193,7 +197,9 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
         else if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' && error.message.length <= 240) message = error.message;
       }
     } catch { /* Non-JSON error bodies are intentionally not exposed to users. */ }
-    throw new ApiRequestError(message, response.status, payload);
+    const retryHeader = response.status === 429 ? response.headers.get('Retry-After') : null;
+    const retryAfter = retryHeader && /^\d+$/.test(retryHeader) ? Number(retryHeader) : null;
+    throw new ApiRequestError(message, response.status, payload, undefined, Number.isSafeInteger(retryAfter) ? retryAfter : null);
   }
   if (!contentType.includes('application/json')) {
     throw new Error('Сервис вернул некорректный ответ. Попробуйте ещё раз.');
@@ -287,6 +293,8 @@ export const api = {
     detail: (type: MediaType, id: number) => request<Json>(`/api/tmdb/${type}/${id}`),
     similar: (type: MediaType, id: number) => request<{ results: TmdbItem[] }>(`/api/tmdb/${type}/${id}/similar`),
     reviewSummary: (type: MediaType, id: number) => request<ReviewSummary>(`/api/tmdb/${type}/${id}/review-summary`),
+    reviewsFeedStatus: (signal?: AbortSignal) => request<{ enabled: boolean }>('/api/tmdb/reviews-feed/status', { signal, cache: 'no-store' }),
+    reviews: (type: MediaType, id: number, page = 1, language?: string, signal?: AbortSignal) => request<ViewerReviewPage>(`/api/tmdb/${type}/${id}/reviews${queryString({ page, language })}`, { signal, cache: 'no-store' }),
     person: (id: number) => request<Json>(`/api/tmdb/person/${id}`),
     refreshMetadata: (type: MediaType, id: number) => request<Json>(`/api/tmdb/metadata/${type}/${id}`, { method: 'DELETE' }),
     genres: () => request<{ movie: { id: number; name: string }[]; tv: { id: number; name: string }[] }>('/api/tmdb/genres'),

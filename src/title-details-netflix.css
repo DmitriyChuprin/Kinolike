@@ -95,6 +95,30 @@
 .title-inline-error, .title-details .continue-opening-error { margin: 14px 0; padding: 13px 16px; border-left: 3px solid #ee7971; border-radius: 5px; color: #ffccc8; background: #3c2527; }
 .title-details .continue-opening-state:not(.continue-opening-error) { margin: 14px 0; color: #d2d3d7; }
 .title-details .review-panel { margin-top: 30px; border-color: #393a41; border-radius: 9px; background: #202125; }
+.viewer-reviews { margin-top: 48px; }
+.viewer-reviews-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.viewer-review-card, .viewer-review-skeleton { min-width: 0; padding: 21px; border: 1px solid #393a41; border-radius: 9px; background: #202125; }
+.viewer-review-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.viewer-review-card-head strong { overflow-wrap: anywhere; color: #f4f4f5; font-size: 14px; }
+.viewer-review-card-meta { display: flex; gap: 9px; margin-top: 5px; color: #aaaab0; font-size: 11px; }
+.viewer-review-card-rating { flex: 0 0 auto; color: #efb95b; font-size: 12px; }
+.viewer-review-spoiler { margin: 20px 0 12px; color: #efaaa5; font-size: 12px; }
+.viewer-review-content { margin: 0 0 14px; color: #d3d4d7; font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.viewer-review-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.viewer-review-card-actions .secondary-button, .viewer-reviews-more, .viewer-reviews-error .secondary-button { min-height: 38px; border: 1px solid #4a4b51; border-radius: 7px; color: #e9e9ea; background: #303136; }
+.viewer-review-card-actions a, .viewer-reviews-credit a { color: #d3d4d7; font-size: 11px; text-decoration: underline; text-underline-offset: 3px; }
+.viewer-review-card-actions a:focus-visible, .viewer-reviews-credit a:focus-visible, .viewer-reviews button:focus-visible { outline: 2px solid #efaaa5; outline-offset: 3px; }
+.viewer-review-skeleton { display: grid; gap: 12px; min-height: 160px; }
+.viewer-review-skeleton span { height: 13px; border-radius: 6px; background: linear-gradient(90deg, #303136, #414249, #303136); background-size: 200% 100%; animation: title-loading 1.5s ease-in-out infinite; }
+.viewer-review-skeleton span:nth-child(2) { width: 65%; }
+.viewer-review-skeleton span:nth-child(3) { width: 40%; }
+.viewer-reviews-more { display: block; margin: 18px auto 0; padding: 0 20px; }
+.viewer-reviews-error { margin-top: 14px; padding: 17px; border: 1px solid #74403c; border-radius: 8px; background: #342223; }
+.viewer-reviews-error p { margin: 0 0 12px; color: #ffccc8; font-size: 13px; }
+.viewer-reviews-end { margin: 16px 0 0; color: #999ba1; font-size: 12px; text-align: center; }
+.viewer-reviews-credit { display: flex; align-items: center; gap: 12px; margin: 18px 0 0; color: #92949a; font-size: 11px; line-height: 1.5; }
+.viewer-reviews-credit p { margin: 0; }
+.viewer-reviews-credit img { display: block; width: 72px; height: auto; }
 .title-people, .title-related { margin-top: 48px; }
 .title-section-heading { display: flex; align-items: end; justify-content: space-between; }
 .title-cast-track { display: grid; grid-auto-columns: clamp(128px, 13vw, 180px); grid-auto-flow: column; gap: 12px; overflow-x: auto; padding: 2px 2px 18px; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: thin; }
@@ -144,6 +168,8 @@ html[data-theme='light'] .netflix-title-shell .title-details .jellyfin-selectors
   .title-episode-list { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
+  .viewer-reviews-grid { grid-template-columns: 1fr; }
+  .viewer-review-card, .viewer-review-skeleton { padding: 17px; }
   .title-hero { min-height: 590px; padding: 105px 20px 50px; }
   .title-backdrop { object-position: 57% 26%; }
   .title-backdrop-shade { background: linear-gradient(0deg, #101113 0%, rgba(11,12,14,.93) 20%, rgba(11,12,14,.62) 54%, rgba(11,12,14,.18) 100%); }

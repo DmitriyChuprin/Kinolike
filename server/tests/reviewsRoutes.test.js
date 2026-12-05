@@ -54,8 +54,10 @@ test('flagged review routes normalize both types; disabled flag hides both feeds
     const router = require('../routes/tmdb');
     const movie = handler(router, '/movie/:id/reviews');
     const tv = handler(router, '/tv/:id/reviews');
+    const status = handler(router, '/reviews-feed/status');
     const summary = handler(router, '/movie/:id/review-summary');
     delete process.env.REVIEWS_FEED_ENABLED;
+    assert.deepEqual((await invoke(status, {})).value, { enabled: false });
     for (const route of [movie, tv]) {
       const response = await invoke(route, { id: '550' });
       assert.equal(response.status, 404);
@@ -76,6 +78,7 @@ test('flagged review routes normalize both types; disabled flag hides both feeds
     assert.equal(JSON.stringify(emptySummary.value).includes('Good'), false, 'summary route must whitelist fields');
     summaryResult = { summary: 'Summary', sourceCount: 1 };
     process.env.REVIEWS_FEED_ENABLED = 'true';
+    assert.deepEqual((await invoke(status, {})).value, { enabled: true });
     const movieResponse = await invoke(movie, { id: '550' });
     assert.equal(movieResponse.value.source, 'tmdb');
     const tvResponse = await invoke(tv, { id: '1399' }, { page: '2', language: 'en-US' });
