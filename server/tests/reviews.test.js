@@ -28,7 +28,7 @@ require.cache[fetchId] = { id: fetchId, filename: fetchId, loaded: true, exports
   calls.push({ path: parsed.pathname, page: Number(parsed.searchParams.get('page')), language: parsed.searchParams.get('language'), timeout: options.timeout });
   const data = await fetchReview(parsed, options);
   if (data instanceof Error) throw data;
-  if (data?.status) return { ok: false, status: data.status };
+  if (data?.status) return { ok: false, status: data.status, headers: { get: (name) => data.headers?.[name] ?? null } };
   return { ok: true, json: async () => data };
 } };
 delete require.cache[require.resolve('../services/tmdb')];
@@ -80,6 +80,17 @@ test('auto language on page two checks cached Russian page one before requesting
   assert.deepEqual(calls.map(call => `${call.language}:${call.page}`), ['ru-RU:1', 'en-US:2']);
 });
 
+test('pages stay independent; overlapping source IDs are documented for client aggregation', async () => {
+  reset(async (url) => page(Number(url.searchParams.get('page')), [
+    { id: 'shared' }, { id: `page-${url.searchParams.get('page')}` }, { id: 'shared' },
+  ]));
+  const first = await tmdb.getReviews('movie', 560, { language: 'en-US' });
+  const second = await tmdb.getReviews('movie', 560, { page: 2, language: first.language });
+  assert.deepEqual(first.results.map(item => item.id), ['shared', 'page-1']);
+  assert.deepEqual(second.results.map(item => item.id), ['shared', 'page-2']);
+  assert.deepEqual(calls.map(call => call.page), [1, 2], 'no extra historical-page fetches');
+});
+
 test('parallel identical requests share unfinished TMDB work', async () => {
   let release;
   reset(async () => new Promise(resolve => { release = () => resolve(page(1, [{ id: 'one' }])); }));
@@ -114,6 +125,15 @@ test('empty data is a valid result, while upstream errors and invalid payloads a
   reset(async () => Object.assign(new Error('request timed out'), { name: 'AbortError' }));
   await assert.rejects(tmdb.getReviews('movie', 556), { name: 'AbortError' });
   assert.equal(stored.size, 0);
+});
+
+test('TMDB 429 preserves valid Retry-After, applies a bounded cooldown and never caches the error', async () => {
+  reset(async () => ({ status: 429, headers: { 'retry-after': '120' } }));
+  await assert.rejects(tmdb.getReviews('movie', 558), { status: 429, retryAfter: 120 });
+  await assert.rejects(tmdb.getReviews('movie', 558), { status: 429 });
+  await assert.rejects(tmdb.getReviews('tv', 559), { status: 429 });
+  assert.equal(calls.length, 1, 'later review requests must respect shared cooldown');
+  assert.equal(stored.size, 0, '429 must not be cached as an empty page');
 });
 
 test('normalization treats HTML as text and rejects unsafe external links', () => {

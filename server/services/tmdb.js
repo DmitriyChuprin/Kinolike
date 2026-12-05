@@ -48,6 +48,8 @@ let testTransport = null;
 // run with the recommendation pipeline's bounded concurrency.
 const metadataHydrations = new Map();
 const reviewRequests = new Map();
+let reviewRateLimitUntil = 0;
+const REVIEW_RATE_LIMIT_FALLBACK_SECONDS = 5;
 const REVIEW_TTL_HOURS = 24;
 const REVIEW_LANGUAGES = new Set(['ru-RU', 'en-US']);
 const MAX_REVIEW_PAGE = 500;
@@ -92,7 +94,21 @@ function safeTmdbError(error) {
   const safe = new Error(message);
   safe.name = error?.name || 'Error';
   safe.code = error?.code;
+  if (error?.status === 429) {
+    safe.status = 429;
+    safe.retryAfter = error.retryAfter;
+  }
   return safe;
+}
+
+function reviewRetryAfter(value) {
+  if (typeof value !== 'string') return REVIEW_RATE_LIMIT_FALLBACK_SECONDS;
+  const trimmed = value.trim();
+  const seconds = /^\d+$/.test(trimmed) ? Number(trimmed) :
+    (/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),/.test(trimmed) ? (Date.parse(trimmed) - Date.now()) / 1000 : NaN);
+  return Number.isSafeInteger(Math.ceil(seconds)) && seconds >= 0
+    ? Math.max(1, Math.ceil(seconds))
+    : REVIEW_RATE_LIMIT_FALLBACK_SECONDS;
 }
 
 function localizedCacheParams(params = {}) {
@@ -401,6 +417,12 @@ async function tmdbRequest(endpoint, params = {}, opts = {}) {
   // Пробуем получить из кэша
   const cached = await getFromCache(endpoint, cacheParams, { maxTtlHours: opts.maxCacheTtlHours });
   if (cached) return cached;
+  if (opts.reviewRateLimit && reviewRateLimitUntil > Date.now()) {
+    const error = new Error('TMDB API ограничил запросы отзывов');
+    error.status = 429;
+    error.retryAfter = Math.max(1, Math.ceil((reviewRateLimitUntil - Date.now()) / 1000));
+    throw error;
+  }
   if (testTransport) return testTransport(endpoint, params, opts);
 
   // Кэша нет — делаем запрос к API
@@ -433,7 +455,13 @@ async function tmdbRequest(endpoint, params = {}, opts = {}) {
       const response = await fetch(url.toString(), options);
 
       if (!response.ok) {
-        throw new Error(`TMDB API ошибка: ${response.status}`);
+        const error = new Error(`TMDB API ошибка: ${response.status}`);
+        if (response.status === 429 && opts.reviewRateLimit) {
+          error.status = 429;
+          error.retryAfter = reviewRetryAfter(response.headers?.get?.('retry-after'));
+          reviewRateLimitUntil = Math.max(reviewRateLimitUntil, Date.now() + error.retryAfter * 1000);
+        }
+        throw error;
       }
 
       const data = await response.json();
@@ -826,7 +854,7 @@ function reviewPage(mediaType, id, page, language) {
   const work = (async () => {
     const data = await tmdbRequest(`/${mediaType}/${id}/reviews`, { page, language }, {
       ttlHours: REVIEW_TTL_HOURS, maxCacheTtlHours: REVIEW_TTL_HOURS,
-      awaitCacheWrite: true, maxRetries: 1, timeoutMs: 5_000,
+      awaitCacheWrite: true, maxRetries: 1, timeoutMs: 5_000, reviewRateLimit: true,
       validateResponse: (value) => Boolean(value && Array.isArray(value.results) && Number.isInteger(value.total_pages) && Number.isInteger(value.total_results)),
     });
     if (!data || !Array.isArray(data.results) || !Number.isInteger(data.total_pages) || !Number.isInteger(data.total_results)) {

@@ -335,7 +335,7 @@ async function sendReviewSummary(mediaType, req, res) {
         generatedAt: saved.generated_at,
       });
     }
-    res.json({ ...result, language: reviewData.language || '', cached: false });
+    res.json({ summary: result.summary || null, sourceCount: result.sourceCount || 0, language: reviewData.language || '', cached: false });
   } catch (err) {
     console.error('Ошибка AI-сводки отзывов:', err.message);
     res.status(503).json({ error: 'AI-сводка отзывов временно недоступна' });
@@ -345,13 +345,21 @@ async function sendReviewSummary(mediaType, req, res) {
 router.get('/movie/:id/review-summary', (req, res) => sendReviewSummary('movie', req, res));
 
 async function sendReviews(mediaType, req, res) {
+  // Publication rights for the feed are separate from internal AI summaries.
+  // Check before touching either TMDB or its cache.
+  res.set('Cache-Control', 'no-store');
+  if (process.env.REVIEWS_FEED_ENABLED !== 'true') return res.status(404).json({ error: 'Не найдено' });
   try {
     const data = await tmdbService.getReviews(mediaType, req.params.id, {
       page: req.query.page, language: req.query.language,
     });
-    res.json(process.env.REVIEWS_FEED_ENABLED === 'true' ? normalizeReviewPage(data) : data);
+    res.json(normalizeReviewPage(data));
   } catch (err) {
     if (err instanceof TypeError) return res.status(400).json({ error: err.message });
+    if (err.status === 429) {
+      res.set('Retry-After', String(Number.isInteger(err.retryAfter) && err.retryAfter > 0 ? err.retryAfter : 5));
+      return res.status(429).json({ error: 'TMDB ограничил запросы отзывов' });
+    }
     console.error('Ошибка отзывов TMDB:', err.message);
     res.status(err.name === 'AbortError' || /timed?\s?out/i.test(err.message) ? 504 : 502).json({ error: 'Не удалось загрузить отзывы' });
   }
