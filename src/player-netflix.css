@@ -12,14 +12,19 @@
 .player-netflix-dialog .jellyfin-player-stage{width:100%;height:min(78vw,calc(100dvh - 40px),790px);min-height:300px;aspect-ratio:auto;border-radius:0;background:#000}
 .player-netflix-dialog .jellyfin-artplayer{position:relative;z-index:1;height:100%;width:100%}
 .player-netflix-dialog .art-video{object-fit:contain}
-.player-netflix-dialog .art-bottom{padding-bottom:12px;background:linear-gradient(transparent,rgba(0,0,0,.86))}
+.player-netflix-dialog .art-bottom{padding-bottom:12px;background:linear-gradient(transparent,rgba(0,0,0,.86));transition:opacity .28s ease}
 .player-netflix-dialog .art-progress-played,.player-netflix-dialog .art-progress-indicator{background:#e50935!important}
 .player-netflix-dialog .art-control{min-width:40px;min-height:40px}
 .player-netflix-dialog .art-control svg{width:22px;height:22px}
 .player-netflix-dialog .player-art-fullscreen{display:grid;place-items:center;width:44px;height:44px;padding:8px;border:0;background:transparent;color:inherit;cursor:pointer;touch-action:manipulation}
 .player-netflix-dialog .player-art-fullscreen:focus-visible{outline:2px solid #fff;outline-offset:-3px;border-radius:5px}
-.player-netflix-dialog.controls-hidden:not(:focus-within) .player-netflix-heading,.player-netflix-dialog.controls-hidden:not(:focus-within) .player-netflix-toolbar{opacity:0;transform:translateY(-8px);pointer-events:none}
-.player-netflix-dialog.controls-hidden:not(:focus-within) .player-netflix-toolbar{transform:translateY(8px)}
+.player-netflix-dialog .art-top,.player-netflix-dialog .art-state,.player-netflix-dialog .segment-skip-button{transition:opacity .28s ease}
+@media(hover:hover) and (pointer:fine){
+  .player-netflix-dialog.controls-hidden .player-netflix-heading,.player-netflix-dialog.controls-hidden .player-netflix-toolbar,.player-netflix-dialog.controls-hidden .art-top,.player-netflix-dialog.controls-hidden .art-bottom,.player-netflix-dialog.controls-hidden .art-state,.player-netflix-dialog.controls-hidden .segment-skip-button{opacity:0!important;pointer-events:none!important}
+  .player-netflix-dialog.controls-hidden .player-netflix-heading{transform:translateY(-8px)}
+  .player-netflix-dialog.controls-hidden .player-netflix-toolbar{transform:translateY(8px)}
+  .player-netflix-dialog.controls-hidden .jellyfin-player-stage,.player-netflix-dialog.controls-hidden .jellyfin-artplayer,.player-netflix-dialog.controls-hidden .art-video{cursor:none!important}
+}
 .player-netflix-dialog .jellyfin-player-state{z-index:8;background:rgba(0,0,0,.83);font-size:16px}
 .player-netflix-dialog .jellyfin-player-state button{justify-self:center;min-height:44px;margin-top:12px}
 .player-netflix-dialog .jellyfin-next-overlay{z-index:8;bottom:100px;border-color:rgba(255,255,255,.2);background:rgba(20,20,24,.96)}
@@ -55,7 +60,7 @@
 [data-theme="light"] .player-netflix-dialog{border-color:rgba(255,255,255,.5)}
 @media(max-width:700px){.player-netflix-backdrop{padding:0}.player-netflix-dialog{width:100vw;max-height:100dvh;min-height:100dvh;border:0;border-radius:0}.player-netflix-dialog .jellyfin-player-stage{height:100dvh;min-height:0}.player-netflix-heading{min-height:105px;padding:18px 15px 34px}.player-netflix-heading h2{font-size:20px}.player-netflix-toolbar{left:10px;right:10px;bottom:max(80px,env(safe-area-inset-bottom))}.player-netflix-toolbar button{font-size:12px;padding:8px 11px}.player-netflix-menu{width:100%;top:0;padding-bottom:max(25px,env(safe-area-inset-bottom))}.player-netflix-dialog .jellyfin-next-overlay{right:10px;bottom:140px;width:calc(100% - 20px)}.player-netflix-dialog .segment-skip-button{position:fixed;top:110px;right:10px;bottom:auto}.player-netflix-dialog .art-bottom{padding-bottom:max(10px,env(safe-area-inset-bottom))}}
 @media(max-width:390px){.player-netflix-heading h2{font-size:18px}.player-netflix-heading .jellyfin-current-episode{font-size:12px}.player-netflix-toolbar{bottom:115px}.player-netflix-toolbar button{min-height:44px}}
-@media(prefers-reduced-motion:reduce){.player-netflix-heading,.player-netflix-toolbar{transition:none}}
+@media(prefers-reduced-motion:reduce){.player-netflix-heading,.player-netflix-toolbar,.player-netflix-dialog .art-top,.player-netflix-dialog .art-bottom,.player-netflix-dialog .art-state,.player-netflix-dialog .segment-skip-button{transition:none}}
 
 /* iPhone cannot fullscreen a dialog while keeping web controls. Fill the
    visual viewport and rotate the entire inline player in portrait. */

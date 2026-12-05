@@ -49,7 +49,7 @@ export function PhantomPlayer(props: Props) {
   const [error, setError] = useState(''); const [subtitleMessage, setSubtitleMessage] = useState(''); const [ccEnabled, setCcEnabled] = useState(subtitlesAuto); const [subtitleDelay, setSubtitleDelay] = useState(0); const [autoplayNext, setAutoplayNext] = useState(() => localStorage.getItem(AUTOPLAY_STORAGE_KEY) !== 'false'); const [qualityLevels, setQualityLevels] = useState<{ level: number; label: string }[]>([]); const [selectedQuality, setSelectedQuality] = useState(-1); const [nextPrompt, setNextPrompt] = useState(false); const [nextCountdown, setNextCountdown] = useState(10);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [aspectRatio, setAspectRatio] = useState<'default' | '16:9' | '4:3'>('default');
-  const { dialogRef, menu, setMenu, visible, fullscreen, fullscreenFallback, iosFullscreen, iosRotated, toggleFullscreen } = usePlayerDialog(onClose, playerRef);
+  const { dialogRef, menu, setMenu, visible, fullscreen, fullscreenFallback, iosFullscreen, iosRotated, toggleFullscreen } = usePlayerDialog(onClose, playerRef, Boolean(error) || nextPrompt);
   const fullscreenButtonRef = useRef<HTMLButtonElement | null>(null);
   const toggleFullscreenRef = useRef(toggleFullscreen);
   toggleFullscreenRef.current = toggleFullscreen;

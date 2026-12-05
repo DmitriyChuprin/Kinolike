@@ -12,7 +12,7 @@ function art(path: string) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${base}"/><stop offset=".58" stop-color="#151c25"/><stop offset="1" stop-color="#0a0d12"/></linearGradient><radialGradient id="glow"><stop stop-color="${accent}" stop-opacity=".7"/><stop offset="1" stop-color="${accent}" stop-opacity="0"/></radialGradient></defs><rect width="${w}" height="${h}" fill="url(#g)"/><ellipse cx="${w*.68}" cy="${h*.23}" rx="${w*.35}" ry="${h*.55}" fill="url(#glow)"/><path d="M0 ${h*.85} Q${w*.35} ${h*.51} ${w*.63} ${h*.75} Q${w*.8} ${h*.35} ${w} ${h*.52}V${h}H0Z" fill="#10131a" opacity=".7"/><path d="M${w*.54} ${h*.89}q${w*.04}-${h*.35} ${w*.08}-${h*.37}q${w*.06}-${h*.04} ${w*.1} ${h*.07}l${w*.07} ${h*.3}Z" fill="#090c11" opacity=".8"/><circle cx="${w*.63}" cy="${h*.4}" r="${Math.min(w,h)*.048}" fill="#0a0d12"/></svg>`;
 }
 
-async function mockTitle(page: Page, options: { empty?: boolean; detailError?: boolean; similarError?: boolean; signedOut?: boolean; emptyEpisodesSeason?: number; delayedEpisodesSeason?: number; onlineError?: boolean; brokenBackdrop?: boolean; continueSource?: 'phantom' | 'videohub'; playable?: boolean; segments?: boolean; savedPosition?: number; jellyfinPlaybackError?: boolean } = {}) {
+async function mockTitle(page: Page, options: { empty?: boolean; detailError?: boolean; similarError?: boolean; signedOut?: boolean; emptyEpisodesSeason?: number; delayedEpisodesSeason?: number; onlineError?: boolean; brokenBackdrop?: boolean; continueSource?: 'phantom' | 'videohub' | 'rezka'; playable?: boolean; segments?: boolean; savedPosition?: number; jellyfinPlaybackError?: boolean } = {}) {
   const requests: { path: string; method: string; body: Record<string, unknown> | null }[] = [];
   let jellyfinPlaybackAttempts = 0;
   await page.route('**/api/**', async route => {
@@ -229,6 +229,88 @@ test('online episode resumes from its saved position without changing provider',
   const playback = requests.find(item => item.path === '/api/streaming/phantom/playback');
   expect(playback?.body).toMatchObject({ source: 'phantom', season: 1, episode: 1 });
   expect(requests.some(item => item.path.startsWith('/api/streaming/jellyfin/playback/'))).toBe(false);
+});
+
+for (const source of ['phantom', 'videohub', 'rezka'] as const) {
+  test(`${source} hides desktop controls only during idle playback`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mockTitle(page, { playable: true, continueSource: source });
+    await page.goto('/movie/550');
+    await page.getByRole('button', { name: 'Продолжить' }).click();
+    const dialog = page.getByRole('dialog', { name: /Онлайн-просмотр/ });
+    const video = dialog.locator('video');
+    await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).readyState)).toBeGreaterThan(0);
+    await video.evaluate(async element => { const media = element as HTMLVideoElement; media.muted = true; await media.play(); });
+    await expect.poll(() => video.evaluate(element => !(element as HTMLVideoElement).paused)).toBe(true);
+    await dialog.dispatchEvent('pointermove');
+    await expect(dialog).toHaveClass(/controls-visible/);
+    if (source === 'phantom') await dialog.screenshot({ path: 'docs/screenshots/kl15-4-controls-visible.png', animations: 'disabled' });
+    await expect(dialog).toHaveClass(/controls-hidden/, { timeout: 5000 });
+    await expect.poll(() => dialog.locator('.art-bottom').evaluate(element => getComputedStyle(element).opacity)).toBe('0');
+    await expect.poll(() => dialog.locator('.player-netflix-heading').evaluate(element => getComputedStyle(element).opacity)).toBe('0');
+    await expect.poll(() => dialog.locator('.player-netflix-toolbar').evaluate(element => getComputedStyle(element).opacity)).toBe('0');
+    expect(await video.evaluate(element => getComputedStyle(element).cursor)).toBe('none');
+    if (source === 'phantom') await dialog.screenshot({ path: 'docs/screenshots/kl15-4-controls-hidden.png', animations: 'disabled' });
+    const stage = await dialog.locator('.jellyfin-player-stage').boundingBox();
+    if (!stage) throw new Error('Player stage is missing');
+    await page.mouse.move(stage.x + stage.width * .4, stage.y + stage.height * .4);
+    await expect(dialog).toHaveClass(/controls-visible/);
+    await expect.poll(() => dialog.locator('.player-netflix-heading').evaluate(element => getComputedStyle(element).opacity)).toBe('1');
+    await expect(dialog.locator('.art-bottom').getByRole('button', { name: 'Полный экран' })).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(dialog).toHaveClass(/controls-visible/);
+    await video.evaluate(element => (element as HTMLVideoElement).pause());
+    await expect(dialog).toHaveClass(/controls-visible/);
+    await page.waitForTimeout(3200);
+    await expect(dialog).toHaveClass(/controls-visible/);
+    await dialog.getByRole('button', { name: 'Настройки' }).click();
+    await video.evaluate(async element => { const media = element as HTMLVideoElement; await media.play(); });
+    await page.waitForTimeout(3200);
+    await expect(dialog.getByRole('complementary', { name: 'Настройки воспроизведения' })).toBeVisible();
+    await expect(dialog).toHaveClass(/controls-visible/);
+  });
+}
+
+test('Jellyfin hides desktop controls in fullscreen and restores them on keyboard activity', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockTitle(page, { playable: true });
+  await page.goto('/movie/550');
+  const jellyfin = page.locator('.jellyfin-availability').filter({ hasText: 'JELLYFIN' });
+  await jellyfin.getByRole('button', { name: 'Проверить в Jellyfin' }).click();
+  await jellyfin.getByRole('button', { name: 'Смотреть', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: /Просмотр:/ });
+  const video = dialog.locator('video');
+  await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).readyState)).toBeGreaterThan(0);
+  await video.evaluate(async element => { const media = element as HTMLVideoElement; media.muted = true; await media.play(); });
+  await dialog.getByRole('button', { name: 'Полный экран' }).click();
+  await expect.poll(() => dialog.evaluate(element => document.fullscreenElement === element || element.classList.contains('player-fullscreen-fallback'))).toBe(true);
+  await expect(dialog).toHaveClass(/controls-hidden/, { timeout: 5000 });
+  await page.keyboard.press('ArrowRight');
+  await expect(dialog).toHaveClass(/controls-visible/);
+  await video.evaluate(element => (element as HTMLVideoElement).pause());
+  await page.waitForTimeout(3200);
+  await expect(dialog).toHaveClass(/controls-visible/);
+});
+
+test('touch playback and the episode menu keep controls available', async ({ browser }) => {
+  const context = await browser.newContext({ ...devices['iPhone 13'] });
+  const page = await context.newPage();
+  try {
+    await mockTitle(page, { playable: true });
+    await page.goto('/tv/1399');
+    await page.getByRole('button', { name: 'Проверить онлайн' }).tap();
+    await page.getByRole('button', { name: 'Смотреть онлайн' }).tap();
+    const dialog = page.getByRole('dialog', { name: /Онлайн-просмотр/ });
+    const video = dialog.locator('video');
+    await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).readyState)).toBeGreaterThan(0);
+    await video.evaluate(async element => { const media = element as HTMLVideoElement; media.muted = true; await media.play(); });
+    await page.waitForTimeout(3200);
+    await expect(dialog).toHaveClass(/controls-visible/);
+    await dialog.getByRole('button', { name: 'Серии' }).tap();
+    await page.waitForTimeout(3200);
+    await expect(dialog.getByRole('complementary', { name: 'Выбор серии' })).toBeVisible();
+    await expect(dialog).toHaveClass(/controls-visible/);
+  } finally { await context.close(); }
 });
 
 test('Escape closes a menu before the player and restores focus', async ({ page }) => {

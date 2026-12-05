@@ -7,10 +7,12 @@ type IosFullscreenVideo = HTMLVideoElement & {
 };
 
 /** Shared keyboard and focus contract for the two Artplayer dialogs. */
-export function usePlayerDialog(onClose: () => void | Promise<void>, player: RefObject<Artplayer | null>) {
+export function usePlayerDialog(onClose: () => void | Promise<void>, player: RefObject<Artplayer | null>, blocked = false) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<'episodes' | 'settings' | null>(null);
   const [visible, setVisible] = useState(true);
+  const [playing, setPlaying] = useState(false);
+  const keyboardNavigationRef = useRef(false);
   const [fullscreenFallback, setFullscreenFallback] = useState(false);
   const [fullscreenNative, setFullscreenNative] = useState(false);
   const [iosVideoFullscreen, setIosVideoFullscreen] = useState(false);
@@ -39,6 +41,7 @@ export function usePlayerDialog(onClose: () => void | Promise<void>, player: Ref
     const dialog = dialogRef.current;
     dialog?.querySelector<HTMLElement>('.jellyfin-player-close')?.focus();
     const keydown = (event: KeyboardEvent) => {
+      setVisible(true);
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -156,15 +159,46 @@ export function usePlayerDialog(onClose: () => void | Promise<void>, player: Ref
   }, [menu]);
 
   useEffect(() => {
-    let timer: number;
-    const activity = () => { setVisible(true); window.clearTimeout(timer); if (!menu) timer = window.setTimeout(() => setVisible(false), 3500); };
-    activity();
     const dialog = dialogRef.current;
-    dialog?.addEventListener('pointermove', activity);
-    dialog?.addEventListener('pointerdown', activity);
-    dialog?.addEventListener('focusin', activity);
-    return () => { window.clearTimeout(timer); dialog?.removeEventListener('pointermove', activity); dialog?.removeEventListener('pointerdown', activity); dialog?.removeEventListener('focusin', activity); };
-  }, [menu]);
+    const finePointer = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches ?? false;
+    const mayHide = finePointer && playing && !menu && !blocked;
+    let timer: number | undefined;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (!mayHide) return;
+      timer = window.setTimeout(() => {
+        // A keyboard user must never lose a focused control while tabbing.
+        if (keyboardNavigationRef.current && dialog?.contains(document.activeElement)) return;
+        setVisible(false);
+      }, 3000);
+    };
+    const activity = () => { setVisible(true); schedule(); };
+    const pointerActivity = () => { keyboardNavigationRef.current = false; activity(); };
+    const keyActivity = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') keyboardNavigationRef.current = true;
+      activity();
+    };
+    const focusActivity = () => { setVisible(true); schedule(); };
+    const videoState = (event: Event) => {
+      if (!(event.target instanceof HTMLVideoElement)) return;
+      if (event.type === 'playing') setPlaying(true);
+      else if (['pause', 'ended', 'waiting', 'stalled', 'error'].includes(event.type)) setPlaying(false);
+    };
+    activity();
+    dialog?.addEventListener('pointermove', pointerActivity);
+    dialog?.addEventListener('pointerdown', pointerActivity);
+    dialog?.addEventListener('focusin', focusActivity);
+    for (const event of ['playing', 'pause', 'ended', 'waiting', 'stalled', 'error']) dialog?.addEventListener(event, videoState, true);
+    document.addEventListener('keydown', keyActivity, true);
+    return () => {
+      window.clearTimeout(timer);
+      dialog?.removeEventListener('pointermove', pointerActivity);
+      dialog?.removeEventListener('pointerdown', pointerActivity);
+      dialog?.removeEventListener('focusin', focusActivity);
+      for (const event of ['playing', 'pause', 'ended', 'waiting', 'stalled', 'error']) dialog?.removeEventListener(event, videoState, true);
+      document.removeEventListener('keydown', keyActivity, true);
+    };
+  }, [menu, blocked, playing]);
 
-  return { dialogRef, menu, setMenu, visible, fullscreen: fullscreenNative || fullscreenFallback || iosFullscreen || iosVideoFullscreen, fullscreenFallback, iosFullscreen, iosRotated, toggleFullscreen };
+  return { dialogRef, menu, setMenu, visible: visible || !playing || Boolean(menu) || blocked, fullscreen: fullscreenNative || fullscreenFallback || iosFullscreen || iosVideoFullscreen, fullscreenFallback, iosFullscreen, iosRotated, toggleFullscreen };
 }

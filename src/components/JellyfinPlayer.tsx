@@ -236,7 +236,7 @@ export function JellyfinPlayer({ mediaType, tmdbId, imdbId, season, episode, tit
     onClose();
   }, [clearNextEpisodeTimer, onClose, stopPlayback]);
 
-  const { dialogRef, menu, setMenu, visible, fullscreen, fullscreenFallback, iosFullscreen, iosRotated, toggleFullscreen } = usePlayerDialog(closePlayer, artRef);
+  const { dialogRef, menu, setMenu, visible, fullscreen, fullscreenFallback, iosFullscreen, iosRotated, toggleFullscreen } = usePlayerDialog(closePlayer, artRef, loading || Boolean(error) || nextPlaybackFailed || Boolean(nextPrompt) || Boolean(completionMessage));
   const fullscreenButtonRef = useRef<HTMLButtonElement | null>(null);
   const toggleFullscreenRef = useRef(toggleFullscreen);
   toggleFullscreenRef.current = toggleFullscreen;
