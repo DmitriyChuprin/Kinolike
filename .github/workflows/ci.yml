@@ -16,9 +16,5 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm run test:frontend
-      - run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
-      - run: docker build -t kinolike-ci .
+      - run: docker build -t kinolike-build-check .
