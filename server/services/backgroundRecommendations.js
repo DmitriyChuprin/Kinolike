@@ -58,7 +58,7 @@ async function generate_candidates(profile, excluded) {
       .map(([id]) => Number(id))
       .filter(Number.isInteger);
     const local = await localCandidates
-      .loadCandidates({ excludedKeys: excluded, genreIds, minVoteCount: config.MIN_VOTE_COUNT, limit: 300 })
+      .loadCandidates({ excludedKeys: excluded, genreIds, minVoteCount: config.MIN_VOTE_COUNT, limit: 200 })
       .catch(error => { console.error('[Recommendations] Локальный пул недоступен:', error.message); return []; });
     for (const item of local) {
       const key = `${item.media_type}:${Number(item.id)}`;

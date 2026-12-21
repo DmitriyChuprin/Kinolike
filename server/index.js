@@ -125,6 +125,8 @@ async function start() {
     startTmdbSyncScheduler();
     startPlaybackWatchdog();
     startStreamingTrendingScheduler();
+    // Пул кандидатов рекомендаций наполняется в фоне, если таблица пуста.
+    void require('./services/localCandidates').ensurePool().catch(error => console.error('[RecommendationPool]', error.message));
     app.listen(PORT, () => {
       console.log(`Сервер запущен на порту ${PORT}`);
     });
