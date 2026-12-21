@@ -144,7 +144,11 @@ module.exports = {
   // small, already hard-constraint-verified set of TMDB candidates.
   SEMANTIC_RERANK_TOP_N: 12,
   SEMANTIC_RERANK_TIMEOUT_MS: 1800,
-  QUERY_RANKING: { intent: 0.60, quality: 0.25, popularity: 0.10, diversity: 0.05, bayesianPrior: 6.5, bayesianVotes: 2000, typeQuota: 0.5 },
+  QUERY_RANKING: { intent: 0.60, quality: 0.25, popularity: 0.10, diversity: 0.05, bayesianPrior: 6.5, bayesianVotes: 2000, typeQuota: 0.5,
+    // Порог числа голосов для текстового поиска: 100 отсекал классику (у «Место
+    // встречи изменить нельзя» 90 голосов в TMDB). Слабые тайтлы добивает
+    // байесовская оценка качества, поэтому порог можно держать низким.
+    minVotes: Number(process.env.QUERY_MIN_VOTES) || 30 },
 
   // Engine switch: 'v1' — текущий скоринг, 'v2' — со слоями из kinopok.
   ENGINE: process.env.RECOMMENDATION_ENGINE || 'v1',

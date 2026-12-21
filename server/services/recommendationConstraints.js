@@ -44,7 +44,12 @@ function matchesHardConstraints(item, type, sourceIntent, directors = [], actors
   const runtime = Number(item.runtime) || (Array.isArray(item.episode_run_time) ? Number(item.episode_run_time.find(Boolean)) : 0);
   if (params.runtimeMin && (!runtime || runtime < params.runtimeMin)) return false;
   if (params.runtimeMax && (!runtime || runtime > params.runtimeMax)) return false;
-  if (params.country && !(item.production_countries || item.origin_country || []).some((country) => String(country.iso_3166_1 || country).toUpperCase() === params.country.toUpperCase())) return false;
+  // «Русский» в запросе — это и РФ, и СССР: советская классика в TMDB помечена SU.
+  if (params.country) {
+    const wanted = params.country.toUpperCase() === 'RU' ? ['RU', 'SU'] : [params.country.toUpperCase()];
+    const countries = (item.production_countries || item.origin_country || []).map((country) => String(country.iso_3166_1 || country).toUpperCase());
+    if (!countries.some((code) => wanted.includes(code))) return false;
+  }
   if (params.language && String(item.original_language || '').toLowerCase() !== params.language.toLowerCase()) return false;
   const crew = item.credits?.crew;
   const cast = item.credits?.cast;

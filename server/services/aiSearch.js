@@ -43,6 +43,7 @@ const { createRecommendationContext, RecommendationTimeoutError, waitFor } = req
 const intentCache = require('./recommendationIntentCache');
 const { scoreCandidate: scoreQueryCandidate, explain: explainQueryCandidate, diversifyAndBalance } = require('./queryRanking');
 const { isSemanticallyRelevant } = require('./semanticRelevance');
+const { keywordStems } = require('./keywordStems');
 
 // ─── AI Client ──────────────────────────────────────────────────────
 
@@ -178,6 +179,8 @@ ID жанров сериалов TMDB:
 - «без ужасов» → excludeHorror=true; «без мультфильмов/анимации» → excludeAnimation=true. Не запрещай анимацию без явного запроса.
 - country — только если явно указал (RU, US, FR, JP и т.д.)
 - language — только если явно указал язык
+- «русский», «российский» → language = "ru", country = "RU"
+- «советский», «советское кино», «из СССР» → yearTo = 1991, country не ставь
 - По умолчанию prefer_mainstream = true для обычного вечернего просмотра
 - «малоизвестный», «редкий», «нишевый», «скрытая жемчужина» → prefer_hidden_gems = true
 - «классический», «старый фильм», конкретные 60-е/70-е/80-е/90-е → prefer_classics = true
@@ -1168,7 +1171,9 @@ const GENRE_LABELS = {
 function discoverParams(params, type, people) {
   const genreIds = genresForType(params.genres, type);
   const excluded = genresForType(params.excluded_genres, type);
-  const out = { sort_by: params.prefer_recent ? (type === 'movie' ? 'primary_release_date.desc' : 'first_air_date.desc') : 'popularity.desc', include_adult: false, page: 1 };
+  const out = { sort_by: params.prefer_recent ? (type === 'movie' ? 'primary_release_date.desc' : 'first_air_date.desc') : 'popularity.desc', include_adult: false, page: 1,
+    // Свой, более низкий порог голосов: дефолт discoverMovies (100) отсекал классику.
+    'vote_count.gte': config.QUERY_RANKING.minVotes };
   if (genreIds.length) out.with_genres = genreIds.join(','); // comma means AND in TMDB Discover
   if (excluded.length) out.without_genres = excluded.join(',');
   if (people.length) out.with_people = people.map((person) => person.id).join('|');
@@ -1177,7 +1182,7 @@ function discoverParams(params, type, people) {
   if (params.runtime_min) out['with_runtime.gte'] = params.runtime_min;
   if (params.runtime_max) out['with_runtime.lte'] = params.runtime_max;
   if (params.language) out.with_original_language = params.language;
-  if (params.country) out.with_origin_country = params.country;
+  if (params.country) out.with_origin_country = params.country.toUpperCase() === 'RU' ? 'RU|SU' : params.country;
   return out;
 }
 
@@ -1233,14 +1238,56 @@ function themeSearchTerms(params, query = '') {
 
 function boundedQueryCandidates(items, params, hasPeople) {
   if (hasPeople) return items;
-  if (params.content_type !== 'both') return items.slice(0, 36);
+  // Срез по числу голосов, а не по порядку Discover: Discover сортирует по
+  // популярности, и при низком пороге голосов (minVotes) в лимит пролезают
+  // малоизвестные тайтлы, вытесняя классику вроде «Офиса».
+  const byQuality = (list) => [...list].sort((a, b) => (Number(b.vote_count) || 0) - (Number(a.vote_count) || 0));
+  if (params.content_type !== 'both') return byQuality(items).slice(0, 36);
   // Preserve an independent retrieval budget for each type. A popular movie
   // page must never consume the serial budget for an explicit mixed request.
   const perType = 18;
   return [
-    ...items.filter((item) => item.media_type === 'movie').slice(0, perType),
-    ...items.filter((item) => item.media_type === 'tv').slice(0, perType),
+    ...byQuality(items.filter((item) => item.media_type === 'movie')).slice(0, perType),
+    ...byQuality(items.filter((item) => item.media_type === 'tv')).slice(0, perType),
   ];
+}
+
+// ─── Локальный подбор по смыслу (запросы без жанра) ──────────────────
+// TMDB Discover умеет только жанры и годы, а его ключевые слова — английские
+// id. Поэтому для запроса вида «сериал про врачей» (жанр не назван, но есть
+// тема) кандидатов берём из своего каталога: в media_metadata лежит русское
+// название и описание, и поиск по ним даёт именно то, что просили, а не
+// случайную популярную выдачу.
+
+async function localKeywordCandidates(params, types) {
+  const stems = keywordStems(params.keywords);
+  // Если жанр назван, отбор идёт через Discover по жанрам — текст не нужен.
+  if (!stems.length || (params.genres || []).length) return [];
+  const values = [types];
+  const conditions = stems.map((stem) => {
+    values.push(`%${stem}%`);
+    const index = values.length;
+    return `(title ILIKE $${index} OR overview ILIKE $${index})`;
+  });
+  if (params.language) { values.push(params.language); }
+  const languageFilter = params.language ? `AND lower(data->>'original_language') = $${values.length}` : '';
+  const { rows } = await db.query(`
+    SELECT data, media_type, tmdb_id
+    FROM media_metadata
+    WHERE media_type = ANY($1)
+      AND (${conditions.join(' OR ')})
+      AND COALESCE((data->>'vote_count')::int, 0) >= 50
+      AND COALESCE((data->>'vote_average')::float, 0) >= 6
+      ${languageFilter}
+    ORDER BY COALESCE((data->>'vote_count')::int, 0) DESC
+    LIMIT 40`, values);
+  return rows.map((row) => ({
+    ...row.data,
+    id: row.tmdb_id,
+    media_type: row.media_type,
+    genre_ids: (row.data.genres || []).map((genre) => genre.id),
+    _local: true,
+  }));
 }
 
 function queryReason(item, params, refTitle, directors, actors) {
@@ -1317,6 +1364,7 @@ async function searchQueryOnly(query, options = {}) {
   }
   let reference = null;
   let raw = [];
+  const localKeys = new Set();
   const retrievalStarted = Date.now();
   if (hasPeople) {
     raw = personCandidates;
@@ -1342,7 +1390,18 @@ async function searchQueryOnly(query, options = {}) {
     context.throwIfExpired();
     const discoverItems = pages.filter((page) => page.status === 'fulfilled').flatMap((page) => page.value);
     telemetry.stages.discover = discoverItems.length;
-    raw = discoverItems;
+    // Запрос без жанра, но с темой («про врачей»): достаём кандидатов из своего
+    // каталога по русскому описанию и ставим первыми, чтобы их не срезал лимит.
+    let localItems = [];
+    try {
+      localItems = await localKeywordCandidates(params, types);
+    } catch (error) {
+      if (context.signal.aborted) throw error;
+      telemetry.partialReasons.push('local_keyword_failed');
+    }
+    telemetry.stages.localKeyword = localItems.length;
+    for (const item of localItems) localKeys.add(`${item.media_type}:${item.id}`);
+    raw = [...localItems, ...discoverItems];
     const terms = AI_QUERY_EXPANSION_ENABLED ? themeSearchTerms(params, query) : [];
     telemetry.stages.queryExpansionTerms = terms.length;
     if (terms.length) {
@@ -1399,6 +1458,8 @@ async function searchQueryOnly(query, options = {}) {
   // requests; a future request-wide AbortSignal can be passed at this seam.
   const detailed = await mapWithConcurrency(candidates, 4, async (item) => {
     context.throwIfExpired();
+    // Локальные кандидаты уже несут полные данные TMDB из media_metadata.
+    if (item._local) return item;
     try {
       const requestOptions = { signal: context.signal, timeoutMs: context.remainingMs(), maxRetries: 0 };
       const details = item.media_type === 'movie' ? await tmdbService.getMovieDetails(item.id, requestOptions) : await tmdbService.getTvDetails(item.id, requestOptions);
@@ -1415,8 +1476,15 @@ async function searchQueryOnly(query, options = {}) {
   const available = detailed.filter((item) => item && !excluded.has(`${item.media_type}:${item.id}`));
   const hardVerified = available.filter((item) => strictlyMatchesQuery(item, item.media_type, params, directors, actors));
   telemetry.stages.hardRejected = available.length - hardVerified.length;
-  const verified = hardVerified.filter((item) => isSemanticallyRelevant(item, params, reference));
+  let verified = hardVerified.filter((item) => isSemanticallyRelevant(item, params, reference));
   telemetry.stages.semanticRejected = hardVerified.length - verified.length;
+  // Запрос без жанра, но с темой: если по описанию каталога нашлось достаточно
+  // совпадений, показываем только их — иначе в выдачу добивается случайная
+  // популярная классика (WWE RAW в ответ на «сериал про врачей»).
+  if (localKeys.size >= 3) {
+    const localVerified = verified.filter((item) => localKeys.has(`${item.media_type}:${item.id}`));
+    if (localVerified.length >= 3) verified = localVerified;
+  }
   telemetry.matched = verified.length;
   const ranked = verified.map((item) => {
     const rankedItem = scoreQueryCandidate(item, params, item._similar, reference);
@@ -1569,6 +1637,7 @@ async function legacyPersonalizedSearchWithAI(userId, query, options = {}) {
 
 module.exports = {
   searchWithAI, parse_user_request, validateSearchParams,
+  keywordStems,
   fallback_parse, applyExplicitQueryConstraints, keywordRelevance,
   build_user_profile_data, search_candidates, findReferenceMovie,
   calculate_query_match, calculate_personal_match, calculate_positive_similarity,
