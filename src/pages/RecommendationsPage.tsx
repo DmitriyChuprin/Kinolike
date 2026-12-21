@@ -74,6 +74,7 @@ export function RecommendationsPage() {
       setCollections(smartData.collections || []);
       setPendingCatalog(Boolean(recData.pending));
       setLastQuery(''); setActiveFilters([]); setFeedbackDone({});
+      return Boolean(recData.pending);
     } catch (cause) {
       if (version === requestVersion.current) setError(requestError(cause, refresh ? 'refresh' : 'initial'));
     } finally {
@@ -97,7 +98,12 @@ export function RecommendationsPage() {
     setNovelty(mode); setNoveltyBusy(true); setNotice('');
     try {
       await api.tasteProfile.update({ novelty: mode });
-      await load(true);
+      // Пересчёт идёт в фоне: если подборка ещё готовится, пробуем забрать её пару раз.
+      let pending = await load(true);
+      for (let attempt = 0; pending && attempt < 3; attempt += 1) {
+        await new Promise(resolve => { window.setTimeout(resolve, 2500); });
+        pending = await load(true);
+      }
     } catch (cause) {
       setNovelty(previous);
       setNotice(cause instanceof Error ? cause.message : 'Не удалось изменить режим подборки');
