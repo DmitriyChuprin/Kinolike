@@ -33,6 +33,7 @@ export interface Movie {
   recommendationScore?: number;
   recommendationReason?: string;
   recommendationId?: number;
+  scoreComponents?: Record<string, number>;
   structuredReasons?: Record<string, unknown>;
   notes?: string;
   character?: string;

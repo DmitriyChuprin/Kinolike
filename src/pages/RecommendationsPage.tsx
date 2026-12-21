@@ -8,6 +8,18 @@ import { ApiRequestError, api, recommendationToMovie, type RecommendationItem } 
 import type { MediaType, Movie } from '../types';
 
 const negativeReasons = [['too_old', 'Слишком старое'], ['too_new', 'Слишком новое'], ['disliked_genre', 'Не нравится жанр'], ['disliked_actor', 'Не нравится актёр'], ['disliked_director', 'Не нравится режиссёр'], ['unknown', 'Малоизвестное'], ['already_seen', 'Уже видел'], ['not_now', 'Не подходит сейчас'], ['other', 'Другое']];
+const componentLabels: [string, string][] = [
+  ['personal_match', 'Совпадение с вкусом'],
+  ['taste_island', 'Остров вкуса'],
+  ['entity_affinity', 'Репутация франшизы, студии и авторов'],
+  ['positive_similarity', 'Похоже на любимое'],
+  ['negative_similarity', 'Похоже на то, что не зашло'],
+  ['quality_score', 'Оценка зрителей'],
+  ['imdb_quality_score', 'Рейтинг IMDb'],
+  ['mainstream_score', 'Популярность'],
+  ['freshness_score', 'Свежесть'],
+];
+const overlayPhrases = ['Подкручиваем кинорадар…', 'Калибруем баланс знакомого и нового…', 'Сверяемся с вашим вкусом…', 'Пересчитываем подборку…'];
 type FeedbackAction = 'want_to_watch' | 'watched' | 'not_interested' | 'hide';
 type QualityAction = 'relevant' | 'irrelevant';
 type BusyKind = 'initial' | 'refresh' | 'ask' | 'more' | null;
@@ -36,7 +48,16 @@ export function RecommendationsPage() {
   const [feedbackError, setFeedbackError] = useState<Record<string, string>>({});
   const [feedbackDone, setFeedbackDone] = useState<Record<string, FeedbackAction>>({});
   const [qualityLabels, setQualityLabels] = useState<Record<string, QualityAction>>({});
+  const [breakdownKey, setBreakdownKey] = useState('');
+  const [overlay, setOverlay] = useState('');
   const requestVersion = useRef(0);
+
+  // Короткий блокирующий оверлей: гасит случайные двойные клики, когда
+  // карточка схлопывается и следующая подпрыгивает под палец.
+  const showOverlay = () => {
+    setOverlay(overlayPhrases[Math.floor(Math.random() * overlayPhrases.length)]);
+    window.setTimeout(() => setOverlay(''), 500);
+  };
 
   const load = async (refresh = false) => {
     const version = ++requestVersion.current;
@@ -103,6 +124,7 @@ export function RecommendationsPage() {
 
   const sendFeedback = async (movie: Movie, action: FeedbackAction, reason?: string) => {
     const key = `${movie.mediaType}:${movie.id}`;
+    showOverlay();
     setFeedbackPending(key); setFeedbackError(current => ({ ...current, [key]: '' }));
     try {
       await api.recommendations.feedback({ tmdb_id: movie.id, media_type: movie.mediaType, recommendation_id: movie.recommendationId, action, reason });
@@ -139,11 +161,12 @@ export function RecommendationsPage() {
         {activeFilters.length > 0 && <div className="active-filters" aria-label="Условия запроса">{activeFilters.map(filter => <span key={filter}>{filter}</span>)}</div>}
         {filtered.length > 0 ? <div className="list-grid recommendations-results">{filtered.map(movie => {
           const key = `${movie.mediaType}:${movie.id}`;
-          return <article className="recommendation-card-wrap" key={key}><MovieCard movie={movie} showActions={false} /><div className="recommendation-card-detail"><p className="recommendation-reason">{movie.recommendationReason || 'Объяснение пока недоступно.'}</p><div className="recommendation-quality" role="group" aria-label={`Оценка рекомендации «${movie.title}»`}><button type="button" aria-pressed={qualityLabels[key] === 'relevant'} className={qualityLabels[key] === 'relevant' ? 'active' : ''} onClick={() => void labelQuality(movie, 'relevant')} disabled={feedbackPending === key}>Подходит</button><button type="button" aria-pressed={qualityLabels[key] === 'irrelevant'} className={qualityLabels[key] === 'irrelevant' ? 'active' : ''} onClick={() => void labelQuality(movie, 'irrelevant')} disabled={feedbackPending === key}>Не подходит</button></div><div className="feedback-actions" role="group" aria-label={`Действия с «${movie.title}»`}><button type="button" className={feedbackDone[key] === 'want_to_watch' ? 'active' : ''} onClick={() => react(movie, 'want_to_watch')} disabled={feedbackPending === key}>Хочу</button><button type="button" onClick={() => react(movie, 'watched')} disabled={feedbackPending === key}>Смотрел</button><button type="button" onClick={() => react(movie, 'not_interested')} disabled={feedbackPending === key}>Не интересно</button><button type="button" onClick={() => react(movie, 'hide')} disabled={feedbackPending === key}>Скрыть</button></div>{feedbackError[key] && <p className="recommendation-feedback-error" role="alert">{feedbackError[key]}</p>}</div></article>;
+          return <article className="recommendation-card-wrap" key={key}><MovieCard movie={movie} showActions={false} /><div className="recommendation-card-detail"><p className="recommendation-reason">{movie.recommendationReason || 'Объяснение пока недоступно.'}</p>{movie.recommendationScore !== undefined && <button type="button" className="recommendation-score-toggle" aria-expanded={breakdownKey === key} onClick={() => setBreakdownKey(current => current === key ? '' : key)}>Совпадение {movie.recommendationScore}%</button>}{breakdownKey === key && <ul className="recommendation-breakdown">{componentLabels.filter(([id]) => movie.scoreComponents?.[id] !== undefined).map(([id, label]) => <li key={id}><span>{label}</span><strong>{movie.scoreComponents?.[id]}</strong></li>)}</ul>}<div className="recommendation-quality" role="group" aria-label={`Оценка рекомендации «${movie.title}»`}><button type="button" aria-pressed={qualityLabels[key] === 'relevant'} className={qualityLabels[key] === 'relevant' ? 'active' : ''} onClick={() => void labelQuality(movie, 'relevant')} disabled={feedbackPending === key}>Подходит</button><button type="button" aria-pressed={qualityLabels[key] === 'irrelevant'} className={qualityLabels[key] === 'irrelevant' ? 'active' : ''} onClick={() => void labelQuality(movie, 'irrelevant')} disabled={feedbackPending === key}>Не подходит</button></div><div className="feedback-actions" role="group" aria-label={`Действия с «${movie.title}»`}><button type="button" className={feedbackDone[key] === 'want_to_watch' ? 'active' : ''} onClick={() => react(movie, 'want_to_watch')} disabled={feedbackPending === key}>Хочу</button><button type="button" onClick={() => react(movie, 'watched')} disabled={feedbackPending === key}>Смотрел</button><button type="button" onClick={() => react(movie, 'not_interested')} disabled={feedbackPending === key}>Не интересно</button><button type="button" onClick={() => react(movie, 'hide')} disabled={feedbackPending === key}>Скрыть</button></div>{feedbackError[key] && <p className="recommendation-feedback-error" role="alert">{feedbackError[key]}</p>}</div></article>;
         })}</div> : !busy && !error && <div className="recommendations-empty"><Icon name="film" /><h3>{pendingCatalog ? 'Подборка ещё готовится' : recommendations.length > 0 ? 'В этом разделе пока нет результатов' : 'Подходящих тайтлов не найдено'}</h3><p>{pendingCatalog ? 'Попробуйте обновить подборку чуть позже.' : lastQuery ? 'Условия запроса сохранены. Попробуйте изменить фразу, жанр, год или тип контента.' : 'Опишите настроение или обновите персональную подборку.'}</p></div>}
       </section>
       {collections.length > 0 && <section className="recommendations-collections"><div className="recommendations-section-heading"><div><p className="eyebrow">ЕЩЁ БОЛЬШЕ ИДЕЙ</p><h2>Умные коллекции</h2></div></div><div className="smart-collections">{collections.map(collection => <button type="button" key={collection.key} onClick={() => { requestVersion.current += 1; setBusy(null); setError(null); setLastQuery(''); setActiveFilters([]); setRecommendations(collection.items.map(recommendationToMovie)); }}>{collection.title}<small>{collection.items.length} вариантов</small></button>)}</div></section>}
     </div>
+    {overlay && <div className="recommendations-overlay" role="status" aria-live="polite"><span>{overlay}</span></div>}
     {reasonPicker && <Modal title="Почему не подходит?" className="feedback-dialog" onClose={() => setReasonPicker(null)}><p className="muted">Причину можно не выбирать.</p><div>{negativeReasons.map(([value, label]) => <button type="button" key={value} onClick={() => void sendFeedback(reasonPicker.movie, reasonPicker.action, value)} disabled={Boolean(feedbackPending)}>{label}</button>)}</div><button type="button" className="secondary-button" onClick={() => void sendFeedback(reasonPicker.movie, reasonPicker.action)} disabled={Boolean(feedbackPending)}>Пропустить</button>{feedbackError[`${reasonPicker.movie.mediaType}:${reasonPicker.movie.id}`] && <p role="alert">{feedbackError[`${reasonPicker.movie.mediaType}:${reasonPicker.movie.id}`]}</p>}</Modal>}
   </div>;
 }

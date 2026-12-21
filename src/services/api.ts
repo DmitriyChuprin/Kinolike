@@ -367,7 +367,7 @@ export function listItemToMovie(item: ListItem): Movie {
 
 export function recommendationToMovie(item: Json & { tmdb_id: number; media_type: MediaType }): Movie {
   const movie = toMovie({ ...item, id: item.tmdb_id, ...(item.details || {}) }, item.media_type);
-  return { ...movie, recommendationScore: Number(item.score) || undefined, recommendationReason: String(item.reason || ''), recommendationId: item.recommendation_id ? Number(item.recommendation_id) : undefined, structuredReasons: item.structured_reasons || undefined };
+  return { ...movie, recommendationScore: Number(item.score) || undefined, recommendationReason: String(item.reason || ''), recommendationId: item.recommendation_id ? Number(item.recommendation_id) : undefined, structuredReasons: item.structured_reasons || undefined, scoreComponents: (item.score_components && typeof item.score_components === 'object') ? item.score_components as Record<string, number> : undefined };
 }
 
 export function tmdbListToMovies(items: TmdbItem[] = [], mediaType?: MediaType) { return items.map((item) => toMovie(item, mediaType || (item.media_type === 'tv' ? 'tv' : 'movie'))); }

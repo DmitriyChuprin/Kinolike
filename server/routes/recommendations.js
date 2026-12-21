@@ -57,7 +57,7 @@ function cachedRecommendation(item) {
     release_date: details.release_date || null, first_air_date: details.first_air_date || null,
     genres: details.genres || [], vote_average: Number(details.vote_average) || 0,
     vote_count: Number(details.vote_count) || 0,
-    score: Number(item.score), reason: item.reason,
+    score: Number(item.score), score_components: item.score_components || {}, reason: item.reason,
     matched_movies: item.matched_movies || [], structured_reasons: item.structured_reasons || {},
     poster_path: details.poster_path || null, overview: details.overview || '',
     imdb_id: item.imdb_id || null, imdb_rating: item.imdb_rating == null ? null : Number(item.imdb_rating),
