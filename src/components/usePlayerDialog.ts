@@ -29,6 +29,11 @@ export function usePlayerDialog(onClose: () => void | Promise<void>, player: Ref
   const closeRef = useRef(onClose);
   menuRef.current = menu;
   closeRef.current = onClose;
+  // Итоговая видимость контролов: используется и для класса controls-hidden,
+  // и для «первое касание только показывает плашку».
+  const controlsVisible = visible || !playing || Boolean(menu) || blocked;
+  const visibleRef = useRef(controlsVisible);
+  visibleRef.current = controlsVisible;
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -161,7 +166,10 @@ export function usePlayerDialog(onClose: () => void | Promise<void>, player: Ref
   useEffect(() => {
     const dialog = dialogRef.current;
     const finePointer = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches ?? false;
-    const mayHide = finePointer && playing && !menu && !blocked;
+    // На телефоне контролы тоже прячутся: раньше автоскрытие было только для
+    // мыши, и на тач-экране плашка «JELLYFIN / название / ×» висела весь сеанс.
+    const mayHide = playing && !menu && !blocked;
+    const hideDelay = finePointer ? 3000 : 4500;
     let timer: number | undefined;
     const schedule = () => {
       window.clearTimeout(timer);
@@ -170,10 +178,24 @@ export function usePlayerDialog(onClose: () => void | Promise<void>, player: Ref
         // A keyboard user must never lose a focused control while tabbing.
         if (keyboardNavigationRef.current && dialog?.contains(document.activeElement)) return;
         setVisible(false);
-      }, 3000);
+      }, hideDelay);
     };
     const activity = () => { setVisible(true); schedule(); };
     const pointerActivity = () => { keyboardNavigationRef.current = false; activity(); };
+    let suppressInputUntil = 0;
+    // Первое касание по скрытым контролам только показывает их: без этого тап
+    // уходил в плеер и ставил видео на паузу. Клик приходит следом за
+    // pointerdown, поэтому гасим ввод коротким окном.
+    const revealOnly = (event: Event) => {
+      const now = Date.now();
+      if (visibleRef.current && now > suppressInputUntil) return;
+      if (!visibleRef.current) {
+        suppressInputUntil = now + 600;
+        pointerActivity();
+      }
+      event.stopPropagation();
+      event.preventDefault();
+    };
     const keyActivity = (event: KeyboardEvent) => {
       if (event.key === 'Tab') keyboardNavigationRef.current = true;
       activity();
@@ -186,6 +208,8 @@ export function usePlayerDialog(onClose: () => void | Promise<void>, player: Ref
     };
     activity();
     dialog?.addEventListener('pointermove', pointerActivity);
+    dialog?.addEventListener('pointerdown', revealOnly, true);
+    dialog?.addEventListener('click', revealOnly, true);
     dialog?.addEventListener('pointerdown', pointerActivity);
     dialog?.addEventListener('focusin', focusActivity);
     for (const event of ['playing', 'pause', 'ended', 'waiting', 'stalled', 'error']) dialog?.addEventListener(event, videoState, true);
@@ -193,6 +217,8 @@ export function usePlayerDialog(onClose: () => void | Promise<void>, player: Ref
     return () => {
       window.clearTimeout(timer);
       dialog?.removeEventListener('pointermove', pointerActivity);
+      dialog?.removeEventListener('pointerdown', revealOnly, true);
+      dialog?.removeEventListener('click', revealOnly, true);
       dialog?.removeEventListener('pointerdown', pointerActivity);
       dialog?.removeEventListener('focusin', focusActivity);
       for (const event of ['playing', 'pause', 'ended', 'waiting', 'stalled', 'error']) dialog?.removeEventListener(event, videoState, true);
@@ -200,5 +226,5 @@ export function usePlayerDialog(onClose: () => void | Promise<void>, player: Ref
     };
   }, [menu, blocked, playing]);
 
-  return { dialogRef, menu, setMenu, visible: visible || !playing || Boolean(menu) || blocked, fullscreen: fullscreenNative || fullscreenFallback || iosFullscreen || iosVideoFullscreen, fullscreenFallback, iosFullscreen, iosRotated, toggleFullscreen };
+  return { dialogRef, menu, setMenu, visible: controlsVisible, fullscreen: fullscreenNative || fullscreenFallback || iosFullscreen || iosVideoFullscreen, fullscreenFallback, iosFullscreen, iosRotated, toggleFullscreen };
 }

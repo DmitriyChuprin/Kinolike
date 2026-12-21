@@ -19,10 +19,15 @@
 .player-netflix-dialog .player-art-fullscreen{display:grid;place-items:center;width:44px;height:44px;padding:8px;border:0;background:transparent;color:inherit;cursor:pointer;touch-action:manipulation}
 .player-netflix-dialog .player-art-fullscreen:focus-visible{outline:2px solid #fff;outline-offset:-3px;border-radius:5px}
 .player-netflix-dialog .art-top,.player-netflix-dialog .art-state,.player-netflix-dialog .segment-skip-button{transition:opacity .28s ease}
+.player-netflix-dialog.controls-hidden .player-netflix-heading,.player-netflix-dialog.controls-hidden .player-netflix-toolbar,.player-netflix-dialog.controls-hidden .art-top,.player-netflix-dialog.controls-hidden .art-bottom,.player-netflix-dialog.controls-hidden .art-state,.player-netflix-dialog.controls-hidden .segment-skip-button{opacity:0!important;pointer-events:none!important}
+/* Крестик внутри плашки имеет свой pointer-events:auto — без этого он остаётся
+   кликабельным, будучи невидимым. */
+.player-netflix-dialog.controls-hidden .player-netflix-heading .jellyfin-player-close,.player-netflix-dialog.controls-hidden .player-netflix-toolbar button{pointer-events:none!important}
+.player-netflix-dialog.controls-hidden .player-netflix-heading{transform:translateY(-8px)}
+.player-netflix-dialog.controls-hidden .player-netflix-toolbar{transform:translateY(8px)}
+/* Прятанье контролов работает и на тач-экранах: раньше правила жили внутри
+   @media(hover:hover) and (pointer:fine), и на телефоне плашка не исчезала. */
 @media(hover:hover) and (pointer:fine){
-  .player-netflix-dialog.controls-hidden .player-netflix-heading,.player-netflix-dialog.controls-hidden .player-netflix-toolbar,.player-netflix-dialog.controls-hidden .art-top,.player-netflix-dialog.controls-hidden .art-bottom,.player-netflix-dialog.controls-hidden .art-state,.player-netflix-dialog.controls-hidden .segment-skip-button{opacity:0!important;pointer-events:none!important}
-  .player-netflix-dialog.controls-hidden .player-netflix-heading{transform:translateY(-8px)}
-  .player-netflix-dialog.controls-hidden .player-netflix-toolbar{transform:translateY(8px)}
   .player-netflix-dialog.controls-hidden .jellyfin-player-stage,.player-netflix-dialog.controls-hidden .jellyfin-artplayer,.player-netflix-dialog.controls-hidden .art-video{cursor:none!important}
 }
 .player-netflix-dialog .jellyfin-player-state{z-index:8;background:rgba(0,0,0,.83);font-size:16px}
