@@ -21,7 +21,8 @@ function shuffle(arr, rand) {
 
 async function loadRated(userId) {
   const { rows } = await db.query(`
-    SELECT ul.tmdb_id, ul.media_type, ul.rating, mm.data AS details
+    SELECT ul.tmdb_id, ul.media_type, ul.rating, mm.data AS details,
+           ul.watched_at, ul.updated_at, ul.added_at
     FROM user_lists ul
     JOIN media_metadata mm ON mm.tmdb_id = ul.tmdb_id AND mm.media_type = ul.media_type
     WHERE ul.user_id = $1 AND ul.status = 'watched' AND ul.rating IS NOT NULL

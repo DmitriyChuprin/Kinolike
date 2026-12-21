@@ -9,8 +9,25 @@ const intersection = (a, b) => [...a].filter(value => b.has(value));
 const jaccard = (a, b) => (!a.size && !b.size ? 0 : intersection(a, b).length / new Set([...a, ...b]).size);
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const roundScore = value => Math.round(clamp(value, 0, 100));
+// Нижний предел веса старой оценки: даже давние оценки сохраняют часть влияния.
+const MIN_TASTE_DECAY = 0.25;
 // В каталоге встречаются мусорные даты релиза (2099, 2055): в «новинки» их пускать нельзя.
 const plausibleYear = year => Number.isFinite(year) && year > 1900 && year <= new Date().getUTCFullYear() + 2;
+
+// Чистый расчёт множителя временного распада веса оценки.
+// Возвращает 1 при выключенном распаде, неизвестной или будущей дате,
+// иначе 0.5 ** (ageDays / halfLife) в пределах [MIN_TASTE_DECAY, 1].
+function tasteDecayFactor(ratedAt, now = Date.now()) {
+  const halfLife = Number(config.TASTE_DECAY_HALF_LIFE_DAYS);
+  if (!Number.isFinite(halfLife) || halfLife <= 0) return 1;
+  if (ratedAt == null) return 1;
+  const ratedTime = ratedAt instanceof Date ? ratedAt.getTime() : new Date(ratedAt).getTime();
+  const nowTime = now instanceof Date ? now.getTime() : Number(now);
+  if (!Number.isFinite(ratedTime) || !Number.isFinite(nowTime)) return 1;
+  const ageDays = (nowTime - ratedTime) / 86400000;
+  if (ageDays <= 0) return 1;
+  return clamp(0.5 ** (ageDays / halfLife), MIN_TASTE_DECAY, 1);
+}
 
 function decadeForYear(year) {
   return year > 0 ? Math.floor(year / 10) * 10 : null;
@@ -206,17 +223,18 @@ function movie_data(item) {
     imdb_id: item.imdb_id || data.imdb_id || data.external_ids?.imdb_id || null,
     imdb_rating: rawImdbRating == null ? null : Number(rawImdbRating),
     imdb_votes: rawImdbVotes == null ? null : Number(rawImdbVotes),
+    rated_at: item.watched_at || item.updated_at || item.added_at || null,
   };
 }
 
-function build_user_profile(watched, { disliked = [] } = {}) {
+function build_user_profile(watched, { disliked = [], now = Date.now() } = {}) {
   const rated = watched.map(movie_data).filter(movie => config.RATING_WEIGHTS[movie.rating] !== undefined);
   const features = ['genres', 'directors', 'actors', 'countries', 'languages', 'eras', 'overview', 'keywords'];
   const totals = Object.fromEntries(features.map(feature => [feature, new Map()]));
   const names = Object.fromEntries(features.map(feature => [feature, new Map()]));
   let totalWeight = 0;
   for (const movie of rated) {
-    const weight = config.RATING_WEIGHTS[movie.rating];
+    const weight = config.RATING_WEIGHTS[movie.rating] * tasteDecayFactor(movie.rated_at, now);
     if (!weight) continue;
     totalWeight += Math.abs(weight);
     for (const feature of features) {
@@ -455,7 +473,10 @@ function apply_diversity(scored, limit = config.RESULT_LIMIT, context = {}) {
 }
 
 function generate_recommendations({ watched, candidates, limit = config.RESULT_LIMIT, context = {} }) {
-  const profile = build_user_profile(context.profileWatched || watched, { disliked: context.disliked || [] });
+  const profile = build_user_profile(context.profileWatched || watched, {
+    disliked: context.disliked || [],
+    ...(context.now !== undefined ? { now: context.now } : {}),
+  });
   const rankingContext = { ...context, coldStart: !profile.isSufficient };
   // TMDB ids may overlap between movie and tv namespaces.
   const seen = new Set(watched.map(item => `${item.media_type || 'movie'}:${Number(item.tmdb_id || item.details?.id)}`));
@@ -522,6 +543,7 @@ function generate_recommendations({ watched, candidates, limit = config.RESULT_L
 
 module.exports = {
   movie_data,
+  tasteDecayFactor,
   build_user_profile,
   calculate_similarity,
   calculate_movie_score,

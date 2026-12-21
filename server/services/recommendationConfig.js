@@ -142,6 +142,8 @@ module.exports = {
 
   // Engine switch: 'v1' — текущий скоринг, 'v2' — со слоями из kinopok.
   ENGINE: process.env.RECOMMENDATION_ENGINE || 'v1',
+  // Период полураспада веса оценки в днях: 0 — временной распад выключен.
+  TASTE_DECAY_HALF_LIFE_DAYS: Number(process.env.TASTE_DECAY_HALF_LIFE_DAYS) || 0,
   ENTITY_INERTIA_C: Number(process.env.ENTITY_INERTIA_C) || 3,
   ENTITY_WEIGHT: Number(process.env.ENTITY_WEIGHT) || 0.14,
   ISLAND_WEIGHT: Number(process.env.ISLAND_WEIGHT) || 0.12,
