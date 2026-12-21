@@ -32,9 +32,18 @@ test('повторные показы усиливают штраф и упир�
   const rows = Array.from({ length: 5 }, (_, i) => ({ tmdb_id: 9, media_type: 'movie', shown_at: daysAgo(i + 1), opened_at: null }));
   const index = buildExposureIndex(rows);
   const result = exposurePenalty({ movie_id: 9, media_type: 'movie' }, index, NOW);
-  assert.equal(result.penalty, config.EXPOSURE.PENALTY_CAP);
+  const expected = Math.max(config.EXPOSURE.RECENT_PENALTY + config.EXPOSURE.REPEAT_PENALTY, config.EXPOSURE.PENALTY_CAP);
+  assert.equal(result.penalty, expected);
   assert.equal(result.signals.shows, 5);
   assert.equal(result.signals.daysSinceLastShow, 1);
+});
+
+test('повторный показ без свежести штрафуется только за количество', () => {
+  const rows = Array.from({ length: 3 }, (_, i) => ({ tmdb_id: 11, media_type: 'movie', shown_at: daysAgo(config.EXPOSURE.RECENT_DAYS + 5 + i), opened_at: null }));
+  const index = buildExposureIndex(rows);
+  const result = exposurePenalty({ movie_id: 11, media_type: 'movie' }, index, NOW);
+  assert.equal(result.penalty, Math.max(config.EXPOSURE.REPEAT_PENALTY, config.EXPOSURE.PENALTY_CAP));
+  assert.equal(result.signals.shows, 3);
 });
 
 test('показ давнее окна свежести не штрафуется', () => {
