@@ -4,6 +4,11 @@ const ENTITY_WEIGHT = Number(process.env.ENTITY_WEIGHT) || 0.45;
 // «Острова вкуса» на текущих данных не дают прироста recall@20 (см.
 // docs/recs-eval-baseline.md), поэтому по умолчанию выключены.
 const ISLAND_WEIGHT = process.env.ISLAND_WEIGHT === undefined ? 0 : Number(process.env.ISLAND_WEIGHT);
+// Мягкий вес соответствия длительности фильма вкусу пользователя (только v2).
+// Ноль в env должен выключать компонент, поэтому не через ||.
+// Замер recall@20 (docs/recs-eval-baseline.md): 0 → 10.25, 0.03 → 10.25 (медианная
+// позиция хуже: 139 против 128), 0.05 → 9.75, 0.08 → 8.00. По умолчанию выключен.
+const RUNTIME_WEIGHT = process.env.RUNTIME_WEIGHT === undefined ? 0 : Number(process.env.RUNTIME_WEIGHT);
 
 module.exports = {
   RATING_WEIGHTS: { 10: 5, 9: 4, 8: 3, 7: 2, 6: 1, 5: 0, 4: -1, 3: -2, 2: -3, 1: -4 },
@@ -57,7 +62,7 @@ module.exports = {
     classicMinImdbRating: 7,
     standardMinTmdbVotes: 300,
   },
-  DIVERSITY: { maxPerGenre: 3, maxPerDirector: 1, penalty: 12 },
+  DIVERSITY: { maxPerGenre: 3, maxPerDirector: 1, maxPerCollection: 2, penalty: 12 },
 
   // Scoring weights for the background/personal recommendation engine.
   PERSONAL_RECOMMENDATION_WEIGHTS: {
@@ -76,6 +81,7 @@ module.exports = {
     personal_match: 0.45,
     entity_affinity: ENTITY_WEIGHT,
     taste_island: ISLAND_WEIGHT,
+    runtime_fit: RUNTIME_WEIGHT,
     mainstream_score: 0.10,
     positive_similarity: 0.10,
     vote_confidence: 0.05,
@@ -144,6 +150,7 @@ module.exports = {
   ENGINE: process.env.RECOMMENDATION_ENGINE || 'v1',
   // Период полураспада веса оценки в днях: 0 — временной распад выключен.
   TASTE_DECAY_HALF_LIFE_DAYS: Number(process.env.TASTE_DECAY_HALF_LIFE_DAYS) || 0,
+  RUNTIME_WEIGHT,
   ENTITY_INERTIA_C: Number(process.env.ENTITY_INERTIA_C) || 3,
   ENTITY_WEIGHT: Number(process.env.ENTITY_WEIGHT) || 0.14,
   ISLAND_WEIGHT: Number(process.env.ISLAND_WEIGHT) || 0.12,

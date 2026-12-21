@@ -29,6 +29,28 @@ function tasteDecayFactor(ratedAt, now = Date.now()) {
   return clamp(0.5 ** (ageDays / halfLife), MIN_TASTE_DECAY, 1);
 }
 
+// Чистая оценка близости длительности фильма к предпочтительной:
+// 100 в пределах ±15 минут, линейно спадает до 0 при разнице ≥ 90 минут.
+function runtimeFitScore(runtime, preferred) {
+  if (!(Number(runtime) > 0) || !(Number(preferred) > 0)) return null;
+  const diff = Math.abs(Number(runtime) - Number(preferred));
+  if (diff <= 15) return 100;
+  if (diff >= 90) return 0;
+  return roundScore(100 - ((diff - 15) / 75) * 100);
+}
+
+// Медиана длительности высоко оценённых фильмов (только movie, runtime > 0).
+function build_runtime_preference(ratedMovies) {
+  const runtimes = ratedMovies
+    .filter(movie => movie.media_type === 'movie' && Number(movie.runtime) > 0 && Number(movie.rating) >= 7)
+    .map(movie => Number(movie.runtime))
+    .sort((a, b) => a - b);
+  if (!runtimes.length) return { preferred: null, sampleSize: 0 };
+  const middle = Math.floor(runtimes.length / 2);
+  const median = runtimes.length % 2 ? runtimes[middle] : (runtimes[middle - 1] + runtimes[middle]) / 2;
+  return { preferred: Math.round(median), sampleSize: runtimes.length };
+}
+
 function decadeForYear(year) {
   return year > 0 ? Math.floor(year / 10) * 10 : null;
 }
@@ -253,6 +275,7 @@ function build_user_profile(watched, { disliked = [], now = Date.now() } = {}) {
     names,
     totalWeight,
     era_preference: build_era_preference(rated),
+    runtimePreference: build_runtime_preference(rated),
     entityAffinity: config.ENGINE === 'v2' ? buildEntityAffinity(rated) : null,
     islands: config.ENGINE === 'v2' && Number(config.ISLAND_WEIGHT) > 0 ? buildIslands(
       rated.filter(movie => Number(movie.rating) >= 8),
@@ -324,6 +347,9 @@ function calculate_movie_score(candidateInput, profile, context = {}) {
   component.imdb_vote_confidence = calculate_imdb_vote_confidence(candidate);
   component.imdb_confidence_level = imdb_confidence_level(candidate.imdb_votes);
   component.freshness_score = calculate_freshness_score(candidate, profile, context);
+  if (profile.runtimePreference?.preferred && candidate.runtime > 0) {
+    component.runtime_fit = runtimeFitScore(candidate.runtime, profile.runtimePreference.preferred);
+  }
   component.positive_similarity = roundScore(highSimilarity * 100);
   component.negative_similarity = roundScore(lowSimilarity * 100);
   if (profile.entityAffinity) {
@@ -441,7 +467,7 @@ function reason_for(candidateInput, profile, { coldStart = false, components = n
 }
 
 function apply_diversity(scored, limit = config.RESULT_LIMIT, context = {}) {
-  const selected = []; const genreCount = new Map(); const directors = new Set();
+  const selected = []; const genreCount = new Map(); const directors = new Set(); const collections = new Map();
   const sorted = [...scored].sort((a, b) => b.score - a.score);
   const mainstreamMode = !context.prefer_hidden_gems && !context.prefer_classics;
   const mainstreamTarget = Math.ceil(limit * 0.60);
@@ -461,12 +487,15 @@ function apply_diversity(scored, limit = config.RESULT_LIMIT, context = {}) {
     if (mainstreamMode && isNiche && selected.length < mainstreamTarget && remainingMainstream >= mainstreamTarget - selected.length) continue;
 
     const genres = [...(candidate.genres || [])]; const primaryGenre = genres[0]; const director = [...(candidate.directors || [])][0];
+    const collection = [...(candidate.collections || [])][0];
     const crowdedGenre = primaryGenre && (genreCount.get(primaryGenre) || 0) >= config.DIVERSITY.maxPerGenre;
-    if ((crowdedGenre || (director && directors.has(director))) && selected.length >= Math.ceil(limit / 2)) continue;
+    const crowdedCollection = collection && (collections.get(collection) || 0) >= config.DIVERSITY.maxPerCollection;
+    if ((crowdedGenre || (director && directors.has(director)) || crowdedCollection) && selected.length >= Math.ceil(limit / 2)) continue;
     selected.push({ ...item, candidate });
     if (isNiche) nicheCount += 1;
     if (primaryGenre) genreCount.set(primaryGenre, (genreCount.get(primaryGenre) || 0) + 1);
     if (director) directors.add(director);
+    if (collection) collections.set(collection, (collections.get(collection) || 0) + 1);
     if (selected.length >= limit) break;
   }
   return selected;
@@ -544,6 +573,7 @@ function generate_recommendations({ watched, candidates, limit = config.RESULT_L
 module.exports = {
   movie_data,
   tasteDecayFactor,
+  runtimeFitScore,
   build_user_profile,
   calculate_similarity,
   calculate_movie_score,
