@@ -50,6 +50,9 @@ services:
       KINOLIKE_API_RATE_WINDOW_MS: ${KINOLIKE_API_RATE_WINDOW_MS:-60000}
       KINOLIKE_API_DOCS: ${KINOLIKE_API_DOCS:-false}
       STREAMING_DIAGNOSTICS: ${STREAMING_DIAGNOSTICS:-false}
+      # Движок рекомендаций: v2 = граф репутаций сущностей + локальный пул кандидатов.
+      # Офлайн-замер: recall@20 10.33 (v1) → 13.50 (v2) на 6 пулах × 2 holdout.
+      RECOMMENDATION_ENGINE: ${RECOMMENDATION_ENGINE:-v2}
     depends_on:
       db:
         condition: service_healthy
