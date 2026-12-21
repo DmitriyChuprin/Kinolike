@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ApiRequestError, api, type ViewerReview, type ViewerReviewPage } from '../services/api';
+import { ApiRequestError, api, type ReviewSummary, type ViewerReview, type ViewerReviewPage } from '../services/api';
 import type { MediaType } from '../types';
 
 export function mergeReviewPages(pages: Record<number, ViewerReviewPage>): ViewerReview[] {
@@ -20,6 +20,46 @@ export function safeReviewUrl(value: string | null): string | null {
       && !url.username && !url.password && !url.port && /^\/review\/[^/]+\/?$/.test(url.pathname)
       ? url.toString() : null;
   } catch { return null; }
+}
+
+// «На основе 1 отзыва» / «На основе 8 отзывов» — родительный падеж числительных.
+function reviewCountLabel(count: number) {
+  return `${count} ${count % 10 === 1 && count % 100 !== 11 ? 'отзыва' : 'отзывов'}`;
+}
+
+// Сводка приходит обычным текстом: короткие заголовки вроде «Сильные стороны»
+// стоят отдельной строкой, абзацы разделены пустой строкой.
+function SummaryBody({ text }: { text: string }) {
+  const blocks = text.split(/\n{2,}/).map(block => block.trim()).filter(Boolean);
+  return <div className="review-summary-body">{blocks.map((block, index) => {
+    const lines = block.split('\n').map(line => line.trim()).filter(Boolean);
+    const [first, ...rest] = lines;
+    const isHeading = rest.length > 0 && first.length <= 40 && !/[.!?…:]$/.test(first);
+    return <div className="review-summary-block" key={`${index}-${first.slice(0, 24)}`}>
+      {isHeading ? <><strong>{first}</strong><p>{rest.join(' ')}</p></> : <p>{lines.join(' ')}</p>}
+    </div>;
+  })}</div>;
+}
+
+// Блок сводки живёт отдельно от ленты отзывов: права на публикацию отзывов
+// (REVIEWS_FEED_ENABLED) к внутренней AI-сводке отношения не имеют.
+export function ReviewSummarySection({ mediaType, id }: { mediaType: MediaType; id: number }) {
+  const [summary, setSummary] = useState<ReviewSummary | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    setSummary(null);
+    void api.tmdb.reviewSummary(mediaType, id, controller.signal)
+      .then(result => { if (!controller.signal.aborted) setSummary(result); })
+      .catch(() => { if (!controller.signal.aborted) setSummary({ summary: null, sourceCount: 0 }); });
+    return () => controller.abort();
+  }, [mediaType, id]);
+  if (!summary) return <p className="review-summary-loading" role="status">Собираем сводку отзывов…</p>;
+  if (!summary.summary) return null;
+  return <aside className="review-summary" aria-label="Сводка отзывов">
+    <div className="review-summary-head"><span className="title-section-kicker">СВОДКА ОТЗЫВОВ</span><h3>Что говорят зрители</h3></div>
+    <SummaryBody text={summary.summary} />
+    <p className="review-summary-credit">{summary.sourceCount > 0 ? `На основе ${reviewCountLabel(summary.sourceCount)}` : 'На основе отзывов зрителей'} · сводка сгенерирована ИИ</p>
+  </aside>;
 }
 
 function ReviewCard({ review }: { review: ViewerReview }) {

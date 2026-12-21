@@ -96,6 +96,16 @@
 .title-details .continue-opening-state:not(.continue-opening-error) { margin: 14px 0; color: #d2d3d7; }
 .title-details .review-panel { margin-top: 30px; border-color: #393a41; border-radius: 9px; background: #202125; }
 .viewer-reviews { margin-top: 48px; }
+.title-review-summary { margin-top: 44px; }
+.title-review-summary + .viewer-reviews { margin-top: 20px; }
+.review-summary { margin: 0 0 20px; padding: 20px 22px; border: 1px solid #393a41; border-left: 3px solid #e4524d; border-radius: 9px; background: #1e2024; }
+.review-summary-head { margin-bottom: 12px; }
+.review-summary-head h3 { margin: 5px 0 0; color: #fafafa; font-family: 'Manrope', system-ui, sans-serif; font-size: 19px; font-weight: 750; letter-spacing: -.035em; }
+.review-summary-body { display: grid; gap: 13px; }
+.review-summary-block strong { display: block; margin-bottom: 4px; color: #ef7971; font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.review-summary-block p { margin: 0; color: #d3d4d7; font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+.review-summary-credit { margin: 14px 0 0; color: #85878d; font-size: 11px; }
+.review-summary-loading { margin: 0 0 20px; padding: 18px 22px; border: 1px solid #303136; border-radius: 9px; color: #85878d; font-size: 12px; background: #1b1d21; }
 .viewer-reviews-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .viewer-review-card, .viewer-review-skeleton { min-width: 0; padding: 21px; border: 1px solid #393a41; border-radius: 9px; background: #202125; }
 .viewer-review-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
@@ -170,6 +180,8 @@ html[data-theme='light'] .netflix-title-shell .title-details .jellyfin-selectors
 @media (max-width: 760px) {
   .viewer-reviews-grid { grid-template-columns: 1fr; }
   .viewer-review-card, .viewer-review-skeleton { padding: 17px; }
+  .review-summary { padding: 16px 17px; }
+  .review-summary-head h3 { font-size: 17px; }
   .title-hero { min-height: 590px; padding: 105px 20px 50px; }
   .title-backdrop { object-position: 57% 26%; }
   .title-backdrop-shade { background: linear-gradient(0deg, #101113 0%, rgba(11,12,14,.93) 20%, rgba(11,12,14,.62) 54%, rgba(11,12,14,.18) 100%); }

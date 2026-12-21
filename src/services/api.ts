@@ -297,7 +297,7 @@ export const api = {
     topRated: () => request<{ results: TmdbItem[] }>('/api/tmdb/movie/top_rated'),
     detail: (type: MediaType, id: number) => request<Json>(`/api/tmdb/${type}/${id}`),
     similar: (type: MediaType, id: number) => request<{ results: TmdbItem[] }>(`/api/tmdb/${type}/${id}/similar`),
-    reviewSummary: (type: MediaType, id: number) => request<ReviewSummary>(`/api/tmdb/${type}/${id}/review-summary`),
+    reviewSummary: (type: MediaType, id: number, signal?: AbortSignal) => request<ReviewSummary>(`/api/tmdb/${type}/${id}/review-summary`, { signal }),
     reviewsFeedStatus: (signal?: AbortSignal) => request<{ enabled: boolean }>('/api/tmdb/reviews-feed/status', { signal, cache: 'no-store' }),
     reviews: (type: MediaType, id: number, page = 1, language?: string, signal?: AbortSignal) => request<ViewerReviewPage>(`/api/tmdb/${type}/${id}/reviews${queryString({ page, language })}`, { signal, cache: 'no-store' }),
     person: (id: number) => request<Json>(`/api/tmdb/person/${id}`),
