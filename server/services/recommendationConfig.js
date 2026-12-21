@@ -13,6 +13,25 @@ module.exports = {
   // Откуда берутся кандидаты: 'head' — верх пула по IMDb (200 тайтлов),
   // 'full' — весь пул quality gate (~2.5k). См. docs/recs-eval-baseline.md.
   CANDIDATE_MODE: process.env.CANDIDATE_MODE === 'full' ? 'full' : 'head',
+  // Усталость от повторов: тайтл, который уже висел в ленте и не был открыт,
+  // опускается ниже свежих кандидатов. Открытый тайтл штрафа не получает.
+  // RECENT_PENALTY=-2 подобран замером (server/cli/eval-exposure.js): при -2 из
+  // 20 позиций сохраняется 6 (45 уникальных тайтлов за 3 генерации против 20
+  // без слоя), при -3 — 2, при -4 и ниже выдача меняется целиком (0 общих).
+  EXPOSURE: {
+    RECENT_DAYS: Number(process.env.EXPOSURE_RECENT_DAYS) || 7,
+    RECENT_PENALTY: Number(process.env.EXPOSURE_RECENT_PENALTY) || -2,
+    SHOW_THRESHOLD: Number(process.env.EXPOSURE_SHOW_THRESHOLD) || 3,
+    REPEAT_PENALTY: Number(process.env.EXPOSURE_REPEAT_PENALTY) || -12,
+    PENALTY_CAP: Number(process.env.EXPOSURE_PENALTY_CAP) || -18,
+  },
+  // Слоты исследования: часть выдачи отдаётся тайтлам из хвоста ранжирования.
+  EXPLORATION: {
+    SLOTS: process.env.EXPLORATION_SLOTS === undefined ? 2 : Number(process.env.EXPLORATION_SLOTS),
+    MIN_RANK: 21,
+    MAX_RANK: 80,
+    SEED_BUCKET_HOURS: 6,
+  },
   CANDIDATE_LIMIT: 60,
   RESULT_LIMIT: 20,
   MIN_RATED_MOVIES: 2,

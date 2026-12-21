@@ -1,6 +1,7 @@
 const config = require('./recommendationConfig');
 const { buildEntityAffinity, affinityScore, affinityExplain } = require('./entityAffinity');
 const { buildIslands, islandScore } = require('./tasteIslands');
+const { exposurePenalty, pickExplorationSlots } = require('./recommendationExposure');
 
 const tokenize = text => new Set(String(text || '').toLowerCase()
   .replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(word => word.length >= 4));
@@ -336,6 +337,13 @@ function calculate_movie_score(candidateInput, profile, context = {}) {
     component.feedback_signals = feedback.signals;
     score = roundScore(clamp(score + feedback.adjustment, 0, 100));
   }
+  if (context.exposure) {
+    const exposure = exposurePenalty(candidate, context.exposure, context.now);
+    if (exposure.penalty) {
+      component.exposure_penalty = exposure.penalty;
+      score = roundScore(clamp(score + exposure.penalty, 0, 100));
+    }
+  }
   return { score, components: component, candidate };
 }
 
@@ -474,6 +482,21 @@ function generate_recommendations({ watched, candidates, limit = config.RESULT_L
       if (selected.length >= limit) selected.pop();
       selected.push(alternative);
       selectedKeys.add(`${alternative.candidate.media_type}:${alternative.candidate.movie_id}`);
+    }
+  }
+  // Слоты исследования: несколько последних мест отдаются тайтлам из хвоста
+  // ранжирования, чтобы лента не сводилась к одной и той же двадцатке.
+  const explorationSlots = Math.max(0, Math.min(Number(config.EXPLORATION.SLOTS) || 0, Math.floor(limit / 4)));
+  if (explorationSlots && context.exploration !== false) {
+    const bucketMs = config.EXPLORATION.SEED_BUCKET_HOURS * 3600 * 1000;
+    const seed = context.explorationSeed ?? Math.floor((context.now ?? Date.now()) / bucketMs);
+    const picked = pickExplorationSlots(scored, {
+      count: explorationSlots, seed, taken: selectedKeys,
+    }).filter(item => !selectedKeys.has(`${item.candidate.media_type}:${item.candidate.movie_id}`));
+    for (const item of picked) {
+      if (selected.length >= limit) selected.pop();
+      selected.push(item);
+      selectedKeys.add(`${item.candidate.media_type}:${item.candidate.movie_id}`);
     }
   }
   const recommendations = selected.map(item => ({

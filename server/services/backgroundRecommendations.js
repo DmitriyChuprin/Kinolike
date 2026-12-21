@@ -7,6 +7,7 @@ const config = require('./recommendationConfig');
 const localCandidates = require('./localCandidates');
 const tasteProfile = require('./tasteProfile');
 const recommendationHistory = require('./recommendationHistory');
+const { buildExposureIndex } = require('./recommendationExposure');
 const db = require('../db/database');
 const pendingJobs = new Map();
 const runningJobs = new Set();
@@ -132,7 +133,11 @@ async function generateForUser(userId) {
       ? Promise.resolve({ ...item.details, media_type: item.media_type })
       : (item.media_type === 'tv' ? tmdb.getTvDetails : tmdb.getMovieDetails)(item.id)
         .then(details => ({ ...details, media_type: item.media_type })).catch(() => null)));
-    const [preferences, feedbackSignals] = await Promise.all([tasteProfile.getPreferences(userId), recommendationHistory.getFeedbackSignals(userId)]);
+    const [preferences, feedbackSignals, exposureRows] = await Promise.all([
+      tasteProfile.getPreferences(userId), recommendationHistory.getFeedbackSignals(userId),
+      db.query(`SELECT tmdb_id, media_type, shown_at, opened_at FROM recommendation_events
+                WHERE user_id = $1 AND shown_at > NOW() - INTERVAL '30 days'`, [userId]).then(result => result.rows),
+    ]);
     const { rows: disliked } = await db.query(`
       SELECT rf.tmdb_id, rf.media_type, mm.data AS details
       FROM recommendation_feedback rf
@@ -142,6 +147,7 @@ async function generateForUser(userId) {
         AND rf.created_at > NOW() - INTERVAL '365 days'`, [userId]);
     const { recommendations } = generate_recommendations({ watched, candidates: details, context: {
       preferences, feedbackSignals, disliked, profileWatched,
+      exposure: buildExposureIndex(exposureRows),
       prefer_recent: preferences.novelty === 'fresh',
       prefer_hidden_gems: preferences.novelty === 'deep',
     } });
