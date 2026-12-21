@@ -96,4 +96,12 @@ module.exports = {
   SEMANTIC_RERANK_TOP_N: 12,
   SEMANTIC_RERANK_TIMEOUT_MS: 1800,
   QUERY_RANKING: { intent: 0.60, quality: 0.25, popularity: 0.10, diversity: 0.05, bayesianPrior: 6.5, bayesianVotes: 2000, typeQuota: 0.5 },
+
+  // Engine switch: 'v1' — текущий скоринг, 'v2' — со слоями из kinopok.
+  ENGINE: process.env.RECOMMENDATION_ENGINE || 'v1',
+  ENTITY_INERTIA_C: Number(process.env.ENTITY_INERTIA_C) || 3,
+  ENTITY_WEIGHT: Number(process.env.ENTITY_WEIGHT) || 0.14,
+  ISLAND_WEIGHT: Number(process.env.ISLAND_WEIGHT) || 0.12,
+  ISLAND_MAX_CLUSTERS: 6,
+  SNOOZE_DAYS: 14,
 };

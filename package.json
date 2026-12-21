@@ -12,6 +12,8 @@
     "preview": "vite preview",
     "update-imdb-data": "node server/cli/update-imdb-data.js",
     "update-imdb-ratings": "node server/cli/update-imdb-ratings.js",
+    "test:unit": "node --test \"server/tests/unit/**/*.test.js\"",
+    "eval:recommendations": "node server/cli/eval-recommendations.js",
     "check:frontend": "npm run typecheck && npm run lint && npm run build"
   },
   "dependencies": {

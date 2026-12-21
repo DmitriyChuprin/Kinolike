@@ -74,6 +74,7 @@ const db = {
   connect: () => pool.connect(),
   pool,
   initSchema,
+  end: () => pool.end(),
 };
 
 module.exports = db;
