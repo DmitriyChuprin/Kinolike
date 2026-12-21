@@ -157,6 +157,63 @@ router.delete('/:id', async (req, res) => {
   }
 });
 
+// Части франшизы для пакетного скрытия: берём из локальной БД, без TMDB.
+router.get('/collection', async (req, res) => {
+  try {
+    const tmdbId = Number(req.query.tmdb_id);
+    const mediaType = req.query.media_type === 'tv' ? 'tv' : 'movie';
+    if (!Number.isInteger(tmdbId) || tmdbId <= 0) return res.status(400).json({ error: 'Некорректный media entity' });
+    const { rows: seed } = await db.query(
+      `SELECT data->'belongs_to_collection' AS collection FROM media_metadata
+       WHERE tmdb_id = $1 AND media_type = $2`, [tmdbId, mediaType]);
+    const collection = seed[0]?.collection;
+    if (!collection?.id) return res.json({ collection: null, parts: [] });
+    const { rows: parts } = await db.query(`
+      SELECT mm.tmdb_id, mm.media_type, mm.title, mm.release_year, mm.poster_path,
+             mm.data->>'release_date' AS release_date
+      FROM media_metadata mm
+      WHERE mm.data->'belongs_to_collection'->>'id' = $1
+      ORDER BY mm.data->>'release_date' NULLS LAST`, [String(collection.id)]);
+    res.json({ collection: { id: collection.id, name: collection.name || '' }, parts });
+  } catch (err) {
+    console.error('Ошибка получения франшизы:', err);
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// Пакетная разметка франшизы: помечает части как просмотренные/скрытые
+// с source='batch', чтобы они не попадали в модель вкуса.
+router.post('/batch', async (req, res) => {
+  try {
+    const { collection_id: collectionId, items: explicitItems, status = 'watched', exclude = [] } = req.body || {};
+    if (!isSupportedStatus(status)) return res.status(400).json({ error: 'Статус больше не поддерживается' });
+    let parts = [];
+    if (Array.isArray(explicitItems) && explicitItems.length) {
+      parts = explicitItems
+        .filter(item => Number.isInteger(Number(item.tmdb_id)) && ['movie', 'tv'].includes(item.media_type))
+        .map(item => ({ tmdb_id: Number(item.tmdb_id), media_type: item.media_type }));
+    } else if (collectionId) {
+      const { rows } = await db.query(`
+        SELECT tmdb_id, media_type FROM media_metadata
+        WHERE data->'belongs_to_collection'->>'id' = $1`, [String(collectionId)]);
+      parts = rows;
+    } else {
+      return res.status(400).json({ error: 'Не указана франшиза' });
+    }
+    const excludeKeys = new Set((exclude || []).map(item => `${item.media_type}:${Number(item.tmdb_id)}`));
+    const items = parts.filter(item => !excludeKeys.has(`${item.media_type}:${Number(item.tmdb_id)}`));
+    if (!items.length) return res.status(400).json({ error: 'Части франшизы не найдены' });
+    const created = await ListItemModel.createBatch(req.user.id, items.map(item => ({ ...item, status })));
+    await RecommendationModel.clearCache(req.user.id);
+    scheduleGeneration(req.user.id);
+    await tasteProfile.invalidate(req.user.id);
+    res.status(201).json({ created: created.changes, skipped: parts.length - items.length });
+  } catch (err) {
+    console.error('Ошибка пакетной разметки:', err);
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
 // Экспорт
 router.get('/export', async (req, res) => {
   try {

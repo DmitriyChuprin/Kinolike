@@ -135,13 +135,42 @@ const ListItemModel = {
     return rows[0] || null;
   },
 
-  async create(userId, { tmdb_id, media_type, status = 'want_to_watch' }) {
+  async create(userId, { tmdb_id, media_type, status = 'want_to_watch', source = 'user' }) {
     assertSupportedStatus(status);
     const { rows, rowCount } = await db.query(
-      'INSERT INTO user_lists (user_id, tmdb_id, media_type, status) VALUES ($1, $2, $3, $4) RETURNING id',
-      [userId, tmdb_id, media_type, status]
+      'INSERT INTO user_lists (user_id, tmdb_id, media_type, status, source) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+      [userId, tmdb_id, media_type, status, source === 'batch' ? 'batch' : 'user']
     );
     return { lastInsertRowid: rows[0].id, changes: rowCount };
+  },
+
+  // Пакетная разметка (скрытие франшизы): не перетирает пользовательские
+  // записи и их оценки, а массовые отметки помечает source='batch'.
+  async createBatch(userId, items) {
+    if (!items?.length) return { changes: 0 };
+    items.forEach((item) => assertSupportedStatus(item.status || 'watched'));
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      let changes = 0;
+      for (const item of items) {
+        const result = await client.query(`
+          INSERT INTO user_lists (user_id, tmdb_id, media_type, status, source, watched_at)
+          VALUES ($1, $2, $3, $4, 'batch', CASE WHEN $4 = 'watched' THEN CURRENT_TIMESTAMP ELSE NULL END)
+          ON CONFLICT (user_id, tmdb_id, media_type) DO UPDATE SET
+            status = CASE WHEN user_lists.source = 'batch' THEN EXCLUDED.status ELSE user_lists.status END,
+            watched_at = COALESCE(user_lists.watched_at, EXCLUDED.watched_at),
+            updated_at = CURRENT_TIMESTAMP`, [userId, item.tmdb_id, item.media_type, item.status || 'watched']);
+        changes += result.rowCount;
+      }
+      await client.query('COMMIT');
+      return { changes };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
   },
 
   async update(id, { status, rating, notes, watched_at }) {
@@ -190,7 +219,7 @@ const ListItemModel = {
       await client.query('DELETE FROM user_lists WHERE user_id = $1', [userId]);
       for (const item of items) {
         await client.query(
-          'INSERT INTO user_lists (user_id, tmdb_id, media_type, status, rating, notes, added_at, watched_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+          'INSERT INTO user_lists (user_id, tmdb_id, media_type, status, rating, notes, added_at, watched_at, source) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
           [
             userId,
             item.tmdb_id,
@@ -199,7 +228,8 @@ const ListItemModel = {
             item.rating || null,
             item.notes || null,
             item.added_at || new Date().toISOString(),
-            item.watched_at || null
+            item.watched_at || null,
+            item.source === 'batch' ? 'batch' : 'user'
           ]
         );
       }
