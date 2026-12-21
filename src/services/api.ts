@@ -74,6 +74,8 @@ export type NewEpisode = { tmdbId: number; title: string; posterPath: string | n
 export type ReviewSummary = { summary: string | null; sourceCount: number; language?: string; cached?: boolean; generatedAt?: string };
 export type Trailer = { source: 'youtube' | 'vk' | 'rutube' | 'vimeo'; videoId?: string | null; url: string; embedUrl?: string | null; language?: string | null; type?: string | null; official: boolean; title?: string | null; score: number };
 export type RecommendationItem = Json & { tmdb_id: number; media_type: MediaType; recommendation_id?: number; structured_reasons?: Json };
+export type FranchisePart = { tmdb_id: number; media_type: MediaType; title?: string | null; release_year?: number | null; poster_path?: string | null; release_date?: string | null };
+export type NoveltyMode = 'all' | 'fresh' | 'deep';
 export type StreamingTrendingItem = { position: number; tmdbId: number; mediaType: MediaType };
 export type StreamingTrending = { service: 'kion' | 'wink' | 'premier'; updatedAt: string | null; items: StreamingTrendingItem[]; unavailable?: boolean };
 export type TorrentRelease = { resolution: string | null; source: string | null; videoCodec: string | null; hdr: string | null; audio: { languages: string[]; studios: string[]; type: string | null; codec: string | null; channels: string | null }; subtitles: { present: boolean; languages: string[]; kind: string | null }; confidence: 'title' | 'none' };
@@ -266,6 +268,8 @@ export const api = {
     remove: (id: number) => request<{ message: string }>(`/api/lists/${id}`, { method: 'DELETE' }),
     exportAll: () => request<ListItem[]>('/api/lists/export'),
     importAll: (items: unknown[]) => request<{ message: string; count: number }>('/api/lists/import', { method: 'POST', body: JSON.stringify({ items }) }),
+    collection: (tmdbId: number, mediaType: MediaType) => request<{ collection: { id: number | string; name: string } | null; parts: FranchisePart[] }>('/api/lists/collection' + queryString({ tmdb_id: tmdbId, media_type: mediaType })),
+    batch: (payload: { collection_id?: number | string; items?: { tmdb_id: number; media_type: MediaType }[]; status?: ListStatus; exclude?: { tmdb_id: number; media_type: MediaType }[] }) => request<{ created: number; skipped: number }>('/api/lists/batch', { method: 'POST', body: JSON.stringify(payload) }),
   },
   watched: {
     get: (params: Record<string, string | number | undefined> = {}) => request<{ items: ListItem[] }>('/api/watched' + queryString(params)),
@@ -280,6 +284,7 @@ export const api = {
   tasteProfile: {
     get: (refresh = false) => request<{ profile: Json }>(`/api/taste-profile${refresh ? '?refresh=true' : ''}`),
     update: (preferences: Json) => request<{ preferences: Json }>('/api/taste-profile/preferences', { method: 'PUT', body: JSON.stringify(preferences) }),
+    preferences: () => request<{ preferences: Json & { novelty?: NoveltyMode } }>('/api/taste-profile/preferences'),
   },
   tmdb: {
     search: (query: string, type = 'multi', page = 1, filters: { year?: string; sort?: string } = {}, signal?: AbortSignal) => request<{ results: TmdbItem[]; total_pages: number; total_results: number }>(`/api/tmdb/search${queryString({ query, type, page, ...filters })}`, { signal }),

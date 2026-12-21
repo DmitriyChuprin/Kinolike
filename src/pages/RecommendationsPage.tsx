@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Modal } from '../components/Modal';
 import { MovieCard, MovieRow, RecommendationPrompt } from '../components/ui';
-import { ApiRequestError, api, recommendationToMovie, type RecommendationItem } from '../services/api';
+import { ApiRequestError, api, recommendationToMovie, type FranchisePart, type NoveltyMode, type RecommendationItem } from '../services/api';
 import type { MediaType, Movie } from '../types';
 
 const negativeReasons = [['too_old', 'Слишком старое'], ['too_new', 'Слишком новое'], ['disliked_genre', 'Не нравится жанр'], ['disliked_actor', 'Не нравится актёр'], ['disliked_director', 'Не нравится режиссёр'], ['unknown', 'Малоизвестное'], ['already_seen', 'Уже видел'], ['not_now', 'Не подходит сейчас'], ['other', 'Другое']];
@@ -20,6 +20,8 @@ const componentLabels: [string, string][] = [
   ['freshness_score', 'Свежесть'],
 ];
 const overlayPhrases = ['Подкручиваем кинорадар…', 'Калибруем баланс знакомого и нового…', 'Сверяемся с вашим вкусом…', 'Пересчитываем подборку…'];
+const noveltyOptions: [NoveltyMode, string][] = [['all', 'Всё подряд'], ['fresh', 'Свежие'], ['deep', 'Поглубже']];
+const partKey = (part: { tmdb_id: number; media_type: MediaType }) => `${part.media_type}:${part.tmdb_id}`;
 type FeedbackAction = 'want_to_watch' | 'watched' | 'not_interested' | 'hide';
 type QualityAction = 'relevant' | 'irrelevant';
 type BusyKind = 'initial' | 'refresh' | 'ask' | 'more' | null;
@@ -50,6 +52,9 @@ export function RecommendationsPage() {
   const [qualityLabels, setQualityLabels] = useState<Record<string, QualityAction>>({});
   const [breakdownKey, setBreakdownKey] = useState('');
   const [overlay, setOverlay] = useState('');
+  const [novelty, setNovelty] = useState<NoveltyMode>('all');
+  const [noveltyBusy, setNoveltyBusy] = useState(false);
+  const [franchise, setFranchise] = useState<{ movie: Movie; name: string; parts: FranchisePart[]; selected: string[] } | null>(null);
   const requestVersion = useRef(0);
 
   // Короткий блокирующий оверлей: гасит случайные двойные клики, когда
@@ -77,6 +82,60 @@ export function RecommendationsPage() {
   };
 
   useEffect(() => { void load(); return () => { requestVersion.current += 1; }; }, []);
+
+  useEffect(() => {
+    let alive = true;
+    api.tasteProfile.preferences()
+      .then(response => { if (alive && response.preferences?.novelty) setNovelty(response.preferences.novelty); })
+      .catch(() => { /* режим новизны не критичен для загрузки ленты */ });
+    return () => { alive = false; };
+  }, []);
+
+  const changeNovelty = async (mode: NoveltyMode) => {
+    if (mode === novelty || noveltyBusy) return;
+    const previous = novelty;
+    setNovelty(mode); setNoveltyBusy(true); setNotice('');
+    try {
+      await api.tasteProfile.update({ novelty: mode });
+      await load(true);
+    } catch (cause) {
+      setNovelty(previous);
+      setNotice(cause instanceof Error ? cause.message : 'Не удалось изменить режим подборки');
+    } finally { setNoveltyBusy(false); }
+  };
+
+  // «Смотрел» по фильму франшизы: спрашиваем остальные части и даём отметить их
+  // пакетно (source='batch', в модель вкуса они не попадают).
+  const watchedWithFranchise = async (movie: Movie) => {
+    try {
+      const response = await api.lists.collection(movie.id, movie.mediaType);
+      const others = (response.parts || []).filter(part => !(part.tmdb_id === movie.id && part.media_type === movie.mediaType));
+      if (!response.collection || !others.length) { void sendFeedback(movie, 'watched'); return; }
+      setFranchise({ movie, name: response.collection.name || 'Франшиза', parts: others, selected: others.map(partKey) });
+    } catch { void sendFeedback(movie, 'watched'); }
+  };
+
+  const togglePart = (key: string) => setFranchise(current => current
+    ? { ...current, selected: current.selected.includes(key) ? current.selected.filter(item => item !== key) : [...current.selected, key] }
+    : current);
+
+  const confirmFranchise = async () => {
+    if (!franchise) return;
+    const { movie, parts, selected } = franchise;
+    const picked = parts.filter(part => selected.includes(partKey(part)));
+    setFranchise(null);
+    if (picked.length) {
+      try {
+        await api.lists.batch({ items: picked.map(part => ({ tmdb_id: part.tmdb_id, media_type: part.media_type })), status: 'watched' });
+        const pickedKeys = new Set(picked.map(partKey));
+        setRecommendations(current => current.filter(item => !pickedKeys.has(`${item.mediaType}:${item.id}`)));
+        setNotice(`Отмечено частей франшизы: ${picked.length}`);
+      } catch (cause) {
+        setNotice(cause instanceof Error ? cause.message : 'Не удалось отметить части франшизы');
+      }
+    }
+    void sendFeedback(movie, 'watched');
+  };
 
   const custom = async (query: string) => {
     const version = ++requestVersion.current;
@@ -145,7 +204,7 @@ export function RecommendationsPage() {
       setFeedbackError(current => ({ ...current, [key]: cause instanceof Error ? cause.message : 'Не удалось сохранить оценку' }));
     } finally { setFeedbackPending(''); }
   };
-  const react = (movie: Movie, action: FeedbackAction) => action === 'hide' || action === 'not_interested' ? setReasonPicker({ movie, action }) : void sendFeedback(movie, action);
+  const react = (movie: Movie, action: FeedbackAction) => action === 'hide' || action === 'not_interested' ? setReasonPicker({ movie, action }) : action === 'watched' ? void watchedWithFranchise(movie) : void sendFeedback(movie, action);
   const selectedCollection = collections.find(collection => collection.key === params.get('collection'));
 
   return <div className="recommendations-page netflix-recommendations-page">
@@ -155,7 +214,7 @@ export function RecommendationsPage() {
       {busy && <div className="recommendations-progress" role="status"><span className="recommendations-progress-bar" aria-hidden="true" /><strong>{busy === 'ask' ? 'Проверяем условия и ищем совпадения…' : busy === 'more' ? 'Ищем другие варианты…' : 'Готовим персональную подборку…'}</strong><small>Это может занять до 20 секунд.</small></div>}
       {notice && <p className="recommendations-notice" role="status">{notice}</p>}
       {error && <div className="recommendations-error" role="alert"><Icon name="search" /><div><strong>{error.timeout ? 'Время ожидания истекло' : 'Не удалось загрузить рекомендации'}</strong><p>{error.message}</p></div><button type="button" onClick={retry}>Повторить</button></div>}
-      <div className="recommendations-toolbar"><div className="recs-tabs" role="group" aria-label="Тип рекомендаций">{[['all', 'Все'], ['movie', 'Фильмы'], ['tv', 'Сериалы']].map(([value, label]) => <button type="button" aria-pressed={type === value} className={type === value ? 'active' : ''} onClick={() => setType(value as 'all' | MediaType)} key={value}>{label}</button>)}</div><div className="recommendations-toolbar-actions">{lastQuery && <button type="button" onClick={() => void more()} disabled={Boolean(busy)}>Другие варианты</button>}<button type="button" onClick={() => void load(true)} disabled={Boolean(busy)}><Icon name="refresh" /> Обновить</button></div></div>
+      <div className="recommendations-toolbar"><div className="recs-tabs" role="group" aria-label="Тип рекомендаций">{[['all', 'Все'], ['movie', 'Фильмы'], ['tv', 'Сериалы']].map(([value, label]) => <button type="button" aria-pressed={type === value} className={type === value ? 'active' : ''} onClick={() => setType(value as 'all' | MediaType)} key={value}>{label}</button>)}</div><div className="recs-tabs recs-novelty" role="group" aria-label="Новизна подборки">{noveltyOptions.map(([value, label]) => <button type="button" key={value} aria-pressed={novelty === value} className={novelty === value ? 'active' : ''} disabled={noveltyBusy} onClick={() => void changeNovelty(value)}>{label}</button>)}</div><div className="recommendations-toolbar-actions">{lastQuery && <button type="button" onClick={() => void more()} disabled={Boolean(busy)}>Другие варианты</button>}<button type="button" onClick={() => void load(true)} disabled={Boolean(busy)}><Icon name="refresh" /> Обновить</button></div></div>
       {selectedCollection && <MovieRow title={selectedCollection.title} movies={selectedCollection.items.map(recommendationToMovie)} showActions={false} className="recommendations-featured-row" />}
       <section className="recommendation-grid" aria-labelledby="recommendations-heading"><div className="recommendations-section-heading"><div><p className="eyebrow">{lastQuery ? 'ПО ВАШЕМУ ЗАПРОСУ' : 'ПЕРСОНАЛЬНАЯ ПОДБОРКА'}</p><h2 id="recommendations-heading">{lastQuery ? 'AI-подборка' : 'Для вас'}</h2></div><span>{lastQuery ? 'Результаты и объяснения из каталога TMDB' : 'Истории, которые могут понравиться'}</span></div>
         {activeFilters.length > 0 && <div className="active-filters" aria-label="Условия запроса">{activeFilters.map(filter => <span key={filter}>{filter}</span>)}</div>}
@@ -167,6 +226,7 @@ export function RecommendationsPage() {
       {collections.length > 0 && <section className="recommendations-collections"><div className="recommendations-section-heading"><div><p className="eyebrow">ЕЩЁ БОЛЬШЕ ИДЕЙ</p><h2>Умные коллекции</h2></div></div><div className="smart-collections">{collections.map(collection => <button type="button" key={collection.key} onClick={() => { requestVersion.current += 1; setBusy(null); setError(null); setLastQuery(''); setActiveFilters([]); setRecommendations(collection.items.map(recommendationToMovie)); }}>{collection.title}<small>{collection.items.length} вариантов</small></button>)}</div></section>}
     </div>
     {overlay && <div className="recommendations-overlay" role="status" aria-live="polite"><span>{overlay}</span></div>}
+    {franchise && <Modal title="Отметить остальные части?" className="feedback-dialog franchise-dialog" onClose={() => setFranchise(null)}><p className="muted">{franchise.name}: если смотрели что-то ещё из этой франшизы — отметим, чтобы не показывать в ленте. В подбор вкуса эти отметки не попадут.</p><ul className="franchise-parts">{franchise.parts.map(part => { const key = partKey(part); return <li key={key}><label><input type="checkbox" checked={franchise.selected.includes(key)} onChange={() => togglePart(key)} /><span>{part.title || 'Без названия'}{part.release_year ? ` · ${part.release_year}` : ''}</span></label></li>; })}</ul><div className="franchise-actions"><button type="button" className="primary-button" onClick={() => void confirmFranchise()}>Отметить выбранные</button><button type="button" className="secondary-button" onClick={() => { const movie = franchise.movie; setFranchise(null); void sendFeedback(movie, 'watched'); }}>Только этот фильм</button></div></Modal>}
     {reasonPicker && <Modal title="Почему не подходит?" className="feedback-dialog" onClose={() => setReasonPicker(null)}><p className="muted">Причину можно не выбирать.</p><div>{negativeReasons.map(([value, label]) => <button type="button" key={value} onClick={() => void sendFeedback(reasonPicker.movie, reasonPicker.action, value)} disabled={Boolean(feedbackPending)}>{label}</button>)}</div><button type="button" className="secondary-button" onClick={() => void sendFeedback(reasonPicker.movie, reasonPicker.action)} disabled={Boolean(feedbackPending)}>Пропустить</button>{feedbackError[`${reasonPicker.movie.mediaType}:${reasonPicker.movie.id}`] && <p role="alert">{feedbackError[`${reasonPicker.movie.mediaType}:${reasonPicker.movie.id}`]}</p>}</Modal>}
   </div>;
 }

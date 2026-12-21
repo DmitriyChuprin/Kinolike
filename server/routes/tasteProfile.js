@@ -12,6 +12,11 @@ router.get('/', async (req, res) => {
   catch (error) { console.error('[Taste Profile]', error); res.status(500).json({ error: 'Не удалось построить профиль вкуса' }); }
 });
 
+router.get('/preferences', async (req, res) => {
+  try { res.json({ preferences: await service.getPreferences(req.user.id) }); }
+  catch (error) { console.error('[Taste Profile]', error); res.status(500).json({ error: 'Не удалось получить настройки' }); }
+});
+
 router.put('/preferences', async (req, res) => {
   try {
     const preferences = await service.savePreferences(req.user.id, req.body || {});

@@ -109,7 +109,10 @@ function validatePreferences(input = {}) {
 }
 
 async function savePreferences(userId, input) {
-  const value = validatePreferences(input);
+  // Частичное обновление: клиент может прислать только изменённые поля
+  // (например, { novelty: 'fresh' }), остальные настройки сохраняются.
+  const stored = await getPreferences(userId);
+  const value = validatePreferences({ ...stored, ...(input || {}) });
   const { rows } = await db.query(`
     INSERT INTO user_taste_preferences
       (user_id, genre_preferences, min_year, max_year, min_rating, min_vote_count, runtime_min, runtime_max, include_unknown, include_classics, novelty)
