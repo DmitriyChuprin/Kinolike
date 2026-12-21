@@ -161,6 +161,20 @@ function sanitizeFilename(name) {
 }
 
 /**
+ * Записать .strm атомарно: сначала во временный файл, потом переименовать.
+ * Так обрыв запроса или перезапуск контейнера посреди записи не оставит
+ * пустой .strm, который Jellyfin показывает как сломанный фильм.
+ */
+function writeStrmAtomic(filepath, streamUrl) {
+  if (typeof streamUrl !== 'string' || !streamUrl.trim()) {
+    throw new Error('Пустая ссылка для .strm');
+  }
+  const tmpPath = `${filepath}.${process.pid}.tmp`;
+  fs.writeFileSync(tmpPath, streamUrl, 'utf-8');
+  fs.renameSync(tmpPath, filepath);
+}
+
+/**
  * Сохранить .strm файл для фильма (один файл = один фильм)
  */
 function saveStrmFile(title, streamUrl, mediaType) {
@@ -170,7 +184,7 @@ function saveStrmFile(title, streamUrl, mediaType) {
 
     const filename = sanitizeFilename(title) + '.strm';
     const filepath = path.join(dir, filename);
-    fs.writeFileSync(filepath, streamUrl, 'utf-8');
+    writeStrmAtomic(filepath, streamUrl);
 
     console.log(`[Streaming] .strm saved: ${filepath}`);
     return filepath;
@@ -392,7 +406,7 @@ function saveStrmFilesForSeries({ title, hash, files, seasonNumber = 0, baseUrl 
 
     try {
       fs.mkdirSync(dirPath, { recursive: true });
-      fs.writeFileSync(filepath, streamUrl, 'utf-8');
+      writeStrmAtomic(filepath, streamUrl);
       created.push({ fileId: item.fileId, season: item.season, episode: item.episode, path: filepath });
       console.log(`[Streaming] .strm saved: ${filepath}`);
     } catch (err) {
