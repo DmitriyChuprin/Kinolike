@@ -262,6 +262,21 @@ function calculate_similarity(candidate, watchedMovie) {
     + (jaccard(candidateMovie.eras, watched.eras) * w.eras);
 }
 
+// Пул «понравившихся» и «не понравившихся» фильмов профиля не меняется между
+// кандидатами, а фильтрация по 400+ оценкам на каждый тайтл заметна на полном пуле.
+const ratingLevelsCache = new WeakMap();
+function ratingLevels(profile) {
+  let levels = ratingLevelsCache.get(profile);
+  if (!levels) {
+    levels = {
+      high: profile.ratedMovies.filter(movie => config.RATING_WEIGHTS[movie.rating] >= 3),
+      low: profile.ratedMovies.filter(movie => config.RATING_WEIGHTS[movie.rating] < 0),
+    };
+    ratingLevelsCache.set(profile, levels);
+  }
+  return levels;
+}
+
 function calculate_movie_score(candidateInput, profile, context = {}) {
   const candidate = normalizeCandidate(candidateInput);
   const component = {
@@ -270,10 +285,11 @@ function calculate_movie_score(candidateInput, profile, context = {}) {
     overview: preference(profile, 'overview', candidate.overview), actors: preference(profile, 'actors', candidate.actors),
     countries: preference(profile, 'countries', candidate.countries), languages: preference(profile, 'languages', candidate.languages), eras: preference(profile, 'eras', candidate.eras),
   };
-  const high = profile.ratedMovies.filter(movie => config.RATING_WEIGHTS[movie.rating] >= 3);
-  const low = profile.ratedMovies.filter(movie => config.RATING_WEIGHTS[movie.rating] < 0);
+  const { high, low } = ratingLevels(profile);
   const avgSimilarity = movies => movies.length ? movies.reduce((sum, movie) => sum + calculate_similarity(candidate, movie), 0) / movies.length : 0;
-  component.similarity = avgSimilarity(high) - avgSimilarity(low);
+  const highSimilarity = high.length ? avgSimilarity(high) : 0;
+  const lowSimilarity = low.length ? avgSimilarity(low) : 0;
+  component.similarity = highSimilarity - lowSimilarity;
   component.quality = clamp(((candidate.vote_average - 5) / 5) * 0.7 + (calculate_vote_confidence(candidate) / 100) * 0.3, -1, 1);
   const fw = config.FEATURE_WEIGHTS;
   const weighted = component.genres * fw.genres + component.keywords * fw.keywords
@@ -281,8 +297,6 @@ function calculate_movie_score(candidateInput, profile, context = {}) {
     + component.countries * fw.countries + component.languages * fw.languages + component.eras * fw.eras
     + component.similarity * 0.125 + component.quality * fw.quality;
   const personalMatch = roundScore(50 + weighted * 50);
-  const highSimilarity = high.length ? avgSimilarity(high) : 0;
-  const lowSimilarity = low.length ? avgSimilarity(low) : 0;
   component.personal_match = personalMatch;
   component.mainstream_score = calculate_mainstream_score(candidate);
   component.vote_confidence = calculate_vote_confidence(candidate);

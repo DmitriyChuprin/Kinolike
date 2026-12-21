@@ -1,4 +1,5 @@
 const { runSync } = require('./tmdbSyncService');
+const { refreshPool } = require('./localCandidates');
 
 let intervalHandle = null;
 let timeoutHandle = null;
@@ -9,6 +10,9 @@ async function scheduledRun() {
   running = true;
   try {
     await runSync();
+    // Пул кандидатов и проекция фич пересобираются после синка каталога,
+    // иначе новые тайтлы не попадут в рекомендации.
+    void refreshPool().catch(error => console.error('[TMDB Scheduler] Пул рекомендаций не обновлён:', error.message));
   } catch (error) {
     console.error('[TMDB Scheduler] Не удалось выполнить синхронизацию:', error.message);
   } finally {

@@ -6,10 +6,40 @@ const config = require('./recommendationConfig');
 
 const POOL_MIN_VOTE_COUNT = 30;
 
+// Компактная проекция полей, которых достаточно для `movie_data` и скоринга.
+const FEATURES_PROJECTION = `
+  jsonb_build_object(
+    'id', mm.tmdb_id,
+    'imdb_id', mm.imdb_id,
+    'imdb_rating', mm.imdb_rating,
+    'imdb_votes', mm.imdb_votes,
+    'title', mm.data->'title',
+    'name', mm.data->'name',
+    'overview', mm.data->'overview',
+    'genres', mm.data->'genres',
+    'keywords', mm.data->'keywords',
+    'credits', jsonb_build_object(
+      'crew', COALESCE((SELECT jsonb_agg(c) FROM jsonb_array_elements(COALESCE(mm.data->'credits'->'crew', '[]'::jsonb)) c WHERE c->>'job' = 'Director'), '[]'::jsonb),
+      'cast', COALESCE((SELECT jsonb_agg(t.c) FROM jsonb_array_elements(COALESCE(mm.data->'credits'->'cast', '[]'::jsonb)) WITH ORDINALITY AS t(c, ord) WHERE ord <= 10), '[]'::jsonb)
+    ),
+    'production_countries', mm.data->'production_countries',
+    'production_companies', mm.data->'production_companies',
+    'belongs_to_collection', mm.data->'belongs_to_collection',
+    'original_language', mm.data->'original_language',
+    'release_date', mm.data->'release_date',
+    'first_air_date', mm.data->'first_air_date',
+    'vote_average', mm.data->'vote_average',
+    'vote_count', mm.data->'vote_count',
+    'popularity', mm.data->'popularity',
+    'runtime', mm.data->'runtime',
+    'poster_path', mm.data->'poster_path',
+    'backdrop_path', mm.data->'backdrop_path'
+  )`;
+
 async function refreshPool() {
   const started = Date.now();
   const { rowCount } = await db.query(`
-    INSERT INTO recommendation_pool (media_metadata_id, tmdb_id, media_type, vote_count, popularity, imdb_rating, genre_ids, refreshed_at)
+    INSERT INTO recommendation_pool (media_metadata_id, tmdb_id, media_type, vote_count, popularity, imdb_rating, genre_ids, features, refreshed_at)
     SELECT mm.id, mm.tmdb_id, mm.media_type,
            (mm.data->>'vote_count')::int,
            (mm.data->>'popularity')::numeric,
@@ -17,6 +47,7 @@ async function refreshPool() {
            COALESCE((SELECT array_agg((g->>'id')::int)
                      FROM jsonb_array_elements(mm.data->'genres') g
                      WHERE (g->>'id') ~ '^[0-9]+$'), '{}'),
+           ${FEATURES_PROJECTION},
            NOW()
     FROM media_metadata mm
     WHERE mm.data->>'vote_count' ~ '^[0-9]+$'
@@ -24,7 +55,8 @@ async function refreshPool() {
     ON CONFLICT (media_metadata_id) DO UPDATE SET
       tmdb_id = EXCLUDED.tmdb_id, media_type = EXCLUDED.media_type,
       vote_count = EXCLUDED.vote_count, popularity = EXCLUDED.popularity,
-      imdb_rating = EXCLUDED.imdb_rating, genre_ids = EXCLUDED.genre_ids, refreshed_at = NOW()`,
+      imdb_rating = EXCLUDED.imdb_rating, genre_ids = EXCLUDED.genre_ids,
+      features = EXCLUDED.features, refreshed_at = NOW()`,
   [POOL_MIN_VOTE_COUNT]);
   console.log(`[RecommendationPool] обновлено строк: ${rowCount} за ${Date.now() - started} мс`);
   return rowCount;
@@ -73,4 +105,16 @@ async function loadCandidates({ excludedKeys = new Set(), genreIds = [], minVote
     .map(row => ({ id: Number(row.tmdb_id), media_type: row.media_type, details: row.details }));
 }
 
-module.exports = { loadCandidates, refreshPool, ensurePool, poolSize, POOL_MIN_VOTE_COUNT };
+// Весь пул quality gate (а не только «голова» по IMDb, как в loadCandidates).
+// Нужен, когда отсечение кандидатов по рейтингу IMDb выкидывает хорошие тайтлы.
+async function loadFullPool({ excludedKeys = new Set(), minVoteCount = config.MIN_VOTE_COUNT } = {}) {
+  const { rows } = await db.query(`
+    SELECT tmdb_id, media_type, features
+    FROM recommendation_pool
+    WHERE vote_count >= $1 AND features IS NOT NULL`, [minVoteCount]);
+  return rows
+    .filter(row => !excludedKeys.has(`${row.media_type}:${row.tmdb_id}`))
+    .map(row => ({ id: Number(row.tmdb_id), media_type: row.media_type, details: row.features }));
+}
+
+module.exports = { loadCandidates, loadFullPool, refreshPool, ensurePool, poolSize, POOL_MIN_VOTE_COUNT };

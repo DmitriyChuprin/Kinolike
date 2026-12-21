@@ -10,6 +10,9 @@ module.exports = {
   FEATURE_WEIGHTS: { genres: 0.25, keywords: 0.25, directors: 0.15, overview: 0.15, actors: 0.10, countries: 0.025, languages: 0.015, eras: 0.01, quality: 0.05 },
   SIMILARITY_WEIGHTS: { genres: 0.30, directors: 0.15, actors: 0.10, overview: 0.15, keywords: 0.10, countries: 0.05, languages: 0.05, eras: 0.10 },
   KEYWORD_SIMILARITY_WEIGHT: 0.10,
+  // Откуда берутся кандидаты: 'head' — верх пула по IMDb (200 тайтлов),
+  // 'full' — весь пул quality gate (~2.5k). См. docs/recs-eval-baseline.md.
+  CANDIDATE_MODE: process.env.CANDIDATE_MODE === 'full' ? 'full' : 'head',
   CANDIDATE_LIMIT: 60,
   RESULT_LIMIT: 20,
   MIN_RATED_MOVIES: 2,

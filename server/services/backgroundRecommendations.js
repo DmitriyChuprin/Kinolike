@@ -51,6 +51,13 @@ async function generate_candidates(profile, excluded) {
   // v2: сначала локальный пул каталога (quality gate ~2.5k тайтлов) — он шире
   // 60 кандидатов из TMDB discover и не требует сетевых запросов.
   if (config.ENGINE === 'v2') {
+    const localPoolLimit = Math.max(config.CANDIDATE_LIMIT, 200);
+    if (config.CANDIDATE_MODE === 'full') {
+      const pool = await localCandidates
+        .loadFullPool({ excludedKeys: excluded, minVoteCount: config.MIN_VOTE_COUNT })
+        .catch(error => { console.error('[Recommendations] Полный пул недоступен:', error.message); return []; });
+      if (pool.length) return pool;
+    }
     const genreIds = [...profile.features.genres.entries()]
       .filter(([, value]) => value > 0)
       .sort((a, b) => b[1] - a[1])
