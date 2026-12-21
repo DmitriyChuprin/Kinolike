@@ -45,6 +45,18 @@ const { scoreCandidate: scoreQueryCandidate, explain: explainQueryCandidate, div
 const { isSemanticallyRelevant } = require('./semanticRelevance');
 const { keywordStems } = require('./keywordStems');
 
+// Жанры сериалов, которые никогда не являются ответом на текстовый запрос:
+// 10767 — ток-шоу (у них в TMDB жанр «Комедия», поэтому они лезли в подборки
+// вроде «лёгкая комедия на вечер»).
+const EXCLUDED_TV_GENRES = ['10767'];
+
+// Проверка формата: сериал-ток-шоу отсекается до hydration.
+function isExcludedFormat(item, type) {
+  if (type !== 'tv') return false;
+  const genres = [...(item.genres || []), ...(item.genre_ids || [])];
+  return genres.some((genre) => EXCLUDED_TV_GENRES.includes(String(genre?.id ?? genre)));
+}
+
 // ─── AI Client ──────────────────────────────────────────────────────
 
 let client = null;
@@ -1176,6 +1188,9 @@ function discoverParams(params, type, people) {
     'vote_count.gte': config.QUERY_RANKING.minVotes };
   if (genreIds.length) out.with_genres = genreIds.join(','); // comma means AND in TMDB Discover
   if (excluded.length) out.without_genres = excluded.join(',');
+  // Ток-шоу не ответ на запрос «лёгкая комедия на вечер»: у них жанр «Комедия»,
+  // но это формат-программа, а не сериал. Исключаем на уровне Discover.
+  if (type === 'tv') out.without_genres = [...new Set([...excluded, ...EXCLUDED_TV_GENRES])].join(',');
   if (people.length) out.with_people = people.map((person) => person.id).join('|');
   if (params.year_from) out[type === 'movie' ? 'primary_release_date.gte' : 'first_air_date.gte'] = `${params.year_from}-01-01`;
   if (params.year_to) out[type === 'movie' ? 'primary_release_date.lte' : 'first_air_date.lte'] = `${params.year_to}-12-31`;
@@ -1208,6 +1223,7 @@ function cheapCandidateMatches(item, type, params) {
   const hasGenres = Array.isArray(item.genre_ids);
   const genreIds = new Set((item.genre_ids || []).map(String));
   if (hasGenres && (required.some((id) => !genreIds.has(id)) || excluded.some((id) => genreIds.has(id)))) return false;
+  if (isExcludedFormat(item, type)) return false;
   const year = Number(String(type === 'movie' ? item.release_date : item.first_air_date || '').slice(0, 4)) || 0;
   if (year && params.year_from && year < params.year_from) return false;
   if (year && params.year_to && year > params.year_to) return false;
@@ -1474,7 +1490,7 @@ async function searchQueryOnly(query, options = {}) {
   const excluded = options.exclude || new Set();
   telemetry.stages.hydrated = detailed.filter(Boolean).length;
   const available = detailed.filter((item) => item && !excluded.has(`${item.media_type}:${item.id}`));
-  const hardVerified = available.filter((item) => strictlyMatchesQuery(item, item.media_type, params, directors, actors));
+  const hardVerified = available.filter((item) => !isExcludedFormat(item, item.media_type) && strictlyMatchesQuery(item, item.media_type, params, directors, actors));
   telemetry.stages.hardRejected = available.length - hardVerified.length;
   let verified = hardVerified.filter((item) => isSemanticallyRelevant(item, params, reference));
   telemetry.stages.semanticRejected = hardVerified.length - verified.length;
