@@ -22,7 +22,7 @@ export function Sidebar({ user, onNavigate, onLogout }: { user: User | null; onN
   return (
     <aside className="sidebar glass-panel">
       <Link className="brand" to="/" onClick={onNavigate}>
-        <span className="brand-mark">✣</span>
+        <span className="brand-mark">K</span>
         <span><strong>KinoLike</strong><small>Больше, чем просто фильмы</small></span>
       </Link>
       <nav className="sidebar-nav" aria-label="Основная навигация">

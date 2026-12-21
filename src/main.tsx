@@ -6,6 +6,7 @@ import { ThemeProvider } from './theme';
 import './styles.css';
 import './glass.css';
 import './home-netflix.css';
+import './mobile-nav-netflix.css';
 import './topbar-search.css';
 
 const HomePage = lazy(() => import('./pages/HomePage').then(module => ({ default: module.HomePage })));
