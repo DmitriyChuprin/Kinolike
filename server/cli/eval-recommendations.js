@@ -29,11 +29,13 @@ async function loadRated(userId) {
   return rows;
 }
 
-async function loadPool(excludeKeys, limit = 400) {
+async function loadPool(excludeKeys, limit = 400, seed = 7) {
+  // Детерминированный порядок: шумовой пул одинаков для обоих движков,
+  // иначе сравнение получается непарным.
   const { rows } = await db.query(`
     SELECT tmdb_id, media_type, data AS details FROM media_metadata
     WHERE (data->>'vote_count')::int >= $1
-    ORDER BY random() LIMIT $2`, [config.MIN_VOTE_COUNT, limit * 2]);
+    ORDER BY ((tmdb_id * $3) % 104729), tmdb_id LIMIT $2`, [config.MIN_VOTE_COUNT, limit * 2, seed]);
   return rows.filter(row => !excludeKeys.has(`${row.media_type}:${row.tmdb_id}`)).slice(0, limit);
 }
 

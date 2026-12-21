@@ -1,3 +1,10 @@
+// Вес слоя графа репутаций. Подобран парным замером на 6 шумовых пулах × 2
+// holdout: recall@20 10.33 (v1) → 13.50 (entity 0.45) → 12.58 (entity 1.0).
+const ENTITY_WEIGHT = Number(process.env.ENTITY_WEIGHT) || 0.45;
+// «Острова вкуса» на текущих данных не дают прироста recall@20 (см.
+// docs/recs-eval-baseline.md), поэтому по умолчанию выключены.
+const ISLAND_WEIGHT = process.env.ISLAND_WEIGHT === undefined ? 0 : Number(process.env.ISLAND_WEIGHT);
+
 module.exports = {
   RATING_WEIGHTS: { 10: 5, 9: 4, 8: 3, 7: 2, 6: 1, 5: 0, 4: -1, 3: -2, 2: -3, 1: -4 },
   FEATURE_WEIGHTS: { genres: 0.25, keywords: 0.25, directors: 0.15, overview: 0.15, actors: 0.10, countries: 0.025, languages: 0.015, eras: 0.01, quality: 0.05 },
@@ -33,6 +40,20 @@ module.exports = {
   // Scoring weights for the background/personal recommendation engine.
   PERSONAL_RECOMMENDATION_WEIGHTS: {
     personal_match: 0.45,
+    mainstream_score: 0.10,
+    positive_similarity: 0.10,
+    vote_confidence: 0.05,
+    quality_score: 0.05,
+    imdb_quality_score: 0.15,
+    imdb_vote_confidence: 0.10,
+    freshness_score: 0.00,
+    negative_similarity: -0.08,
+  },
+  // v2: добавляется слой графа репутаций сущностей.
+  PERSONAL_RECOMMENDATION_V2_WEIGHTS: {
+    personal_match: 0.45,
+    entity_affinity: ENTITY_WEIGHT,
+    taste_island: ISLAND_WEIGHT,
     mainstream_score: 0.10,
     positive_similarity: 0.10,
     vote_confidence: 0.05,

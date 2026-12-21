@@ -1,4 +1,6 @@
 const config = require('./recommendationConfig');
+const { buildEntityAffinity, affinityScore, affinityExplain } = require('./entityAffinity');
+const { buildIslands, islandScore } = require('./tasteIslands');
 
 const tokenize = text => new Set(String(text || '').toLowerCase()
   .replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(word => word.length >= 4));
@@ -6,6 +8,8 @@ const intersection = (a, b) => [...a].filter(value => b.has(value));
 const jaccard = (a, b) => (!a.size && !b.size ? 0 : intersection(a, b).length / new Set([...a, ...b]).size);
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const roundScore = value => Math.round(clamp(value, 0, 100));
+// В каталоге встречаются мусорные даты релиза (2099, 2055): в «новинки» их пускать нельзя.
+const plausibleYear = year => Number.isFinite(year) && year > 1900 && year <= new Date().getUTCFullYear() + 2;
 
 function decadeForYear(year) {
   return year > 0 ? Math.floor(year / 10) * 10 : null;
@@ -121,6 +125,7 @@ function calculate_freshness_score(candidateInput, profile, context = {}) {
 
   const currentYear = new Date().getUTCFullYear();
   if (context.prefer_recent) {
+    if (!plausibleYear(year)) return 0;
     return year >= currentYear - 4 ? 100 : year >= 2010 ? 75 : year >= 2000 ? 40 : 15;
   }
   if (context.prefer_classics) return year < 2000 ? 100 : year < 2010 ? 55 : 20;
@@ -154,7 +159,7 @@ function candidate_passes_thresholds(candidateInput, context = {}) {
   const year = Number(candidate.year) || 0;
   const currentYear = new Date().getUTCFullYear();
   const gate = config.QUALITY_GATE;
-  const isRecentSignal = year >= currentYear - gate.recentYears && popularity >= gate.recentMinPopularity && votes >= Math.min(100, thresholds.minimum_vote_count);
+  const isRecentSignal = plausibleYear(year) && year >= currentYear - gate.recentYears && popularity >= gate.recentMinPopularity && votes >= Math.min(100, thresholds.minimum_vote_count);
   const isClassicSignal = year > 0 && year < gate.classicBeforeYear
     && Number(candidate.imdb_votes || 0) >= gate.classicMinImdbVotes
     && Number(candidate.imdb_rating || 0) >= gate.classicMinImdbRating;
@@ -187,6 +192,12 @@ function movie_data(item) {
     countries: new Set((data.production_countries || []).map(c => c.iso_3166_1 || c.name)),
     languages: new Set(data.original_language ? [data.original_language] : []),
     eras: new Set(year ? [String(Math.floor(year / 10) * 10)] : []),
+    decades: new Set(year ? [String(Math.floor(year / 10) * 10)] : []),
+    collections: new Set(data.belongs_to_collection?.id ? [String(data.belongs_to_collection.id)] : []),
+    collectionNames: new Map(data.belongs_to_collection?.id
+      ? [[String(data.belongs_to_collection.id), data.belongs_to_collection.name || '']] : []),
+    companies: new Set((data.production_companies || []).map(c => String(c.id))),
+    companyNames: new Map((data.production_companies || []).map(c => [String(c.id), c.name || ''])),
     overview: tokenize(data.overview),
     keywordTokens: new Set(rawKeywords.map(k => tokenize(k.name)).flatMap(s => [...s])),
     year,
@@ -197,7 +208,7 @@ function movie_data(item) {
   };
 }
 
-function build_user_profile(watched) {
+function build_user_profile(watched, { disliked = [] } = {}) {
   const rated = watched.map(movie_data).filter(movie => config.RATING_WEIGHTS[movie.rating] !== undefined);
   const features = ['genres', 'directors', 'actors', 'countries', 'languages', 'eras', 'overview', 'keywords'];
   const totals = Object.fromEntries(features.map(feature => [feature, new Map()]));
@@ -223,6 +234,11 @@ function build_user_profile(watched) {
     names,
     totalWeight,
     era_preference: build_era_preference(rated),
+    entityAffinity: config.ENGINE === 'v2' ? buildEntityAffinity(rated) : null,
+    islands: config.ENGINE === 'v2' && Number(config.ISLAND_WEIGHT) > 0 ? buildIslands(
+      rated.filter(movie => Number(movie.rating) >= 8),
+      [...rated.filter(movie => Number(movie.rating) <= 5), ...disliked.map(item => (item.genres instanceof Set ? item : movie_data(item)))],
+    ) : null,
     isSufficient: rated.length >= config.MIN_RATED_MOVIES && totalWeight > 0,
   };
 }
@@ -277,8 +293,18 @@ function calculate_movie_score(candidateInput, profile, context = {}) {
   component.freshness_score = calculate_freshness_score(candidate, profile, context);
   component.positive_similarity = roundScore(highSimilarity * 100);
   component.negative_similarity = roundScore(lowSimilarity * 100);
+  if (profile.entityAffinity) {
+    const affinity = affinityScore(candidate, profile.entityAffinity);
+    if (affinity != null) component.entity_affinity = roundScore(clamp(0.5 + affinity / 8, 0, 1) * 100);
+  }
+  if (profile.islands?.positive?.length) {
+    component.taste_island = roundScore(islandScore(candidate, profile.islands) * 100);
+  }
 
-  const weights = { ...(context.coldStart ? config.PERSONAL_COLD_START_WEIGHTS : config.PERSONAL_RECOMMENDATION_WEIGHTS) };
+  const weights = { ...(context.weights
+    || (context.coldStart
+      ? config.PERSONAL_COLD_START_WEIGHTS
+      : config.ENGINE === 'v2' ? config.PERSONAL_RECOMMENDATION_V2_WEIGHTS : config.PERSONAL_RECOMMENDATION_WEIGHTS)) };
   if (context.prefer_hidden_gems) {
     weights.mainstream_score *= 0.20;
     weights.imdb_vote_confidence *= 0.10;
@@ -287,6 +313,8 @@ function calculate_movie_score(candidateInput, profile, context = {}) {
   let score = calculate_weighted_score(component, weights, {
     imdb_quality_score: has_imdb_rating(candidate),
     imdb_vote_confidence: has_imdb_rating(candidate),
+    entity_affinity: component.entity_affinity !== undefined,
+    taste_island: component.taste_island !== undefined,
   });
   if (context.feedbackSignals) {
     const feedback = require('./recommendationHistory').adjustmentFor(candidate, context.feedbackSignals);
@@ -308,6 +336,11 @@ function matches_manual_preferences(candidate, preferences = {}) {
   if (preferences.runtime_max && candidate.runtime && candidate.runtime > preferences.runtime_max) return false;
   if (preferences.include_classics === false && candidate.year && candidate.year < 2000) return false;
   return true;
+}
+
+function entityReputation(candidate, profile) {
+  if (!profile?.entityAffinity) return [];
+  return affinityExplain(candidate, profile.entityAffinity);
 }
 
 function reason_for(candidateInput, profile, { coldStart = false, components = null } = {}) {
@@ -361,6 +394,7 @@ function reason_for(candidateInput, profile, { coldStart = false, components = n
       directors: [...sharedDirectors].slice(0, 2),
       actors: [...sharedActors].slice(0, 3),
       tasteSignals,
+      entityReputation: entityReputation(candidate, profile),
     },
     reason: reasons.length ? `${reasons.join('. ')}.` : 'Рекомендуем посмотреть',
   };
@@ -399,7 +433,7 @@ function apply_diversity(scored, limit = config.RESULT_LIMIT, context = {}) {
 }
 
 function generate_recommendations({ watched, candidates, limit = config.RESULT_LIMIT, context = {} }) {
-  const profile = build_user_profile(watched);
+  const profile = build_user_profile(context.profileWatched || watched, { disliked: context.disliked || [] });
   const rankingContext = { ...context, coldStart: !profile.isSufficient };
   // TMDB ids may overlap between movie and tv namespaces.
   const seen = new Set(watched.map(item => `${item.media_type || 'movie'}:${Number(item.tmdb_id || item.details?.id)}`));
