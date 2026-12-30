@@ -70,6 +70,7 @@ data class ContinuePosition(
     val duration: Double = 0.0,
     val translationId: String? = null,
     val updatedAt: String? = null,
+    val source: String? = null,
 )
 
 data class ContinueMedia(val progress: ContinuePosition, val media: MediaItem)
