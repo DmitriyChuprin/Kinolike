@@ -356,7 +356,7 @@ class MainViewModel(private val repository: KinoRepository) : ViewModel() {
                     source = source,
                 )
                 val actualSource = playback.source?.takeIf { it.isNotBlank() } ?: source ?: "videohub"
-                progressSession = claimSession(
+                val session = claimSession(
                     media = media,
                     season = request.season,
                     episode = request.episode,
@@ -364,6 +364,8 @@ class MainViewModel(private val repository: KinoRepository) : ViewModel() {
                     source = actualSource,
                 )
                 val saved = runCatching { repository.progress(media, request.season, request.episode) }.getOrNull()
+                session.revision = saved?.revision ?: 0
+                progressSession = session
                 val resume = saved?.let {
                     if (!it.completed && it.position > 5 && (it.duration <= 0 || it.position < it.duration * 0.95)) it.position else 0.0
                 } ?: 0.0

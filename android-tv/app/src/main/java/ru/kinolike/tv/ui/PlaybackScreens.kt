@@ -262,11 +262,7 @@ private fun PlayerContent(state: ScreenState.Playback, url: String, viewModel: M
     val playback = state.playback ?: return
     val playerKey = "${url}|${state.season ?: 0}:${state.episode ?: 0}|${state.initialPosition}"
     val exoPlayer = remember(playerKey) {
-        ExoPlayer.Builder(context)
-            .setMediaSourceFactory(
-                androidx.media3.exoplayer.source.DefaultMediaSourceFactory(viewModel.createDataSourceFactory()),
-            )
-            .build()
+        ExoPlayer.Builder(context).build()
     }
     var ended by remember(playerKey) { mutableStateOf(false) }
     var buffering by remember(playerKey) { mutableStateOf(true) }
