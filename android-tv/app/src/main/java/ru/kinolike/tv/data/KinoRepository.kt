@@ -1,5 +1,7 @@
 package ru.kinolike.tv.data
 
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.google.gson.Gson
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -17,21 +19,24 @@ import java.util.concurrent.TimeUnit
 class KinoRepository(private val sessions: SessionStore) {
     private var configuredUrl: String? = null
     private var api: KinoApi? = null
+    private var client: OkHttpClient? = null
 
     fun savedServer(): String? = sessions.serverUrl
 
     fun configure(rawUrl: String): String {
         val normalized = normalizeServerUrl(rawUrl)
         if (configuredUrl != normalized) {
-            val client = OkHttpClient.Builder()
+            val nextClient = OkHttpClient.Builder()
                 .cookieJar(sessions.cookieJar)
                 .connectTimeout(12, TimeUnit.SECONDS)
-                .readTimeout(25, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
                 .addInterceptor(HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC })
                 .build()
+            client = nextClient
             api = Retrofit.Builder()
                 .baseUrl(normalized)
-                .client(client)
+                .client(nextClient)
                 .addConverterFactory(GsonConverterFactory.create())
                 .build()
                 .create(KinoApi::class.java)
@@ -97,6 +102,140 @@ class KinoRepository(private val sessions: SessionStore) {
         val encoded = URLEncoder.encode(path, StandardCharsets.UTF_8.name())
         return "${base}api/tmdb/image?path=$encoded&size=$size"
     }
+
+    fun absoluteUrl(path: String?): String? {
+        if (path.isNullOrBlank()) return null
+        if (path.startsWith("https://") || path.startsWith("http://")) return path
+        val base = configuredUrl ?: sessions.serverUrl ?: return null
+        return "${base}${path.trimStart('/')}"
+    }
+
+    fun createDataSourceFactory(): DataSource.Factory {
+        val source = client ?: error("Сервер KinoLike не настроен")
+        return OkHttpDataSource.Factory(source)
+            .setUserAgent("KinoLikeTV/0.2")
+    }
+
+    suspend fun checkPlayback(item: MediaItem, source: String? = null): PhantomCheck =
+        requireApi().phantomCheck(
+            tmdbId = item.id,
+            mediaType = item.resolvedType(),
+            title = item.displayTitle,
+            originalTitle = (item.originalTitle ?: item.originalName)?.takeIf { it.isNotBlank() },
+            imdbId = item.imdbId,
+            kinopoiskId = item.kinopoiskId,
+            year = item.year.toIntOrNull(),
+            originalLanguage = item.originalLanguage,
+            source = source,
+        )
+
+    suspend fun voices(item: MediaItem, season: Int, source: String? = null): PhantomVoicesResponse =
+        requireApi().phantomVoices(
+            tmdbId = item.id,
+            mediaType = "tv",
+            title = item.displayTitle,
+            originalTitle = (item.originalTitle ?: item.originalName)?.takeIf { it.isNotBlank() },
+            imdbId = item.imdbId,
+            kinopoiskId = item.kinopoiskId,
+            year = item.year.toIntOrNull(),
+            originalLanguage = item.originalLanguage,
+            season = season,
+            source = source,
+        )
+
+    suspend fun episodes(item: MediaItem, season: Int, translationId: String, source: String? = null): PhantomEpisodesResponse =
+        requireApi().phantomEpisodes(
+            tmdbId = item.id,
+            mediaType = "tv",
+            title = item.displayTitle,
+            originalTitle = (item.originalTitle ?: item.originalName)?.takeIf { it.isNotBlank() },
+            imdbId = item.imdbId,
+            kinopoiskId = item.kinopoiskId,
+            year = item.year.toIntOrNull(),
+            originalLanguage = item.originalLanguage,
+            season = season,
+            translationId = translationId,
+            source = source,
+        )
+
+    suspend fun playback(
+        item: MediaItem,
+        season: Int? = null,
+        episode: Int? = null,
+        translationId: String? = null,
+        episodeTitle: String? = null,
+        source: String? = null,
+    ): PhantomPlayback {
+        val playback = requireApi().phantomPlayback(
+            PhantomPlaybackRequest(
+                tmdbId = item.id,
+                mediaType = item.resolvedType(),
+                title = item.displayTitle,
+                originalTitle = (item.originalTitle ?: item.originalName)?.takeIf { it.isNotBlank() },
+                imdbId = item.imdbId,
+                kinopoiskId = item.kinopoiskId,
+                year = item.year.toIntOrNull(),
+                originalLanguage = item.originalLanguage,
+                source = source,
+                season = season,
+                translationId = translationId,
+                episode = episode,
+                episodeTitle = episodeTitle,
+            ),
+        )
+        return playback.copy(
+            url = absoluteUrl(playback.url) ?: playback.url,
+            subtitle = playback.subtitle?.copy(url = absoluteUrl(playback.subtitle.url)),
+        )
+    }
+
+    suspend fun progress(item: MediaItem, season: Int? = null, episode: Int? = null): PhantomProgress =
+        requireApi().progress(
+            tmdbId = item.id,
+            mediaType = item.resolvedType(),
+            season = if (item.resolvedType() == "tv") season else null,
+            episode = if (item.resolvedType() == "tv") episode else null,
+        )
+
+    suspend fun claimProgress(
+        item: MediaItem,
+        season: Int?,
+        episode: Int?,
+        sessionId: String,
+        requestId: String,
+    ): ProgressClaimResponse = requireApi().claimProgress(
+        ProgressClaimRequest(
+            tmdbId = item.id,
+            mediaType = item.resolvedType(),
+            season = if (item.resolvedType() == "tv") season else null,
+            episode = if (item.resolvedType() == "tv") episode else null,
+            sessionId = sessionId,
+            requestId = requestId,
+        ),
+    )
+
+    suspend fun saveProgress(request: SaveProgressRequest): PhantomProgress {
+        try {
+            return requireApi().saveProgress(request)
+        } catch (error: HttpException) {
+            if (error.code() == 409) {
+                val body = runCatching { error.response()?.errorBody()?.string() }.getOrNull()
+                val conflict = runCatching { Gson().fromJson(body, ProgressConflictResponse::class.java) }.getOrNull()?.progress
+                if (conflict != null) throw ProgressConflictException(conflict)
+            }
+            throw error
+        }
+    }
+
+    suspend fun segments(item: MediaItem, season: Int?, episode: Int?, duration: Double): StreamingSegments =
+        requireApi().segments(
+            tmdbId = item.id,
+            imdbId = item.imdbId,
+            mediaType = item.resolvedType(),
+            season = if (item.resolvedType() == "tv") season else null,
+            episode = if (item.resolvedType() == "tv") episode else null,
+            duration = duration,
+        )
 
     private fun requireApi(): KinoApi = api ?: error("Сервер KinoLike не настроен")
 

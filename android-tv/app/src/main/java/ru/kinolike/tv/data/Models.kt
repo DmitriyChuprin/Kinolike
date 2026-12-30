@@ -42,6 +42,9 @@ data class MediaItem(
     @SerializedName("vote_average") val voteAverage: Double = 0.0,
     @SerializedName("vote_count") val voteCount: Int = 0,
     @SerializedName("number_of_seasons") val numberOfSeasons: Int? = null,
+    @SerializedName("imdb_id") val imdbId: String? = null,
+    @SerializedName("kinopoisk_id") val kinopoiskId: String? = null,
+    @SerializedName("original_language") val originalLanguage: String? = null,
     val seasons: List<Season> = emptyList(),
     val genres: List<Genre> = emptyList(),
 ) {
@@ -76,4 +79,130 @@ data class HomeRow(val title: String, val items: List<MediaItem>)
 data class HomeContent(
     val continueWatching: List<ContinueMedia> = emptyList(),
     val rows: List<HomeRow> = emptyList(),
+)
+
+data class PhantomCheck(
+    val available: Boolean = false,
+    val unavailable: Boolean = false,
+    val source: String = "videohub",
+    val type: String? = null,
+    val voices: List<PhantomVoice> = emptyList(),
+    val seasons: List<Int> = emptyList(),
+)
+
+data class PhantomVoice(
+    val id: String,
+    val name: String,
+    val quality: String? = null,
+)
+
+data class PhantomEpisode(
+    val id: String = "",
+    val season: Int = 0,
+    val episode: Int = 0,
+    val name: String = "",
+    val voice: String? = null,
+)
+
+data class PhantomVoicesResponse(
+    val available: Boolean = false,
+    val source: String = "videohub",
+    val season: Int = 0,
+    val voices: List<PhantomVoice> = emptyList(),
+)
+
+data class PhantomEpisodesResponse(
+    val available: Boolean = false,
+    val source: String = "videohub",
+    val season: Int = 0,
+    val translationId: String? = null,
+    val episodes: List<PhantomEpisode> = emptyList(),
+)
+
+data class PhantomSubtitle(
+    val available: Boolean = false,
+    val url: String? = null,
+    val source: String? = null,
+)
+
+data class PhantomPlayback(
+    val url: String = "",
+    val type: String = "m3u8",
+    val source: String? = null,
+    val stream: Boolean = false,
+    val quality: String? = null,
+    val season: Int? = null,
+    val episode: Int? = null,
+    val translation: String? = null,
+    val subtitle: PhantomSubtitle? = null,
+)
+
+data class PhantomPlaybackRequest(
+    @SerializedName("tmdb_id") val tmdbId: Int,
+    @SerializedName("media_type") val mediaType: String,
+    val title: String,
+    @SerializedName("original_title") val originalTitle: String? = null,
+    @SerializedName("imdb_id") val imdbId: String? = null,
+    @SerializedName("kinopoisk_id") val kinopoiskId: String? = null,
+    val year: Int? = null,
+    @SerializedName("original_language") val originalLanguage: String? = null,
+    val source: String? = null,
+    @SerializedName("strict_source") val strictSource: Boolean = false,
+    val season: Int? = null,
+    @SerializedName("translation_id") val translationId: String? = null,
+    val episode: Int? = null,
+    @SerializedName("episode_title") val episodeTitle: String? = null,
+)
+
+data class PhantomProgress(
+    val position: Double = 0.0,
+    val duration: Double = 0.0,
+    val updatedAt: String? = null,
+    val revision: Int = 0,
+    val completed: Boolean = false,
+    val translationId: String? = null,
+    val activeSessionId: String? = null,
+)
+
+data class ProgressClaimRequest(
+    val tmdbId: Int,
+    val mediaType: String,
+    val season: Int? = null,
+    val episode: Int? = null,
+    val sessionId: String,
+    val requestId: String,
+)
+
+data class ProgressClaimResponse(
+    val claimToken: String = "",
+    val ownershipRevision: Int = 0,
+)
+
+data class SaveProgressRequest(
+    val tmdbId: Int,
+    val mediaType: String,
+    val season: Int? = null,
+    val episode: Int? = null,
+    val position: Double,
+    val duration: Double,
+    val baseRevision: Int,
+    val translationId: String? = null,
+    val source: String? = null,
+    val sessionId: String,
+    val claimToken: String,
+    val eventSequence: Int,
+    val eventId: String,
+    val eventKind: String = "progress",
+)
+
+data class ProgressConflictResponse(val progress: PhantomProgress? = null)
+
+class ProgressConflictException(val progress: PhantomProgress) : Exception("Прогресс уже обновлён в другой сессии")
+
+data class StreamingSegment(val start: Double, val end: Double)
+
+data class StreamingSegments(
+    val intro: StreamingSegment? = null,
+    val credits: StreamingSegment? = null,
+    val source: String? = null,
 )

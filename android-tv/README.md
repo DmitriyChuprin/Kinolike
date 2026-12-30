@@ -1,20 +1,25 @@
-# KinoLike TV — этап 1
+# KinoLike TV
 
-Нативный Android TV-клиент KinoLike без WebView и Google Play Services. Первый этап показывает каталог и метаданные; видеоплеер намеренно не включён.
+Нативный Android TV-клиент KinoLike без WebView и Google Play Services: каталог, вход, подборки, выбор сезона/озвучки/серии и воспроизведение через Media3/ExoPlayer.
 
 ## Возможности
 
 - подключение к существующему серверу KinoLike по HTTPS;
 - вход существующей учётной записью и восстановление `httpOnly` cookie-сессии;
-- главная страница с фильмами, сериалами и Phantom-разделом «Продолжить просмотр»;
+- главная страница с фильмами, сериалами и разделом «Продолжить просмотр»;
 - подробности фильма и сериала, включая сезоны;
+- выбор сезона, озвучки и серии;
+- воспроизведение HLS через Media3/ExoPlayer с управлением с пульта;
+- синхронизация позиции просмотра с KinoLike (`claim`/`progress`/`stop`/`ended`) и «Продолжить просмотр»;
+- субтитры из playback-ответа сервера;
+- переход к следующей серии текущего сезона;
 - управление D-pad/пультом, заметный фокус и TV-компоненты Compose;
 - понятные состояния загрузки, сетевых ошибок и пустых выдач.
 
 ## Требования
 
 - JDK 17;
-- Android SDK Platform 37 и Build Tools 36;
+- Android SDK Platform 37.0 и Build Tools 36/37;
 - доступ к Google Maven и Maven Central при первой сборке;
 - сервер KinoLike с корректным публичным HTTPS-сертификатом.
 
@@ -43,9 +48,9 @@ Workflow **KinoLike TV APK** собирает debug APK в облаке. Он з
    скачайте `KinoLike-TV-debug`. В архиве находится
    `app-debug.apk`.
 
-Артефакт хранится 30 дней. Workflow использует JDK 17, Android SDK Platform 37
-и Build Tools 36.0.0; секреты для сборки не требуются и в репозиторий не
-добавляются.
+Артефакт хранится 30 дней. Workflow использует JDK 17, Android SDK Platform
+37.0 и Build Tools 36.0.0/37.0.0; секреты для сборки не требуются и в
+репозиторий не добавляются.
 
 ## Установка на SberBox
 
@@ -93,23 +98,18 @@ Android-приложение не посылает браузерный заго
 - `GET /api/tmdb/movie/top_rated`;
 - `GET /api/tmdb/{movie|tv}/{id}`;
 - `GET /api/tmdb/image?path=...&size=...`;
-- `GET /api/streaming/progress/continue`.
+- `GET /api/streaming/progress/continue`;
+- `GET /api/streaming/phantom/check|voices|episodes`, `POST /api/streaming/phantom/playback`;
+- `GET|PUT /api/streaming/progress`, `POST /api/streaming/progress/claim`.
 
 TMDB JSON используется в исходном контракте backend: `title`/`name`, `release_date`/`first_air_date`, `poster_path`, `backdrop_path`, `overview`, `vote_average`, `number_of_seasons`, `seasons`. Изображения всегда идут через KinoLike proxy, а не напрямую из TMDB.
 
-## Ограничения этапа 1
+## Текущие ограничения
 
-- «Продолжить просмотр» сейчас основан на таблице/API Phantom. Jellyfin хранит UserData отдельно и не предоставляет общего списка продолжения через текущий KinoLike API.
-- При недоступности endpoint прогресса раздел скрывается, но каталог остаётся рабочим.
-- Регистрация, изменение списков, поиск и проигрывание не входят в этот этап.
+- Онлайн-источники: VideoHUB, Rezka и Rutube через backend-прокси KinoLike; Jellyfin-проигрывание на TV пока не подключено.
+- «Следующая серия» работает в пределах текущего сезона.
+- Пропуск интро/титров и выбор отдельных аудиодорожек/субтитров в TV-плеере не вынесены в отдельный TV-оверлей: субтитры из playback-ответа подключаются автоматически.
+- Регистрация, изменение списков и поиск в TV-клиент пока не входят.
 - Сессия защищена sandbox приложения, но не аппаратным Keystore: backend-cookie является чувствительной и очищается при выходе/смене сервера.
 
-## Следующий этап: Media3/ExoPlayer
-
-Потребуются `androidx.media3` (ExoPlayer, HLS, UI), TV-оверлей управления и интеграция только с backend-прокси KinoLike:
-
-- Phantom/VideoHUB: `check`, `voices`, `episodes`, `playback`, HLS proxy и `PUT /api/streaming/progress` с revision;
-- Jellyfin: resolve/playback, выбор audio/subtitle tracks, lifecycle `session/start|progress|stop` и восстановление позиции;
-- обработка токенизированных HLS URL, cookies/headers, ошибок источника, next episode и intro/credits segments.
-
-Секреты Phantom, VideoHUB и Jellyfin должны оставаться на backend. Клиенту нельзя обращаться к этим сервисам напрямую.
+Секреты Phantom, VideoHUB, Rezka, Rutube и Jellyfin остаются на backend. Клиент не обращается к этим сервисам напрямую и получает только playback/HLS URL KinoLike.

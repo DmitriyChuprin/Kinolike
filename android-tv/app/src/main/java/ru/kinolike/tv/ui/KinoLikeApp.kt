@@ -76,6 +76,8 @@ fun KinoLikeApp(viewModel: MainViewModel) {
             is ScreenState.Login -> LoginScreen(current, viewModel::login, viewModel::changeServer)
             is ScreenState.Home -> HomeScreen(current, viewModel)
             is ScreenState.Details -> DetailsScreen(current, viewModel)
+            is ScreenState.Episodes -> EpisodesScreen(current, viewModel)
+            is ScreenState.Playback -> PlaybackScreen(current, viewModel)
         }
     }
 }
@@ -218,14 +220,14 @@ private fun ErrorText(error: String?) {
 }
 
 @Composable
-private fun PrimaryButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun PrimaryButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     Button(onClick = onClick, enabled = enabled, colors = ButtonDefaults.colors(containerColor = KinoGold)) {
         Text(label, fontSize = 19.sp, color = Color(0xFF201A08), fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
-private fun SecondaryButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun SecondaryButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     Button(onClick = onClick, enabled = enabled, colors = ButtonDefaults.colors(containerColor = Color(0xFF303644))) {
         Text(label, fontSize = 19.sp)
     }
@@ -277,7 +279,9 @@ private fun ContinueRow(items: List<ContinueMedia>, viewModel: MainViewModel) {
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             items(items, key = { "${it.progress.mediaType}:${it.progress.tmdbId}:${it.progress.season}:${it.progress.episode}" }) { item ->
-                ContinueCard(item, viewModel.imageUrl(item.media.backdropPath, "w780")) { viewModel.openDetails(item.media) }
+                ContinueCard(item, viewModel.imageUrl(item.media.backdropPath, "w780")) {
+                    viewModel.resumeFromContinue(item.progress, item.media)
+                }
             }
         }
     }
@@ -406,11 +410,24 @@ private fun DetailsScreen(state: ScreenState.Details, viewModel: MainViewModel) 
                         Spacer(Modifier.height(22.dp))
                         Text(item.overview?.takeIf { it.isNotBlank() } ?: "Описание пока отсутствует", fontSize = 21.sp, lineHeight = 30.sp)
                         Spacer(Modifier.height(24.dp))
+                        val tv = item.resolvedType() == "tv"
+                        val firstSeason = item.seasons.map { it.seasonNumber }.filter { it > 0 }.minOrNull() ?: 1
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            PrimaryButton("← Назад", onClick = viewModel::backToHome)
+                            PrimaryButton(
+                                label = if (state.starting) "Запускаем…" else if (tv) "Смотреть сериал" else "Смотреть",
+                                enabled = !state.busy && !state.starting,
+                                onClick = {
+                                    if (tv) viewModel.openEpisodes(item, firstSeason) else viewModel.startMovie(item)
+                                },
+                            )
+                            SecondaryButton("← Назад", onClick = viewModel::backToHome)
                         }
                         if (state.busy) {
                             Spacer(Modifier.height(16.dp)); Text("Загружаем полную информацию…", color = KinoMuted)
+                        }
+                        if (state.playbackError != null) {
+                            Spacer(Modifier.height(14.dp))
+                            Text(state.playbackError, color = Color(0xFFFF8B82), fontSize = 18.sp)
                         }
                         ErrorText(state.error)
                     }
@@ -421,22 +438,32 @@ private fun DetailsScreen(state: ScreenState.Details, viewModel: MainViewModel) 
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(item.seasons.filter { it.seasonNumber > 0 }, key = { it.id }) { season ->
-                            Box(
-                                Modifier.clip(RoundedCornerShape(12.dp)).background(KinoSurface)
-                                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                            ) {
-                                Column {
-                                    Text(season.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("${season.episodeCount} серий", fontSize = 15.sp, color = KinoMuted)
-                                }
+                            SeasonCard(season.name, "${season.episodeCount} серий") {
+                                viewModel.openEpisodes(item, season.seasonNumber)
                             }
                         }
                     }
                 }
             }
-            item {
-                Text("Воспроизведение будет добавлено на следующем этапе", color = KinoMuted, fontSize = 17.sp)
-            }
+        }
+    }
+}
+
+@Composable
+private fun SeasonCard(title: String, subtitle: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        Modifier.clip(RoundedCornerShape(12.dp))
+            .background(if (focused) Color(0xFF202838) else KinoSurface)
+            .border(if (focused) 3.dp else 1.dp, if (focused) KinoGold else Color(0xFF303644), RoundedCornerShape(12.dp))
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+    ) {
+        Column {
+            Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, fontSize = 15.sp, color = KinoMuted)
         }
     }
 }
