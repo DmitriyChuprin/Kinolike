@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "ru.kinolike.tv"
     compileSdk = 37
+    compileSdkMinor = 0
 
     defaultConfig {
         applicationId = "ru.kinolike.tv"
