@@ -53,7 +53,22 @@ jobs:
 
       - name: Assemble debug APK
         working-directory: android-tv
-        run: ./gradlew assembleDebug --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt $attempt"
+            ./gradlew assembleDebug --stacktrace --refresh-dependencies 2>&1 | tee build.log
+            status=${PIPESTATUS[0]}
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ] || ! grep -qE 'Could not resolve|Could not find|Could not GET|Failed to download|Read timed out|Connection reset' build.log; then
+              exit "$status"
+            fi
+            echo "Dependency resolution failed, retrying in $((attempt * 10))s..."
+            sleep $((attempt * 10))
+          done
 
       - name: Verify APK output
         working-directory: android-tv
