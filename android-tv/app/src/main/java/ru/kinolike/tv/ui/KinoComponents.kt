@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -37,6 +37,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -59,8 +64,16 @@ import ru.kinolike.tv.data.RecommendedItem
 import ru.kinolike.tv.data.User
 
 @Composable
-fun KinoTopBar(user: User, activeTab: MainTab?, viewModel: MainViewModel) {
-    val initialFocus = remember { FocusRequester() }
+fun KinoTopBar(
+    user: User,
+    activeTab: MainTab?,
+    viewModel: MainViewModel,
+    focusRequester: FocusRequester? = null,
+    onFocus: () -> Unit = {},
+    onDown: (() -> Unit)? = null,
+) {
+    val internalFocus = remember { FocusRequester() }
+    val initialFocus = focusRequester ?: internalFocus
     LaunchedEffect(activeTab) {
         delay(120)
         runCatching { initialFocus.requestFocus() }
@@ -68,11 +81,17 @@ fun KinoTopBar(user: User, activeTab: MainTab?, viewModel: MainViewModel) {
     Row(
         Modifier.fillMaxWidth().height(76.dp)
             .background(Brush.verticalGradient(listOf(Color(0xF20C0D10), Color(0xB30C0D10), Color.Transparent)))
+            .onPreviewKeyEvent { event ->
+                if (onDown != null && event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                    onDown()
+                    true
+                } else false
+            }
             .padding(horizontal = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(26.dp),
     ) {
-        BrandMark { viewModel.openTab(MainTab.HOME) }
+        BrandMark(onFocus = onFocus) { viewModel.openTab(MainTab.HOME) }
         Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(
                 MainTab.HOME to "Главная",
@@ -85,6 +104,7 @@ fun KinoTopBar(user: User, activeTab: MainTab?, viewModel: MainViewModel) {
                     label = label,
                     active = activeTab == tab,
                     modifier = if (index == 0) Modifier.focusRequester(initialFocus) else Modifier,
+                    onFocus = onFocus,
                     onClick = { viewModel.openTab(tab) },
                 )
             }
@@ -95,7 +115,7 @@ fun KinoTopBar(user: User, activeTab: MainTab?, viewModel: MainViewModel) {
             Modifier.width(250.dp).height(40.dp).clip(RoundedCornerShape(10.dp))
                 .background(if (searchFocused) Color(0xD92A2325) else Color(0x6B0B0C0F))
                 .border(if (searchFocused) 2.dp else 1.dp, if (searchFocused) KinoAccent else Color(0x33FFFFFF), RoundedCornerShape(10.dp))
-                .onFocusChanged { searchFocused = it.isFocused }
+                .onFocusChanged { searchFocused = it.isFocused; if (it.isFocused) onFocus() }
                 .clickable { viewModel.openTab(MainTab.SEARCH) }.padding(horizontal = 14.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -106,7 +126,7 @@ fun KinoTopBar(user: User, activeTab: MainTab?, viewModel: MainViewModel) {
             Modifier.height(40.dp).clip(RoundedCornerShape(20.dp))
                 .background(if (profileFocused) Color(0xD92A2325) else Color(0x6B0B0C0F))
                 .border(if (profileFocused) 2.dp else 1.dp, if (profileFocused) KinoAccent else Color(0x33FFFFFF), RoundedCornerShape(20.dp))
-                .onFocusChanged { profileFocused = it.isFocused }
+                .onFocusChanged { profileFocused = it.isFocused; if (it.isFocused) onFocus() }
                 .clickable { viewModel.openTab(MainTab.PROFILE) }.padding(start = 5.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -120,10 +140,10 @@ fun KinoTopBar(user: User, activeTab: MainTab?, viewModel: MainViewModel) {
 }
 
 @Composable
-fun BrandMark(onClick: () -> Unit = {}) {
+fun BrandMark(onFocus: () -> Unit = {}, onClick: () -> Unit = {}) {
     var focused by remember { mutableStateOf(false) }
     Row(
-        Modifier.onFocusChanged { focused = it.isFocused }
+        Modifier.onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
             .border(if (focused) 1.dp else 0.dp, if (focused) KinoAccent else Color.Transparent, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(4.dp),
@@ -138,13 +158,13 @@ fun BrandMark(onClick: () -> Unit = {}) {
 }
 
 @Composable
-private fun TopNavItem(label: String, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun TopNavItem(label: String, active: Boolean, modifier: Modifier = Modifier, onFocus: () -> Unit = {}, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Box(
         modifier.clip(RoundedCornerShape(6.dp))
             .background(if (focused) Color(0x33E4524D) else Color.Transparent)
             .border(if (focused) 1.dp else 0.dp, if (focused) KinoAccent else Color.Transparent, RoundedCornerShape(6.dp))
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
     ) {
@@ -177,7 +197,7 @@ fun SectionHeading(kicker: String? = null, title: String, action: String? = null
 }
 
 @Composable
-fun MovieRow(title: String, items: List<MediaItem>, viewModel: MainViewModel, kicker: String? = null, action: String? = null, actionTab: MainTab? = null) {
+fun MovieRow(title: String, items: List<MediaItem>, viewModel: MainViewModel, kicker: String? = null, action: String? = null, actionTab: MainTab? = null, firstFocusRequester: FocusRequester? = null, onFocus: () -> Unit = {}) {
     if (items.isEmpty()) return
     Column(Modifier.padding(bottom = 26.dp)) {
         SectionHeading(kicker, title, action, actionTab?.let { tab -> { viewModel.openTab(tab) } })
@@ -186,15 +206,20 @@ fun MovieRow(title: String, items: List<MediaItem>, viewModel: MainViewModel, ki
             contentPadding = PaddingValues(horizontal = 48.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            items(items, key = { "${it.resolvedType()}:${it.id}" }) { item ->
-                PosterCard(item, viewModel.imageUrl(item.posterPath, "w342")) { viewModel.openDetails(item) }
+            itemsIndexed(items, key = { _, item -> "${item.resolvedType()}:${item.id}" }) { index, item ->
+                PosterCard(
+                    item,
+                    viewModel.imageUrl(item.posterPath, "w342"),
+                    modifier = if (index == 0 && firstFocusRequester != null) Modifier.focusRequester(firstFocusRequester) else Modifier,
+                    onFocus = onFocus,
+                ) { viewModel.openDetails(item) }
             }
         }
     }
 }
 
 @Composable
-fun RecommendedRow(title: String, items: List<RecommendedItem>, viewModel: MainViewModel) {
+fun RecommendedRow(title: String, items: List<RecommendedItem>, viewModel: MainViewModel, firstFocusRequester: FocusRequester? = null, onFocus: () -> Unit = {}) {
     if (items.isEmpty()) return
     Column(Modifier.padding(bottom = 26.dp)) {
         SectionHeading("ПЕРСОНАЛЬНАЯ ПОДБОРКА", title, "Смотреть все", { viewModel.openTab(MainTab.RECOMMENDATIONS) })
@@ -203,19 +228,25 @@ fun RecommendedRow(title: String, items: List<RecommendedItem>, viewModel: MainV
             contentPadding = PaddingValues(horizontal = 48.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            items(items, key = { "${it.media.resolvedType()}:${it.media.id}" }) { item ->
-                PosterCard(item.media, viewModel.imageUrl(item.media.posterPath, "w342"), footer = item.reason.takeIf { it.isNotBlank() }) { viewModel.openDetails(item.media) }
+            itemsIndexed(items, key = { _, item -> "${item.media.resolvedType()}:${item.media.id}" }) { index, item ->
+                PosterCard(
+                    item.media,
+                    viewModel.imageUrl(item.media.posterPath, "w342"),
+                    footer = item.reason.takeIf { it.isNotBlank() },
+                    modifier = if (index == 0 && firstFocusRequester != null) Modifier.focusRequester(firstFocusRequester) else Modifier,
+                    onFocus = onFocus,
+                ) { viewModel.openDetails(item.media) }
             }
         }
     }
 }
 
 @Composable
-fun PosterCard(item: MediaItem, posterUrl: String?, footer: String? = null, onClick: () -> Unit) {
+fun PosterCard(item: MediaItem, posterUrl: String?, footer: String? = null, modifier: Modifier = Modifier, onFocus: () -> Unit = {}, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Column(
-        Modifier.width(170.dp)
-            .onFocusChanged { focused = it.isFocused }
+        modifier.width(170.dp)
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
             .clickable(onClick = onClick)
             .padding(2.dp),
     ) {
@@ -245,22 +276,22 @@ fun PosterCard(item: MediaItem, posterUrl: String?, footer: String? = null, onCl
 }
 
 @Composable
-fun KinoPrimaryButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = enabled, colors = ButtonDefaults.colors(containerColor = Color(0xFFF5F5F6), contentColor = Color(0xFF111111), disabledContainerColor = Color(0xFF6F7177), disabledContentColor = Color(0xFFD0D0D0))) {
+fun KinoPrimaryButton(label: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Button(modifier = modifier, onClick = onClick, enabled = enabled, colors = ButtonDefaults.colors(containerColor = Color(0xFFF5F5F6), contentColor = Color(0xFF111111), disabledContainerColor = Color(0xFF6F7177), disabledContentColor = Color(0xFFD0D0D0))) {
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
 @Composable
-fun KinoSecondaryButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = enabled, colors = ButtonDefaults.colors(containerColor = Color(0xB34C4F55), contentColor = Color.White, disabledContainerColor = Color(0xFF33353A), disabledContentColor = KinoMuted)) {
+fun KinoSecondaryButton(label: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Button(modifier = modifier, onClick = onClick, enabled = enabled, colors = ButtonDefaults.colors(containerColor = Color(0xB34C4F55), contentColor = Color.White, disabledContainerColor = Color(0xFF33353A), disabledContentColor = KinoMuted)) {
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
 @Composable
-fun KinoAccentButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = enabled, colors = ButtonDefaults.colors(containerColor = KinoAccent, contentColor = Color.White, disabledContainerColor = Color(0xFF6A3534), disabledContentColor = Color(0xFFE0B0AD))) {
+fun KinoAccentButton(label: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Button(modifier = modifier, onClick = onClick, enabled = enabled, colors = ButtonDefaults.colors(containerColor = KinoAccent, contentColor = Color.White, disabledContainerColor = Color(0xFF6A3534), disabledContentColor = Color(0xFFE0B0AD))) {
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
     }
 }

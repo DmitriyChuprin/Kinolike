@@ -20,10 +20,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed as rowItemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.items as rowItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +46,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -181,6 +189,14 @@ private fun LoginScreen(state: ScreenState.Login, login: (String, String, String
     }
 }
 
+private sealed interface HomeSection {
+    data class Continue(val items: List<ContinueMedia>) : HomeSection
+    data class Recommended(val items: List<RecommendedItem>) : HomeSection
+    data object Cta : HomeSection
+    data class Row(val row: HomeRow) : HomeSection
+    data class Genres(val items: List<ru.kinolike.tv.data.Genre>) : HomeSection
+}
+
 @Composable
 private fun HomeScreen(state: ScreenState.Home, viewModel: MainViewModel) {
     val content = state.content ?: HomeContent()
@@ -192,43 +208,111 @@ private fun HomeScreen(state: ScreenState.Home, viewModel: MainViewModel) {
             heroIndex = (heroIndex + 1) % heroes.size
         }
     }
-    Box(Modifier.fillMaxSize()) {
+    val sections = buildList {
+        if (content.continueWatching.isNotEmpty()) add(HomeSection.Continue(content.continueWatching))
+        if (content.recommendations.isNotEmpty()) add(HomeSection.Recommended(content.recommendations))
+        add(HomeSection.Cta)
+        content.rows.forEach { add(HomeSection.Row(it)) }
+        if (content.genres.isNotEmpty()) add(HomeSection.Genres(content.genres))
+    }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val sectionRequesters = remember { List(64) { FocusRequester() } }
+    val topBarFocus = remember { FocusRequester() }
+    var currentSection by remember { mutableStateOf(-1) }
+    val maxSection = sections.size
+    fun focusSection(index: Int) {
+        if (index < 0) {
+            runCatching { topBarFocus.requestFocus() }
+            return
+        }
+        if (index == 0) {
+            runCatching { sectionRequesters[0].requestFocus() }
+            return
+        }
+        scope.launch {
+            val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == index }
+            if (!visible) {
+                runCatching { listState.animateScrollToItem(index) }
+                delay(90)
+            }
+            runCatching { sectionRequesters[index].requestFocus() }
+        }
+    }
+    Box(
+        Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (event.key) {
+                Key.DirectionDown -> {
+                    if (currentSection < maxSection) {
+                        focusSection(currentSection + 1)
+                        true
+                    } else false
+                }
+                Key.DirectionUp -> {
+                    if (currentSection > -1) {
+                        focusSection(currentSection - 1)
+                        true
+                    } else false
+                }
+                else -> false
+            }
+        },
+    ) {
         if (state.busy && content.rows.isEmpty()) {
             KinoLoading("Загружаем каталог…")
         } else if (state.error != null && content.rows.isEmpty()) {
             KinoErrorState("Каталог временно недоступен", state.error, viewModel::retryHome, viewModel::changeServer)
         } else {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 60.dp)) {
-                if (heroes.isNotEmpty()) {
-                    item {
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 60.dp)) {
+                item(key = "hero") {
+                    if (heroes.isNotEmpty()) {
                         val hero = heroes[heroIndex % heroes.size]
-                        HeroSection(hero, heroes.size, heroIndex, { heroIndex = it }, viewModel)
+                        HeroSection(
+                            hero, heroes.size, heroIndex, { heroIndex = it }, viewModel,
+                            primaryFocusModifier = Modifier.focusRequester(sectionRequesters[0]),
+                            onFocus = { currentSection = 0 },
+                        )
+                    } else {
+                        Spacer(Modifier.height(84.dp))
                     }
-                } else {
-                    item { Spacer(Modifier.height(84.dp)) }
                 }
-                if (content.continueWatching.isNotEmpty()) {
-                    item { ContinueRow(content.continueWatching, viewModel) }
-                }
-                if (content.recommendations.isNotEmpty()) {
-                    item { RecommendedRow("Для вас", content.recommendations, viewModel) }
-                }
-                item { HomeCtaCard(viewModel) }
-                rowItems(content.rows, key = { it.title }) { row ->
-                    MovieRow(row.title, row.items, viewModel)
-                }
-                if (content.genres.isNotEmpty()) {
-                    item { GenreRow(content.genres, viewModel) }
+                rowItemsIndexed(sections, key = { index, section -> "section-$index-${section.hashCode()}" }) { index, section ->
+                    val sectionIndex = index + 1
+                    val requester = sectionRequesters[sectionIndex]
+                    val onFocus = { currentSection = sectionIndex }
+                    when (section) {
+                        is HomeSection.Continue -> ContinueRow(section.items, viewModel, requester, onFocus)
+                        is HomeSection.Recommended -> RecommendedRow("Для вас", section.items, viewModel, firstFocusRequester = requester, onFocus = onFocus)
+                        HomeSection.Cta -> HomeCtaCard(viewModel, requester, onFocus)
+                        is HomeSection.Row -> MovieRow(section.row.title, section.row.items, viewModel, firstFocusRequester = requester, onFocus = onFocus)
+                        is HomeSection.Genres -> GenreRow(section.items, viewModel, requester, onFocus)
+                    }
                 }
             }
         }
-        KinoTopBar(state.user, MainTab.HOME, viewModel)
+        KinoTopBar(
+            state.user,
+            MainTab.HOME,
+            viewModel,
+            focusRequester = topBarFocus,
+            onFocus = { currentSection = -1 },
+            onDown = { focusSection(0) },
+        )
     }
 }
 
 @Composable
-private fun HeroSection(hero: MediaItem, count: Int, index: Int, onIndex: (Int) -> Unit, viewModel: MainViewModel) {
-    Box(Modifier.fillMaxWidth().height(570.dp).background(Color(0xFF17191D))) {
+private fun HeroSection(
+    hero: MediaItem,
+    count: Int,
+    index: Int,
+    onIndex: (Int) -> Unit,
+    viewModel: MainViewModel,
+    primaryFocusModifier: Modifier = Modifier,
+    onFocus: () -> Unit = {},
+) {
+    Box(Modifier.fillMaxWidth().height(470.dp).background(Color(0xFF17191D))) {
         AsyncImage(viewModel.imageUrl(hero.backdropPath, "w1280"), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         Box(
             Modifier.fillMaxSize().background(
@@ -237,7 +321,7 @@ private fun HeroSection(hero: MediaItem, count: Int, index: Int, onIndex: (Int) 
         )
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, KinoBackground))))
         Column(
-            Modifier.align(Alignment.BottomStart).padding(start = 48.dp, end = 48.dp, bottom = 46.dp).fillMaxWidth(.66f),
+            Modifier.align(Alignment.BottomStart).padding(start = 48.dp, end = 48.dp, bottom = 34.dp).fillMaxWidth(.66f),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 Box(Modifier.size(27.dp).clip(RoundedCornerShape(8.dp, 8.dp, 8.dp, 2.dp)).background(KinoAccent), contentAlignment = Alignment.Center) {
@@ -245,21 +329,24 @@ private fun HeroSection(hero: MediaItem, count: Int, index: Int, onIndex: (Int) 
                 }
                 Text("${if (hero.resolvedType() == "tv") "СЕРИАЛ" else "ФИЛЬМ"} • KINOLIKE", color = Color(0xFFE6E6E8), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.6.sp)
             }
-            Spacer(Modifier.height(14.dp))
-            Text(hero.displayTitle, color = Color.White, fontSize = 50.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 53.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(10.dp))
+            Text(hero.displayTitle, color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 47.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (hero.year.isNotBlank()) Text(hero.year, color = Color(0xFFEBECED), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 if (hero.voteAverage > 0) Text("★ %.1f".format(hero.voteAverage), color = KinoGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 if (hero.genres.isNotEmpty()) Text(hero.genres.take(3).joinToString(" • ") { it.name }, color = Color(0xFFD3D5D8), fontSize = 12.sp)
             }
             if (!hero.overview.isNullOrBlank()) {
-                Spacer(Modifier.height(14.dp))
-                Text(hero.overview, color = Color(0xFFD3D4D7), fontSize = 14.sp, lineHeight = 21.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(10.dp))
+                Text(hero.overview, color = Color(0xFFD3D4D7), fontSize = 13.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                KinoPrimaryButton("Смотреть") {
+                KinoPrimaryButton(
+                    "Смотреть",
+                    modifier = primaryFocusModifier.onFocusChanged { if (it.isFocused) onFocus() },
+                ) {
                     if (hero.resolvedType() == "tv") {
                         val season = hero.seasons.map { it.seasonNumber }.filter { it > 0 }.minOrNull() ?: 1
                         viewModel.openDetails(hero)
@@ -269,7 +356,7 @@ private fun HeroSection(hero: MediaItem, count: Int, index: Int, onIndex: (Int) 
                         viewModel.startMovie(hero)
                     }
                 }
-                KinoSecondaryButton("Подробнее") { viewModel.openDetails(hero) }
+                KinoSecondaryButton("Подробнее", modifier = Modifier.onFocusChanged { if (it.isFocused) onFocus() }) { viewModel.openDetails(hero) }
                 if (count > 1) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         HeroArrow("‹") { onIndex((index - 1 + count) % count) }
@@ -278,14 +365,14 @@ private fun HeroSection(hero: MediaItem, count: Int, index: Int, onIndex: (Int) 
                 }
             }
             if (count > 1) {
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     repeat(count) { dot ->
                         var dotFocused by remember { mutableStateOf(false) }
                         Box(
                             Modifier.height(if (dotFocused) 6.dp else 3.dp).width(if (dot == index) 30.dp else 18.dp).clip(RoundedCornerShape(3.dp))
                                 .background(if (dot == index || dotFocused) KinoAccent else Color(0x66FFFFFF))
-                                .onFocusChanged { dotFocused = it.isFocused }
+                                .onFocusChanged { dotFocused = it.isFocused; if (it.isFocused) onFocus() }
                                 .clickable { onIndex(dot) },
                         )
                     }
@@ -310,7 +397,7 @@ private fun HeroArrow(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ContinueRow(items: List<ContinueMedia>, viewModel: MainViewModel) {
+private fun ContinueRow(items: List<ContinueMedia>, viewModel: MainViewModel, firstFocusRequester: FocusRequester? = null, onFocus: () -> Unit = {}) {
     Column(Modifier.padding(bottom = 28.dp)) {
         SectionHeading("ВАША ИСТОРИЯ", "Продолжить просмотр")
         Spacer(Modifier.height(12.dp))
@@ -318,23 +405,28 @@ private fun ContinueRow(items: List<ContinueMedia>, viewModel: MainViewModel) {
             contentPadding = PaddingValues(horizontal = 48.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(15.dp),
         ) {
-            rowItems(items, key = { "${it.progress.mediaType}:${it.progress.tmdbId}:${it.progress.season}:${it.progress.episode}" }) { item ->
-                ContinueCard(item, viewModel)
+            rowItemsIndexed(items, key = { _, item -> "${item.progress.mediaType}:${item.progress.tmdbId}:${item.progress.season}:${item.progress.episode}" }) { index, item ->
+                ContinueCard(
+                    item,
+                    viewModel,
+                    modifier = if (index == 0 && firstFocusRequester != null) Modifier.focusRequester(firstFocusRequester) else Modifier,
+                    onFocus = onFocus,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun ContinueCard(item: ContinueMedia, viewModel: MainViewModel) {
+private fun ContinueCard(item: ContinueMedia, viewModel: MainViewModel, modifier: Modifier = Modifier, onFocus: () -> Unit = {}) {
     var focused by remember { mutableStateOf(false) }
     val percent = if (item.progress.duration > 0) (item.progress.position / item.progress.duration).coerceIn(0.0, 1.0) else 0.0
     val episode = if (item.progress.mediaType == "tv") "${item.progress.season} сезон · ${item.progress.episode} серия" else ""
     val minutesLeft = if (item.progress.duration > 0) Math.max(1, ((item.progress.duration - item.progress.position) / 60).toInt()) else 0
     Box(
-        Modifier.width(350.dp).clip(RoundedCornerShape(10.dp)).background(KinoSurface)
+        modifier.width(350.dp).clip(RoundedCornerShape(10.dp)).background(KinoSurface)
             .border(if (focused) 2.dp else 1.dp, if (focused) KinoAccent else Color(0x1FFFFFFF), RoundedCornerShape(10.dp))
-            .onFocusChanged { focused = it.isFocused }.clickable { viewModel.resumeFromContinue(item.progress, item.media) },
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }.clickable { viewModel.resumeFromContinue(item.progress, item.media) },
     ) {
         Column {
             Box(Modifier.fillMaxWidth().height(174.dp).background(Color(0xFF292B30))) {
@@ -358,12 +450,13 @@ private fun ContinueCard(item: ContinueMedia, viewModel: MainViewModel) {
 }
 
 @Composable
-private fun HomeCtaCard(viewModel: MainViewModel) {
+private fun HomeCtaCard(viewModel: MainViewModel, focusRequester: FocusRequester? = null, onFocus: () -> Unit = {}) {
     var focused by remember { mutableStateOf(false) }
     Row(
         Modifier.padding(horizontal = 48.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(Color(0xFF1E2024))
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .border(if (focused) 2.dp else 1.dp, if (focused) KinoAccent else Color(0x1AFFFFFF), RoundedCornerShape(9.dp))
-            .onFocusChanged { focused = it.isFocused }.clickable { viewModel.openTab(MainTab.RECOMMENDATIONS) }
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }.clickable { viewModel.openTab(MainTab.RECOMMENDATIONS) }
             .padding(horizontal = 24.dp, vertical = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -380,17 +473,18 @@ private fun HomeCtaCard(viewModel: MainViewModel) {
 }
 
 @Composable
-private fun GenreRow(genres: List<ru.kinolike.tv.data.Genre>, viewModel: MainViewModel) {
+private fun GenreRow(genres: List<ru.kinolike.tv.data.Genre>, viewModel: MainViewModel, firstFocusRequester: FocusRequester? = null, onFocus: () -> Unit = {}) {
     Column(Modifier.padding(bottom = 30.dp)) {
         SectionHeading(null, "По настроению и жанру")
         Spacer(Modifier.height(12.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            rowItems(genres.take(12), key = { it.id }) { genre ->
+            rowItemsIndexed(genres.take(12), key = { _, genre -> genre.id }) { index, genre ->
                 var focused by remember { mutableStateOf(false) }
                 Box(
                     Modifier.clip(RoundedCornerShape(9.dp)).background(Color(0xFF24262B))
+                        .then(if (index == 0 && firstFocusRequester != null) Modifier.focusRequester(firstFocusRequester) else Modifier)
                         .border(if (focused) 2.dp else 1.dp, if (focused) KinoAccent else Color(0xFF393B40), RoundedCornerShape(9.dp))
-                        .onFocusChanged { focused = it.isFocused }.clickable { viewModel.openCatalog("movie", "popular", genre.id.toString()) }
+                        .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }.clickable { viewModel.openCatalog("movie", "popular", genre.id.toString()) }
                         .padding(horizontal = 22.dp, vertical = 18.dp),
                 ) {
                     Text(genre.name, color = KinoText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -403,6 +497,7 @@ private fun GenreRow(genres: List<ru.kinolike.tv.data.Genre>, viewModel: MainVie
 @Composable
 private fun PremieresScreen(state: ScreenState.Premieres, viewModel: MainViewModel) {
     BackHandler { viewModel.openTab(MainTab.HOME) }
+    val contentFocus = remember { FocusRequester() }
     Box(Modifier.fillMaxSize()) {
         when {
             state.busy -> KinoLoading("Загружаем новинки…")
@@ -418,17 +513,18 @@ private fun PremieresScreen(state: ScreenState.Premieres, viewModel: MainViewMod
                         Spacer(Modifier.height(28.dp))
                     }
                 }
-                rowItems(state.rows, key = { it.title }) { row ->
-                    MovieRow(row.title, row.items, viewModel)
+                rowItemsIndexed(state.rows, key = { _, row -> row.title }) { index, row ->
+                    MovieRow(row.title, row.items, viewModel, firstFocusRequester = if (index == 0) contentFocus else null)
                 }
             }
         }
-        KinoTopBar(state.user, MainTab.PREMIERES, viewModel)
+        KinoTopBar(state.user, MainTab.PREMIERES, viewModel, onDown = { runCatching { contentFocus.requestFocus() } })
     }
 }
 
 @Composable
 private fun CatalogScreen(state: ScreenState.Catalog, viewModel: MainViewModel) {
+    val contentFocus = remember { FocusRequester() }
     val collections = if (state.mediaType == "tv") listOf("tv" to "Сериалы в тренде", "popular" to "Популярные") else listOf("popular" to "Популярное сейчас", "cinema" to "Сейчас в кино", "upcoming" to "Скоро выйдут", "top" to "Высокий рейтинг")
     Column(Modifier.fillMaxSize().padding(top = 96.dp)) {
         Column(Modifier.padding(horizontal = 48.dp)) {
@@ -456,8 +552,12 @@ private fun CatalogScreen(state: ScreenState.Catalog, viewModel: MainViewModel) 
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
-                gridItems(state.items, key = { "${it.resolvedType()}:${it.id}" }) { item ->
-                    PosterCard(item, viewModel.imageUrl(item.posterPath, "w342")) { viewModel.openDetails(item) }
+                gridItemsIndexed(state.items, key = { _, item -> "${item.resolvedType()}:${item.id}" }) { index, item ->
+                    PosterCard(
+                        item,
+                        viewModel.imageUrl(item.posterPath, "w342"),
+                        modifier = if (index == 0) Modifier.focusRequester(contentFocus) else Modifier,
+                    ) { viewModel.openDetails(item) }
                 }
                 if (state.page < state.totalPages) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
@@ -469,13 +569,14 @@ private fun CatalogScreen(state: ScreenState.Catalog, viewModel: MainViewModel) 
             }
         }
     }
-    Box(Modifier.fillMaxSize()) { KinoTopBar(state.user, if (state.mediaType == "tv") MainTab.SERIES else MainTab.MOVIES, viewModel) }
+    Box(Modifier.fillMaxSize()) { KinoTopBar(state.user, if (state.mediaType == "tv") MainTab.SERIES else MainTab.MOVIES, viewModel, onDown = { runCatching { contentFocus.requestFocus() } }) }
 }
 
 @Composable
 private fun SearchScreen(state: ScreenState.Search, viewModel: MainViewModel) {
     var query by remember(state.query) { mutableStateOf(state.query) }
     var type by remember(state.type) { mutableStateOf(state.type) }
+    val contentFocus = remember { FocusRequester() }
     Column(Modifier.fillMaxSize().padding(top = 96.dp)) {
         Column(Modifier.padding(horizontal = 48.dp)) {
             Text("ОТКРОЙТЕ СВОЁ КИНО", color = KinoAccentSoft, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.6.sp)
@@ -485,7 +586,7 @@ private fun SearchScreen(state: ScreenState.Search, viewModel: MainViewModel) {
             Text("Фильмы, сериалы и люди, благодаря которым их хочется смотреть.", color = KinoMuted, fontSize = 14.sp)
             Spacer(Modifier.height(20.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TvTextField(query, { query = it }, "Название, имя или фраза…", modifier = Modifier.weight(1f), imeAction = ImeAction.Search, onDone = { viewModel.search(query, type) })
+                TvTextField(query, { query = it }, "Название, имя или фраза…", modifier = Modifier.weight(1f).focusRequester(contentFocus), imeAction = ImeAction.Search, onDone = { viewModel.search(query, type) })
                 KinoAccentButton(if (state.busy) "Ищем…" else "Найти", enabled = !state.busy) { viewModel.search(query, type) }
             }
             Spacer(Modifier.height(14.dp))
@@ -511,19 +612,24 @@ private fun SearchScreen(state: ScreenState.Search, viewModel: MainViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
-                gridItems(state.items, key = { "${it.resolvedType()}:${it.id}" }) { item ->
-                    PosterCard(item, viewModel.imageUrl(item.posterPath, "w342")) { viewModel.openDetails(item) }
+                gridItemsIndexed(state.items, key = { _, item -> "${item.resolvedType()}:${item.id}" }) { index, item ->
+                    PosterCard(
+                        item,
+                        viewModel.imageUrl(item.posterPath, "w342"),
+                        modifier = if (index == 0) Modifier.focusRequester(contentFocus) else Modifier,
+                    ) { viewModel.openDetails(item) }
                 }
             }
         }
     }
-    Box(Modifier.fillMaxSize()) { KinoTopBar(state.user, MainTab.SEARCH, viewModel) }
+    Box(Modifier.fillMaxSize()) { KinoTopBar(state.user, MainTab.SEARCH, viewModel, onDown = { runCatching { contentFocus.requestFocus() } }) }
 }
 
 @Composable
 private fun RecommendationsScreen(state: ScreenState.Recommendations, viewModel: MainViewModel) {
     var prompt by remember(state.prompt) { mutableStateOf(state.prompt) }
     var ratingTarget by remember { mutableStateOf<RecommendedItem?>(null) }
+    val contentFocus = remember { FocusRequester() }
     Column(Modifier.fillMaxSize().padding(top = 96.dp)) {
         Column(Modifier.padding(horizontal = 48.dp)) {
             Text("KINOLIKE · AI-ПОДБОР", color = KinoAccentSoft, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.6.sp)
@@ -538,7 +644,7 @@ private fun RecommendationsScreen(state: ScreenState.Recommendations, viewModel:
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(KinoAccent), contentAlignment = Alignment.Center) { Text("✦", color = Color.White, fontSize = 22.sp) }
-                TvTextField(prompt, { prompt = it }, "Например, лёгкую романтическую комедию на вечер", modifier = Modifier.weight(1f), onDone = { viewModel.askRecommendations(prompt) })
+                TvTextField(prompt, { prompt = it }, "Например, лёгкую романтическую комедию на вечер", modifier = Modifier.weight(1f).focusRequester(contentFocus), onDone = { viewModel.askRecommendations(prompt) })
                 KinoAccentButton(if (state.asking) "Подбираем…" else "Подобрать", enabled = !state.asking) { viewModel.askRecommendations(prompt) }
             }
             if (!state.notice.isNullOrBlank()) {
@@ -567,7 +673,7 @@ private fun RecommendationsScreen(state: ScreenState.Recommendations, viewModel:
             }
         }
     }
-    Box(Modifier.fillMaxSize()) { KinoTopBar(state.user, MainTab.RECOMMENDATIONS, viewModel) }
+    Box(Modifier.fillMaxSize()) { KinoTopBar(state.user, MainTab.RECOMMENDATIONS, viewModel, onDown = { runCatching { contentFocus.requestFocus() } }) }
     ratingTarget?.let { target ->
         TvRatingDialog(
             title = "Оценка ${if (target.media.resolvedType() == "tv") "сериала" else "фильма"}",
@@ -614,6 +720,7 @@ private fun RecommendationCard(item: RecommendedItem, viewModel: MainViewModel, 
 private fun ListsScreen(state: ScreenState.Lists, viewModel: MainViewModel) {
     var ratingTarget by remember { mutableStateOf<ListItemDto?>(null) }
     val scope = rememberCoroutineScope()
+    val contentFocus = remember { FocusRequester() }
     val isWatched = state.status == "watched"
     BackHandler { viewModel.openTab(MainTab.PROFILE) }
     Box(Modifier.fillMaxSize()) {
@@ -643,15 +750,15 @@ private fun ListsScreen(state: ScreenState.Lists, viewModel: MainViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
-                    gridItems(state.items, key = { it.id }) { dto ->
-                        ListCard(dto, viewModel, isWatched, onWatched = { ratingTarget = dto }, onRemove = {
+                    gridItemsIndexed(state.items, key = { _, dto -> dto.id }) { index, dto ->
+                        ListCard(dto, viewModel, isWatched, modifier = if (index == 0) Modifier.focusRequester(contentFocus) else Modifier, onWatched = { ratingTarget = dto }, onRemove = {
                             scope.launch { runCatching { viewModel.removeListItem(dto.id) } }
                         })
                     }
                 }
             }
         }
-        KinoTopBar(state.user, if (isWatched) MainTab.WATCHED else MainTab.WANT, viewModel)
+        KinoTopBar(state.user, if (isWatched) MainTab.WATCHED else MainTab.WANT, viewModel, onDown = { runCatching { contentFocus.requestFocus() } })
     }
     ratingTarget?.let { target ->
         TvRatingDialog(
@@ -668,10 +775,10 @@ private fun ListsScreen(state: ScreenState.Lists, viewModel: MainViewModel) {
 }
 
 @Composable
-private fun ListCard(dto: ListItemDto, viewModel: MainViewModel, isWatched: Boolean, onWatched: () -> Unit, onRemove: () -> Unit) {
+private fun ListCard(dto: ListItemDto, viewModel: MainViewModel, isWatched: Boolean, modifier: Modifier = Modifier, onWatched: () -> Unit, onRemove: () -> Unit) {
     val media = dto.toMediaItem()
     Column(
-        Modifier.clip(RoundedCornerShape(10.dp)).background(KinoSurface).border(1.dp, Color(0xFF393B42), RoundedCornerShape(10.dp)).padding(10.dp),
+        modifier.clip(RoundedCornerShape(10.dp)).background(KinoSurface).border(1.dp, Color(0xFF393B42), RoundedCornerShape(10.dp)).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         var posterFocused by remember { mutableStateOf(false) }
@@ -699,6 +806,7 @@ private fun ListCard(dto: ListItemDto, viewModel: MainViewModel, isWatched: Bool
 @Composable
 private fun ProfileScreen(state: ScreenState.Profile, viewModel: MainViewModel) {
     BackHandler { viewModel.openTab(MainTab.HOME) }
+    val contentFocus = remember { FocusRequester() }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 96.dp, bottom = 60.dp)) {
             item {
@@ -723,7 +831,7 @@ private fun ProfileScreen(state: ScreenState.Profile, viewModel: MainViewModel) 
                     }
                     Spacer(Modifier.height(26.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        KinoPrimaryButton("Хочу посмотреть") { viewModel.openList("want_to_watch") }
+                        KinoPrimaryButton("Хочу посмотреть", modifier = Modifier.focusRequester(contentFocus)) { viewModel.openList("want_to_watch") }
                         KinoPrimaryButton("Просмотрено") { viewModel.openList("watched") }
                         KinoSecondaryButton("Обновить") { viewModel.retryProfile() }
                     }
@@ -739,7 +847,7 @@ private fun ProfileScreen(state: ScreenState.Profile, viewModel: MainViewModel) 
                 }
             }
         }
-        KinoTopBar(state.user, MainTab.PROFILE, viewModel)
+        KinoTopBar(state.user, MainTab.PROFILE, viewModel, onDown = { runCatching { contentFocus.requestFocus() } })
     }
 }
 
@@ -759,13 +867,14 @@ private fun DetailsScreen(state: ScreenState.Details, viewModel: MainViewModel) 
     val media = state.item ?: state.initial
     var showRating by remember(media.id, media.resolvedType()) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val contentFocus = remember { FocusRequester() }
     BackHandler { viewModel.backToHome() }
     Box(Modifier.fillMaxSize()) {
         when {
             state.item == null && state.busy -> KinoLoading("Загружаем информацию…")
             state.item == null && state.error != null -> KinoErrorState("Не удалось загрузить информацию", state.error, viewModel::retryDetails, viewModel::backToHome)
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 60.dp)) {
-                item { DetailsHero(state, media, viewModel, scope) }
+                item { DetailsHero(state, media, viewModel, scope, contentFocus) }
                 item {
                     Column(Modifier.padding(horizontal = 48.dp)) {
                         Spacer(Modifier.height(6.dp))
@@ -813,7 +922,7 @@ private fun DetailsScreen(state: ScreenState.Details, viewModel: MainViewModel) 
                 }
             }
         }
-        if (state.item != null) KinoTopBar(state.user, null, viewModel)
+        if (state.item != null) KinoTopBar(state.user, null, viewModel, onDown = { runCatching { contentFocus.requestFocus() } })
     }
     if (showRating) {
         TvRatingDialog(
@@ -831,7 +940,7 @@ private fun DetailsScreen(state: ScreenState.Details, viewModel: MainViewModel) 
 }
 
 @Composable
-private fun DetailsHero(state: ScreenState.Details, media: MediaItem, viewModel: MainViewModel, scope: kotlinx.coroutines.CoroutineScope) {
+private fun DetailsHero(state: ScreenState.Details, media: MediaItem, viewModel: MainViewModel, scope: kotlinx.coroutines.CoroutineScope, contentFocus: FocusRequester) {
     Box(Modifier.fillMaxWidth().height(600.dp).background(Color(0xFF141518))) {
         AsyncImage(viewModel.imageUrl(media.backdropPath, "w1280"), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF2090A0C), Color(0xB3090A0C), Color(0x26090A0C)))))
@@ -874,7 +983,7 @@ private fun DetailsHero(state: ScreenState.Details, media: MediaItem, viewModel:
             }
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                KinoPrimaryButton(if (media.resolvedType() == "tv") "Смотреть сериал" else "Смотреть", enabled = !state.busy) {
+                KinoPrimaryButton(if (media.resolvedType() == "tv") "Смотреть сериал" else "Смотреть", enabled = !state.busy, modifier = Modifier.focusRequester(contentFocus)) {
                     if (media.resolvedType() == "tv") {
                         val season = media.seasons.map { it.seasonNumber }.filter { it > 0 }.minOrNull() ?: 1
                         viewModel.openEpisodes(media, season)

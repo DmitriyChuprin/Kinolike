@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -32,6 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -62,6 +65,7 @@ import androidx.media3.common.MediaItem as PlayerMediaItem
 @Composable
 fun EpisodesScreen(state: ScreenState.Episodes, viewModel: MainViewModel) {
     BackHandler(onBack = viewModel::backToDetails)
+    val contentFocus = remember { FocusRequester() }
     val media = state.media
     val seasonNumbers = media.seasons
         .map { it.seasonNumber }
@@ -118,11 +122,12 @@ fun EpisodesScreen(state: ScreenState.Episodes, viewModel: MainViewModel) {
                 Text("Сезон", fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(10.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(seasonNumbers, key = { it }) { number ->
+                    itemsIndexed(seasonNumbers, key = { _, number -> number }) { index, number ->
                         ChoiceChip(
                             label = "Сезон $number",
                             selected = number == state.season,
                             enabled = !state.busy && state.startingEpisode == null,
+                            modifier = if (index == 0) Modifier.focusRequester(contentFocus) else Modifier,
                             onClick = { viewModel.openEpisodes(media, number) },
                         )
                     }
@@ -170,15 +175,15 @@ fun EpisodesScreen(state: ScreenState.Episodes, viewModel: MainViewModel) {
                 }
             }
         }
-        KinoTopBar(state.user, null, viewModel)
+        KinoTopBar(state.user, null, viewModel, onDown = { runCatching { contentFocus.requestFocus() } })
     }
 }
 
 @Composable
-private fun ChoiceChip(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun ChoiceChip(label: String, selected: Boolean, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Box(
-        Modifier.clip(RoundedCornerShape(11.dp))
+        modifier.clip(RoundedCornerShape(11.dp))
             .background(if (selected) Color(0xFF963F3B) else Color(0xFF26272C))
             .border(
                 width = if (focused) 2.dp else 1.dp,
