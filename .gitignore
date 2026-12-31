@@ -75,3 +75,6 @@ local.properties
 .agents/
 .codex/
 .aws/
+
+# Fixed debug keystore so CI APK updates keep the same signature
+!android-tv/debug.keystore

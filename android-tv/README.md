@@ -85,6 +85,8 @@ adb shell am start -n ru.kinolike.tv/.MainActivity
 
 Удаление: `adb uninstall ru.kinolike.tv`.
 
+Если установлена старая тестовая сборка до версии 0.2, один раз удалите её (`adb uninstall ru.kinolike.tv`): ранние CI-сборки подписывались разными debug-ключами и не могли обновляться поверх друг друга. Начиная с 0.2 используется постоянный ключ `android-tv/debug.keystore`, поэтому дальше `adb install -r` обновляет приложение с сохранением данных.
+
 ## Сервер и авторизация
 
 Клиент принимает только `https://` URL. Cleartext HTTP запрещён в network security config. Логин вызывает `POST /api/auth/login`; сервер устанавливает JWT в cookie `token` (`HttpOnly`, `SameSite=Lax`, 7 дней). Cookie хранится в private SharedPreferences приложения и передаётся OkHttp только подходящему HTTPS-host/path. На старте `GET /api/auth/me` проверяет сохранённую сессию.
