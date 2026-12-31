@@ -186,7 +186,6 @@ private fun ChoiceChip(label: String, selected: Boolean, enabled: Boolean, onCli
                 shape = RoundedCornerShape(11.dp),
             )
             .onFocusChanged { focused = it.isFocused }
-            .focusable(enabled)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
@@ -206,7 +205,6 @@ private fun EpisodeRow(episode: PhantomEpisode, starting: Boolean, enabled: Bool
                 shape = RoundedCornerShape(14.dp),
             )
             .onFocusChanged { focused = it.isFocused }
-            .focusable(enabled)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,

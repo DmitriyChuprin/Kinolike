@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.items as rowItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -50,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.kinolike.tv.data.ContinueMedia
 import ru.kinolike.tv.data.HomeContent
@@ -83,6 +87,11 @@ fun KinoLikeApp(viewModel: MainViewModel) {
 @Composable
 private fun ServerScreen(state: ScreenState.Server, connect: (String) -> Unit) {
     var server by remember(state.value) { mutableStateOf(state.value) }
+    val initialFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(120)
+        runCatching { initialFocus.requestFocus() }
+    }
     Box(
         Modifier.fillMaxSize().background(
             Brush.linearGradient(listOf(Color(0xFF15161B), Color(0xFF101113), Color(0xFF241A1B))),
@@ -110,7 +119,7 @@ private fun ServerScreen(state: ScreenState.Server, connect: (String) -> Unit) {
                 Text("ПОДКЛЮЧЕНИЕ", color = KinoAccentSoft, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
                 Text("Сервер KinoLike", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
                 Text("Введите публичный HTTPS-адрес без параметров.", color = KinoMuted, fontSize = 13.sp)
-                TvTextField(server, { server = it }, "https://kinolike.example.ru", keyboardType = KeyboardType.Uri, onDone = { if (!state.busy) connect(server) })
+                TvTextField(server, { server = it }, "https://kinolike.example.ru", modifier = Modifier.focusRequester(initialFocus), keyboardType = KeyboardType.Uri, onDone = { if (!state.busy) connect(server) })
                 if (state.error != null) Text(state.error, color = Color(0xFFFFB1AB), fontSize = 13.sp)
                 KinoAccentButton(if (state.busy) "Подключаемся…" else "Продолжить", enabled = !state.busy) { connect(server) }
             }
@@ -122,6 +131,11 @@ private fun ServerScreen(state: ScreenState.Server, connect: (String) -> Unit) {
 private fun LoginScreen(state: ScreenState.Login, login: (String, String, String) -> Unit, changeServer: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    val initialFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(120)
+        runCatching { initialFocus.requestFocus() }
+    }
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF15161B), KinoBackground, Color(0xFF2A1B1C))))) {
         Row(
             Modifier.fillMaxSize().padding(horizontal = 80.dp, vertical = 44.dp),
@@ -147,7 +161,7 @@ private fun LoginScreen(state: ScreenState.Login, login: (String, String, String
                 Text("Войдите, чтобы продолжить с того места, где остановились.", color = KinoMuted, fontSize = 13.sp)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Email", color = KinoMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    TvTextField(email, { email = it }, "you@example.com", keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, onDone = {})
+                    TvTextField(email, { email = it }, "you@example.com", modifier = Modifier.focusRequester(initialFocus), keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, onDone = {})
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Пароль", color = KinoMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -158,7 +172,7 @@ private fun LoginScreen(state: ScreenState.Login, login: (String, String, String
                     login(state.serverUrl, email, password)
                 }
                 Row(horizontalArrangement = Arrangement.End) {
-                    Box(Modifier.focusable().clickable(onClick = changeServer).padding(4.dp)) {
+                    Box(Modifier.clickable(onClick = changeServer).padding(4.dp)) {
                         Text("Другой сервер", color = KinoMuted, fontSize = 12.sp)
                     }
                 }
@@ -172,6 +186,12 @@ private fun HomeScreen(state: ScreenState.Home, viewModel: MainViewModel) {
     val content = state.content ?: HomeContent()
     val heroes = content.featured.ifEmpty { content.rows.firstOrNull()?.items?.take(5).orEmpty() }
     var heroIndex by remember { mutableStateOf(0) }
+    LaunchedEffect(heroes.size, heroIndex) {
+        if (heroes.size > 1) {
+            delay(12_000)
+            heroIndex = (heroIndex + 1) % heroes.size
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         if (state.busy && content.rows.isEmpty()) {
             KinoLoading("Загружаем каталог…")
@@ -261,10 +281,12 @@ private fun HeroSection(hero: MediaItem, count: Int, index: Int, onIndex: (Int) 
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     repeat(count) { dot ->
+                        var dotFocused by remember { mutableStateOf(false) }
                         Box(
-                            Modifier.height(3.dp).width(if (dot == index) 30.dp else 18.dp).clip(RoundedCornerShape(3.dp))
-                                .background(if (dot == index) KinoAccent else Color(0x66FFFFFF))
-                                .focusable().clickable { onIndex(dot) },
+                            Modifier.height(if (dotFocused) 6.dp else 3.dp).width(if (dot == index) 30.dp else 18.dp).clip(RoundedCornerShape(3.dp))
+                                .background(if (dot == index || dotFocused) KinoAccent else Color(0x66FFFFFF))
+                                .onFocusChanged { dotFocused = it.isFocused }
+                                .clickable { onIndex(dot) },
                         )
                     }
                 }
@@ -275,9 +297,12 @@ private fun HeroSection(hero: MediaItem, count: Int, index: Int, onIndex: (Int) 
 
 @Composable
 private fun HeroArrow(label: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     Box(
-        Modifier.size(36.dp).clip(CircleShape).background(Color(0x9908090B)).border(1.dp, Color(0x44FFFFFF), CircleShape)
-            .focusable().clickable(onClick = onClick),
+        Modifier.size(36.dp).clip(CircleShape).background(if (focused) KinoAccent else Color(0x9908090B))
+            .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else Color(0x44FFFFFF), CircleShape)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = Color.White, fontSize = 20.sp)
@@ -309,7 +334,7 @@ private fun ContinueCard(item: ContinueMedia, viewModel: MainViewModel) {
     Box(
         Modifier.width(350.dp).clip(RoundedCornerShape(10.dp)).background(KinoSurface)
             .border(if (focused) 2.dp else 1.dp, if (focused) KinoAccent else Color(0x1FFFFFFF), RoundedCornerShape(10.dp))
-            .onFocusChanged { focused = it.isFocused }.focusable().clickable { viewModel.resumeFromContinue(item.progress, item.media) },
+            .onFocusChanged { focused = it.isFocused }.clickable { viewModel.resumeFromContinue(item.progress, item.media) },
     ) {
         Column {
             Box(Modifier.fillMaxWidth().height(174.dp).background(Color(0xFF292B30))) {
@@ -338,7 +363,7 @@ private fun HomeCtaCard(viewModel: MainViewModel) {
     Row(
         Modifier.padding(horizontal = 48.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(Color(0xFF1E2024))
             .border(if (focused) 2.dp else 1.dp, if (focused) KinoAccent else Color(0x1AFFFFFF), RoundedCornerShape(9.dp))
-            .onFocusChanged { focused = it.isFocused }.focusable().clickable { viewModel.openTab(MainTab.RECOMMENDATIONS) }
+            .onFocusChanged { focused = it.isFocused }.clickable { viewModel.openTab(MainTab.RECOMMENDATIONS) }
             .padding(horizontal = 24.dp, vertical = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -365,7 +390,7 @@ private fun GenreRow(genres: List<ru.kinolike.tv.data.Genre>, viewModel: MainVie
                 Box(
                     Modifier.clip(RoundedCornerShape(9.dp)).background(Color(0xFF24262B))
                         .border(if (focused) 2.dp else 1.dp, if (focused) KinoAccent else Color(0xFF393B40), RoundedCornerShape(9.dp))
-                        .onFocusChanged { focused = it.isFocused }.focusable().clickable { viewModel.openCatalog("movie", "popular", genre.id.toString()) }
+                        .onFocusChanged { focused = it.isFocused }.clickable { viewModel.openCatalog("movie", "popular", genre.id.toString()) }
                         .padding(horizontal = 22.dp, vertical = 18.dp),
                 ) {
                     Text(genre.name, color = KinoText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -564,7 +589,13 @@ private fun RecommendationCard(item: RecommendedItem, viewModel: MainViewModel, 
         Modifier.clip(RoundedCornerShape(10.dp)).background(KinoSurface).border(1.dp, Color(0xFF393B42), RoundedCornerShape(10.dp)).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(255.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF292B30)).focusable().clickable { viewModel.openDetails(media) }) {
+        var posterFocused by remember { mutableStateOf(false) }
+        Box(
+            Modifier.fillMaxWidth().height(255.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF292B30))
+                .border(if (posterFocused) 2.dp else 0.dp, if (posterFocused) KinoAccent else Color.Transparent, RoundedCornerShape(8.dp))
+                .onFocusChanged { posterFocused = it.isFocused }
+                .clickable { viewModel.openDetails(media) },
+        ) {
             AsyncImage(viewModel.imageUrl(media.posterPath, "w342"), media.displayTitle, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
         Text(media.displayTitle, color = KinoText, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -643,7 +674,13 @@ private fun ListCard(dto: ListItemDto, viewModel: MainViewModel, isWatched: Bool
         Modifier.clip(RoundedCornerShape(10.dp)).background(KinoSurface).border(1.dp, Color(0xFF393B42), RoundedCornerShape(10.dp)).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(255.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF292B30)).focusable().clickable { viewModel.openDetails(media) }) {
+        var posterFocused by remember { mutableStateOf(false) }
+        Box(
+            Modifier.fillMaxWidth().height(255.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF292B30))
+                .border(if (posterFocused) 2.dp else 0.dp, if (posterFocused) KinoAccent else Color.Transparent, RoundedCornerShape(8.dp))
+                .onFocusChanged { posterFocused = it.isFocused }
+                .clickable { viewModel.openDetails(media) },
+        ) {
             AsyncImage(viewModel.imageUrl(media.posterPath, "w342"), media.displayTitle, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
         Text(media.displayTitle, color = KinoText, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, minLines = 2)
@@ -904,7 +941,7 @@ private fun StatusButton(label: String, active: Boolean, onClick: () -> Unit) {
         Modifier.clip(RoundedCornerShape(7.dp))
             .background(if (active) Color(0xFF743936) else Color(0xFF303136))
             .border(if (focused) 2.dp else 1.dp, if (focused || active) KinoAccent else Color(0xFF4A4B51), RoundedCornerShape(7.dp))
-            .onFocusChanged { focused = it.isFocused }.focusable().clickable(onClick = onClick)
+            .onFocusChanged { focused = it.isFocused }.clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Text(label, color = Color(0xFFE9E9EA), fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -937,7 +974,7 @@ private fun SeasonCard(title: String, subtitle: String, onClick: () -> Unit) {
     Box(
         Modifier.clip(RoundedCornerShape(12.dp)).background(if (focused) Color(0xFF202838) else KinoSurface)
             .border(if (focused) 2.dp else 1.dp, if (focused) KinoAccent else Color(0xFF35363C), RoundedCornerShape(12.dp))
-            .onFocusChanged { focused = it.isFocused }.focusable().clickable(onClick = onClick)
+            .onFocusChanged { focused = it.isFocused }.clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
         Column {
@@ -965,7 +1002,7 @@ private fun TvFilterChip(label: String, selected: Boolean, onClick: () -> Unit) 
     Box(
         Modifier.clip(RoundedCornerShape(6.dp)).background(if (selected) Color(0xFF963F3B) else Color(0xFF26272C))
             .border(if (focused) 2.dp else 1.dp, if (focused || selected) KinoAccent else Color(0xFF484A50), RoundedCornerShape(6.dp))
-            .onFocusChanged { focused = it.isFocused }.focusable().clickable(onClick = onClick)
+            .onFocusChanged { focused = it.isFocused }.clickable(onClick = onClick)
             .padding(horizontal = 15.dp, vertical = 10.dp),
     ) {
         Text(label, color = if (selected) Color.White else Color(0xFFC9CBD0), fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -978,7 +1015,7 @@ private fun SmallAction(label: String, onClick: () -> Unit) {
     Box(
         Modifier.clip(RoundedCornerShape(6.dp)).background(if (focused) Color(0xFF79413E) else Color(0xFF303138))
             .border(if (focused) 1.dp else 0.dp, if (focused) KinoAccent else Color.Transparent, RoundedCornerShape(6.dp))
-            .onFocusChanged { focused = it.isFocused }.focusable().clickable(onClick = onClick)
+            .onFocusChanged { focused = it.isFocused }.clickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 7.dp),
     ) {
         Text(label, color = Color(0xFFDADBE0), fontSize = 10.sp, fontWeight = FontWeight.Bold)

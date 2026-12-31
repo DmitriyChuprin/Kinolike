@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -49,6 +52,7 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.kinolike.tv.data.MediaItem
 import ru.kinolike.tv.data.RecommendedItem
@@ -56,6 +60,11 @@ import ru.kinolike.tv.data.User
 
 @Composable
 fun KinoTopBar(user: User, activeTab: MainTab?, viewModel: MainViewModel) {
+    val initialFocus = remember { FocusRequester() }
+    LaunchedEffect(activeTab) {
+        delay(120)
+        runCatching { initialFocus.requestFocus() }
+    }
     Row(
         Modifier.fillMaxWidth().height(76.dp)
             .background(Brush.verticalGradient(listOf(Color(0xF20C0D10), Color(0xB30C0D10), Color.Transparent)))
@@ -71,23 +80,34 @@ fun KinoTopBar(user: User, activeTab: MainTab?, viewModel: MainViewModel) {
                 MainTab.MOVIES to "Фильмы",
                 MainTab.SERIES to "Сериалы",
                 MainTab.RECOMMENDATIONS to "Для вас",
-            ).forEach { (tab, label) ->
-                TopNavItem(label, activeTab == tab) { viewModel.openTab(tab) }
+            ).forEachIndexed { index, (tab, label) ->
+                TopNavItem(
+                    label = label,
+                    active = activeTab == tab,
+                    modifier = if (index == 0) Modifier.focusRequester(initialFocus) else Modifier,
+                    onClick = { viewModel.openTab(tab) },
+                )
             }
         }
         Spacer(Modifier.weight(1f))
+        var searchFocused by remember { mutableStateOf(false) }
         Box(
             Modifier.width(250.dp).height(40.dp).clip(RoundedCornerShape(10.dp))
-                .background(Color(0x6B0B0C0F)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(10.dp))
-                .focusable().clickable { viewModel.openTab(MainTab.SEARCH) }.padding(horizontal = 14.dp),
+                .background(if (searchFocused) Color(0xD92A2325) else Color(0x6B0B0C0F))
+                .border(if (searchFocused) 2.dp else 1.dp, if (searchFocused) KinoAccent else Color(0x33FFFFFF), RoundedCornerShape(10.dp))
+                .onFocusChanged { searchFocused = it.isFocused }
+                .clickable { viewModel.openTab(MainTab.SEARCH) }.padding(horizontal = 14.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            Text("Поиск фильмов, сериалов…", color = KinoMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Поиск фильмов, сериалов…", color = if (searchFocused) Color.White else KinoMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        var profileFocused by remember { mutableStateOf(false) }
         Row(
             Modifier.height(40.dp).clip(RoundedCornerShape(20.dp))
-                .background(Color(0x6B0B0C0F)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(20.dp))
-                .focusable().clickable { viewModel.openTab(MainTab.PROFILE) }.padding(start = 5.dp, end = 12.dp),
+                .background(if (profileFocused) Color(0xD92A2325) else Color(0x6B0B0C0F))
+                .border(if (profileFocused) 2.dp else 1.dp, if (profileFocused) KinoAccent else Color(0x33FFFFFF), RoundedCornerShape(20.dp))
+                .onFocusChanged { profileFocused = it.isFocused }
+                .clickable { viewModel.openTab(MainTab.PROFILE) }.padding(start = 5.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -101,8 +121,12 @@ fun KinoTopBar(user: User, activeTab: MainTab?, viewModel: MainViewModel) {
 
 @Composable
 fun BrandMark(onClick: () -> Unit = {}) {
+    var focused by remember { mutableStateOf(false) }
     Row(
-        Modifier.focusable().clickable(onClick = onClick),
+        Modifier.onFocusChanged { focused = it.isFocused }
+            .border(if (focused) 1.dp else 0.dp, if (focused) KinoAccent else Color.Transparent, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
@@ -114,13 +138,14 @@ fun BrandMark(onClick: () -> Unit = {}) {
 }
 
 @Composable
-private fun TopNavItem(label: String, active: Boolean, onClick: () -> Unit) {
+private fun TopNavItem(label: String, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Box(
-        Modifier.clip(RoundedCornerShape(6.dp))
+        modifier.clip(RoundedCornerShape(6.dp))
             .background(if (focused) Color(0x33E4524D) else Color.Transparent)
             .border(if (focused) 1.dp else 0.dp, if (focused) KinoAccent else Color.Transparent, RoundedCornerShape(6.dp))
-            .focusable().clickable(onClick = onClick)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
     ) {
         Text(label, color = if (active || focused) Color.White else Color(0xFFCED0D5), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -139,8 +164,13 @@ fun SectionHeading(kicker: String? = null, title: String, action: String? = null
             Text(title, color = Color(0xFFFAFAFA), fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
         if (action != null && onAction != null) {
-            Box(Modifier.focusable().clickable(onClick = onAction).padding(6.dp)) {
-                Text(action, color = KinoMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            var focused by remember { mutableStateOf(false) }
+            Box(
+                Modifier.onFocusChanged { focused = it.isFocused }
+                    .border(if (focused) 1.dp else 0.dp, if (focused) KinoAccent else Color.Transparent, RoundedCornerShape(6.dp))
+                    .clickable(onClick = onAction).padding(6.dp),
+            ) {
+                Text(action, color = if (focused) Color.White else KinoMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -184,7 +214,9 @@ fun RecommendedRow(title: String, items: List<RecommendedItem>, viewModel: MainV
 fun PosterCard(item: MediaItem, posterUrl: String?, footer: String? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Column(
-        Modifier.width(170.dp).focusable().clickable(onClick = onClick)
+        Modifier.width(170.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClick = onClick)
             .padding(2.dp),
     ) {
         Box(
@@ -335,7 +367,7 @@ fun TvRatingDialog(
                             .background(when { number == rating -> KinoAccent; number < rating -> Color(0xFF743936); else -> Color(0xFF25262B) })
                             .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else if (number <= rating) KinoAccent else Color(0xFF4A4C52), RoundedCornerShape(7.dp))
                             .onFocusChanged { focused = it.isFocused }
-                            .focusable().clickable(enabled = !busy) { rating = number },
+                            .clickable(enabled = !busy) { rating = number },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(number.toString(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
