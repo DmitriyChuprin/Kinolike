@@ -13,9 +13,11 @@ data class AuthRequest(val email: String, val password: String)
 data class AuthResponse(val user: User)
 
 data class MediaPage(
-    val results: List<MediaItem> = emptyList(),
+    @SerializedName("results") private val resultsRaw: List<MediaItem>? = null,
     @SerializedName("total_pages") val totalPages: Int = 0,
-)
+) {
+    val results: List<MediaItem> get() = resultsRaw.orEmpty()
+}
 
 data class Genre(val id: Int, val name: String)
 
@@ -45,9 +47,11 @@ data class MediaItem(
     @SerializedName("imdb_id") val imdbId: String? = null,
     @SerializedName("kinopoisk_id") val kinopoiskId: String? = null,
     @SerializedName("original_language") val originalLanguage: String? = null,
-    val seasons: List<Season> = emptyList(),
-    val genres: List<Genre> = emptyList(),
+    @SerializedName("seasons") private val seasonsRaw: List<Season>? = null,
+    @SerializedName("genres") private val genresRaw: List<Genre>? = null,
 ) {
+    val seasons: List<Season> get() = seasonsRaw.orEmpty()
+    val genres: List<Genre> get() = genresRaw.orEmpty()
     val displayTitle: String get() = title ?: name ?: "Без названия"
     val year: String get() = (releaseDate ?: firstAirDate).orEmpty().take(4)
 
@@ -59,7 +63,11 @@ data class MediaItem(
     } ?: "movie"
 }
 
-data class ContinueResponse(val items: List<ContinuePosition> = emptyList())
+data class ContinueResponse(
+    @SerializedName("items") private val itemsRaw: List<ContinuePosition>? = null,
+) {
+    val items: List<ContinuePosition> get() = itemsRaw.orEmpty()
+}
 
 data class ContinuePosition(
     val tmdbId: Int,
@@ -87,9 +95,12 @@ data class PhantomCheck(
     val unavailable: Boolean = false,
     val source: String = "videohub",
     val type: String? = null,
-    val voices: List<PhantomVoice> = emptyList(),
-    val seasons: List<Int> = emptyList(),
-)
+    @SerializedName("voices") private val voicesRaw: List<PhantomVoice>? = null,
+    @SerializedName("seasons") private val seasonsRaw: List<Int>? = null,
+) {
+    val voices: List<PhantomVoice> get() = voicesRaw.orEmpty()
+    val seasons: List<Int> get() = seasonsRaw.orEmpty()
+}
 
 data class PhantomVoice(
     val id: String,
@@ -109,16 +120,20 @@ data class PhantomVoicesResponse(
     val available: Boolean = false,
     val source: String = "videohub",
     val season: Int = 0,
-    val voices: List<PhantomVoice> = emptyList(),
-)
+    @SerializedName("voices") private val voicesRaw: List<PhantomVoice>? = null,
+) {
+    val voices: List<PhantomVoice> get() = voicesRaw.orEmpty()
+}
 
 data class PhantomEpisodesResponse(
     val available: Boolean = false,
     val source: String = "videohub",
     val season: Int = 0,
     val translationId: String? = null,
-    val episodes: List<PhantomEpisode> = emptyList(),
-)
+    @SerializedName("episodes") private val episodesRaw: List<PhantomEpisode>? = null,
+) {
+    val episodes: List<PhantomEpisode> get() = episodesRaw.orEmpty()
+}
 
 data class PhantomSubtitle(
     val available: Boolean = false,

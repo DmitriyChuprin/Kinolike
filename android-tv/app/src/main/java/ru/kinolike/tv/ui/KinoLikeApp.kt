@@ -98,7 +98,7 @@ private fun LoadingScreen(message: String) {
 @Composable
 private fun Logo() {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.ic_launcher), null, Modifier.size(58.dp))
+        Image(painterResource(R.mipmap.ic_launcher), null, Modifier.size(58.dp))
         Spacer(Modifier.width(14.dp))
         Text("KinoLike", fontSize = 34.sp, fontWeight = FontWeight.Bold)
         Text(" TV", fontSize = 34.sp, color = KinoGold, fontWeight = FontWeight.Bold)
