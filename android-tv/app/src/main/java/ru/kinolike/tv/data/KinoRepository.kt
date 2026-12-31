@@ -63,20 +63,101 @@ class KinoRepository(private val sessions: SessionStore) {
     }
 
     suspend fun loadHome(): HomeContent = supervisorScope {
-        val movieTrending = async { runCatching { requireApi().trendingMovies().results }.getOrDefault(emptyList()) }
-        val popular = async { runCatching { requireApi().popularMovies().results }.getOrDefault(emptyList()) }
-        val tv = async { runCatching { requireApi().trendingTv().results }.getOrDefault(emptyList()) }
-        val rated = async { runCatching { requireApi().topRatedMovies().results }.getOrDefault(emptyList()) }
+        val featured = async { runCatching { requireApi().featured().results }.getOrDefault(emptyList()) }
+        val movieTrending = async { runCatching { requireApi().trendingMovies().results.map { it.copy(mediaType = "movie") } }.getOrDefault(emptyList()) }
+        val popular = async { runCatching { requireApi().popularMovies().results.map { it.copy(mediaType = "movie") } }.getOrDefault(emptyList()) }
+        val tv = async { runCatching { requireApi().trendingTv().results.map { it.copy(mediaType = "tv") } }.getOrDefault(emptyList()) }
+        val rated = async { runCatching { requireApi().topRatedMovies().results.map { it.copy(mediaType = "movie") } }.getOrDefault(emptyList()) }
+        val cinema = async { runCatching { requireApi().nowPlayingMovies().results.map { it.copy(mediaType = "movie") } }.getOrDefault(emptyList()) }
         val continuation = async { loadContinueWatching() }
+        val recommendations = async { loadRecommendations() }
+        val want = async {
+            runCatching { requireApi().lists("want_to_watch").items.map { it.toMediaItem() } }.getOrDefault(emptyList())
+        }
+        val premiereMovies = async { runCatching { requireApi().premieres("movies").items }.getOrDefault(emptyList()) }
+        val premiereSeries = async { runCatching { requireApi().premieres("series").items }.getOrDefault(emptyList()) }
+        val premiereRussian = async { runCatching { requireApi().premieres("russian").items }.getOrDefault(emptyList()) }
+        val premiereUpcoming = async { runCatching { requireApi().premieres("upcoming").items }.getOrDefault(emptyList()) }
+        val genres = async { runCatching { requireApi().genres().movie }.getOrDefault(emptyList()) }
 
         val rows = listOf(
-            HomeRow("В тренде", movieTrending.await().map { it.copy(mediaType = "movie") }),
-            HomeRow("Популярные фильмы", popular.await().map { it.copy(mediaType = "movie") }),
-            HomeRow("Сериалы в тренде", tv.await().map { it.copy(mediaType = "tv") }),
-            HomeRow("Высокий рейтинг", rated.await().map { it.copy(mediaType = "movie") }),
+            HomeRow("Из вашего списка", want.await().take(20)),
+            HomeRow("Популярное сейчас", popular.await().take(20)),
+            HomeRow("Новые фильмы", premiereMovies.await().take(20)),
+            HomeRow("Новые сериалы", premiereSeries.await().take(20)),
+            HomeRow("Российские новинки", premiereRussian.await().take(20)),
+            HomeRow("Скоро выйдут", premiereUpcoming.await().take(20)),
+            HomeRow("Сейчас в кино", cinema.await().take(20)),
+            HomeRow("Сериалы в тренде", tv.await().take(20)),
+            HomeRow("В тренде", movieTrending.await().take(20)),
+            HomeRow("Фильмы с высоким рейтингом", rated.await().take(20)),
         ).filter { it.items.isNotEmpty() }
-        if (rows.isEmpty()) error("Каталог не вернул ни одной подборки")
-        HomeContent(continuation.await(), rows)
+        HomeContent(
+            featured = featured.await(),
+            continueWatching = continuation.await(),
+            recommendations = recommendations.await(),
+            rows = rows,
+            genres = genres.await(),
+        )
+    }
+
+    suspend fun loadRecommendations(): List<RecommendedItem> = supervisorScope {
+        val response = runCatching { requireApi().recommendations("home") }.getOrNull()
+        response?.recommendations.orEmpty().map { dto ->
+            RecommendedItem(
+                media = dto.toMediaItem(),
+                reason = dto.reason.orEmpty(),
+                score = dto.score,
+                recommendationId = dto.recommendationId,
+            )
+        }.filter { it.media.id > 0 }
+    }
+
+    suspend fun featured(): List<MediaItem> = runCatching { requireApi().featured().results }.getOrDefault(emptyList())
+
+    suspend fun premieres(section: String): List<MediaItem> =
+        runCatching { requireApi().premieres(section).items }.getOrDefault(emptyList())
+
+    suspend fun catalog(type: String, collection: String = "popular", genre: String? = null, page: Int = 1): MediaPage =
+        requireApi().catalog(collection = collection, type = type, genre = genre, page = page)
+
+    suspend fun search(query: String, type: String = "multi", page: Int = 1): MediaPage =
+        requireApi().search(query = query, type = type, page = page)
+
+    suspend fun genres(): GenreResponse = requireApi().genres()
+
+    suspend fun similar(item: MediaItem): List<MediaItem> =
+        runCatching { requireApi().similar(item.resolvedType(), item.id).results.map { it.copy(mediaType = item.resolvedType()) } }.getOrDefault(emptyList())
+
+    suspend fun askRecommendations(query: String): List<RecommendedItem> =
+        requireApi().askRecommendations(AskRecommendationRequest(query)).recommendations.map { dto ->
+            RecommendedItem(dto.toMediaItem(), dto.reason.orEmpty(), dto.score, dto.recommendationId)
+        }.filter { it.media.id > 0 }
+
+    suspend fun feedback(request: FeedbackRequest) {
+        requireApi().feedback(request)
+    }
+
+    suspend fun list(status: String): List<ListItemDto> = requireApi().lists(status).items
+
+    suspend fun listItem(media: MediaItem): ListItemDto? = runCatching {
+        requireApi().listItem(media.resolvedType(), media.id).item
+    }.getOrNull()
+
+    suspend fun addToList(media: MediaItem, status: String, rating: Int? = null, notes: String? = null): ListItemDto? =
+        requireApi().addList(AddListRequest(media.id, media.resolvedType(), status, rating, notes)).item
+
+    suspend fun updateList(id: Long, status: String? = null, rating: Int? = null, notes: String? = null, watchedAt: String? = null): ListItemDto? =
+        requireApi().updateList(id, UpdateListRequest(status, rating, notes, watchedAt)).item
+
+    suspend fun removeFromList(id: Long) {
+        requireApi().removeList(id)
+    }
+
+    suspend fun stats(): WatchedStats = requireApi().watchedStats()
+
+    suspend fun removeContinue(item: ContinuePosition) {
+        requireApi().removeContinue(item.tmdbId, item.mediaType, item.season, item.episode)
     }
 
     private suspend fun loadContinueWatching(): List<ContinueMedia> {

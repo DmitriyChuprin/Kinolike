@@ -81,7 +81,7 @@ fun EpisodesScreen(state: ScreenState.Episodes, viewModel: MainViewModel) {
         )
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(48.dp),
+            contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 100.dp, bottom = 60.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             item {
@@ -93,15 +93,15 @@ fun EpisodesScreen(state: ScreenState.Episodes, viewModel: MainViewModel) {
                     )
                     Spacer(Modifier.width(32.dp))
                     Column(Modifier.widthIn(max = 820.dp)) {
-                        Text("ВЫБОР СЕРИИ", color = KinoGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text("ВЫБОР СЕРИИ", color = KinoAccentSoft, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                         Spacer(Modifier.height(8.dp))
                         Text(media.displayTitle, fontSize = 42.sp, lineHeight = 48.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(10.dp))
                         Text("Сезон ${state.season}", color = KinoMuted, fontSize = 21.sp)
                         Spacer(Modifier.height(20.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            SecondaryButton("← Назад", onClick = viewModel::backToDetails)
-                            PrimaryButton(
+                            KinoSecondaryButton("← Назад", onClick = viewModel::backToDetails)
+                            KinoPrimaryButton(
                                 label = if (state.startingEpisode != null) "Запускаем…" else "Обновить серии",
                                 enabled = !state.busy && state.startingEpisode == null,
                                 onClick = viewModel::retryEpisodes,
@@ -150,8 +150,8 @@ fun EpisodesScreen(state: ScreenState.Episodes, viewModel: MainViewModel) {
                 }
                 state.error != null -> item {
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        PrimaryButton("Повторить", onClick = viewModel::retryEpisodes)
-                        SecondaryButton("Назад", onClick = viewModel::backToDetails)
+                        KinoPrimaryButton("Повторить", onClick = viewModel::retryEpisodes)
+                        KinoSecondaryButton("Назад", onClick = viewModel::backToDetails)
                     }
                 }
                 state.episodes.isEmpty() -> item {
@@ -170,6 +170,7 @@ fun EpisodesScreen(state: ScreenState.Episodes, viewModel: MainViewModel) {
                 }
             }
         }
+        KinoTopBar(state.user, null, viewModel)
     }
 }
 
@@ -178,10 +179,10 @@ private fun ChoiceChip(label: String, selected: Boolean, enabled: Boolean, onCli
     var focused by remember { mutableStateOf(false) }
     Box(
         Modifier.clip(RoundedCornerShape(11.dp))
-            .background(if (selected) Color(0xFF3B2B1F) else KinoSurface)
+            .background(if (selected) Color(0xFF963F3B) else Color(0xFF26272C))
             .border(
-                width = if (focused) 3.dp else if (selected) 2.dp else 1.dp,
-                color = if (focused || selected) KinoGold else Color(0xFF343946),
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused || selected) KinoAccent else Color(0xFF484A50),
                 shape = RoundedCornerShape(11.dp),
             )
             .onFocusChanged { focused = it.isFocused }
@@ -198,10 +199,10 @@ private fun EpisodeRow(episode: PhantomEpisode, starting: Boolean, enabled: Bool
     var focused by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-            .background(if (focused) Color(0xFF202838) else KinoSurface)
+            .background(if (focused) Color(0xFF25262C) else KinoSurface)
             .border(
-                width = if (focused) 3.dp else 1.dp,
-                color = if (focused) KinoGold else Color(0xFF303644),
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) KinoAccent else Color(0xFF393B42),
                 shape = RoundedCornerShape(14.dp),
             )
             .onFocusChanged { focused = it.isFocused }
@@ -212,7 +213,7 @@ private fun EpisodeRow(episode: PhantomEpisode, starting: Boolean, enabled: Bool
     ) {
         Text(
             "S%02dE%02d".format(episode.season, episode.episode),
-            color = KinoGold, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+            color = KinoAccentSoft, fontSize = 18.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.width(105.dp),
         )
         Text(
@@ -220,7 +221,7 @@ private fun EpisodeRow(episode: PhantomEpisode, starting: Boolean, enabled: Bool
             Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        Text(if (starting) "Запускаем…" else "▶ Смотреть", color = if (starting) KinoMuted else KinoGold, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(if (starting) "Запускаем…" else "▶ Смотреть", color = if (starting) KinoMuted else KinoAccentSoft, fontSize = 17.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -241,13 +242,13 @@ fun PlaybackScreen(state: ScreenState.Playback, viewModel: MainViewModel) {
                     Text(state.error, color = Color(0xFFFF8B82), fontSize = 21.sp)
                     Spacer(Modifier.height(22.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        PrimaryButton("Повторить", onClick = viewModel::retryPlayback)
-                        SecondaryButton("Назад", onClick = viewModel::backToDetails)
+                        KinoPrimaryButton("Повторить", onClick = viewModel::retryPlayback)
+                        KinoSecondaryButton("Назад", onClick = viewModel::backToDetails)
                     }
                 } else {
                     Text("Подготавливаем воспроизведение…", color = KinoMuted, fontSize = 21.sp)
                     Spacer(Modifier.height(22.dp))
-                    SecondaryButton("Отмена", onClick = viewModel::backToDetails)
+                    KinoSecondaryButton("Отмена", onClick = viewModel::backToDetails)
                 }
             }
         }
@@ -375,8 +376,8 @@ private fun PlayerContent(state: ScreenState.Playback, url: String, viewModel: M
             modifier = Modifier.fillMaxSize(),
         )
         Row(
-            Modifier.align(Alignment.TopStart).padding(28.dp).clip(RoundedCornerShape(12.dp))
-                .background(Color(0x99000000)).padding(horizontal = 18.dp, vertical = 12.dp),
+            Modifier.align(Alignment.TopStart).padding(28.dp).clip(RoundedCornerShape(10.dp))
+                .background(Color(0xCC101113)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.widthIn(max = 850.dp)) {
@@ -409,13 +410,13 @@ private fun PlayerContent(state: ScreenState.Playback, url: String, viewModel: M
                 Text(error ?: "", color = Color(0xFFFF8B82), fontSize = 19.sp)
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    PrimaryButton("Повторить", onClick = {
+                    KinoPrimaryButton("Повторить", onClick = {
                         error = null
                         buffering = true
                         exoPlayer.prepare()
                         exoPlayer.playWhenReady = true
                     })
-                    SecondaryButton("Назад", onClick = { close() })
+                    KinoSecondaryButton("Назад", onClick = { close() })
                 }
             }
         }
@@ -431,12 +432,12 @@ private fun PlayerContent(state: ScreenState.Playback, url: String, viewModel: M
                 Spacer(Modifier.height(22.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (viewModel.hasNextEpisode(state)) {
-                        PrimaryButton("Следующая серия", onClick = {
+                        KinoPrimaryButton("Следующая серия", onClick = {
                             ended = false
                             viewModel.playNextEpisode(exoPlayer.currentPosition / 1000.0, durationSeconds())
                         })
                     }
-                    SecondaryButton(if (viewModel.hasNextEpisode(state)) "Закончить" else "Назад", onClick = { close() })
+                    KinoSecondaryButton(if (viewModel.hasNextEpisode(state)) "Закончить" else "Назад", onClick = { close() })
                 }
             }
         }

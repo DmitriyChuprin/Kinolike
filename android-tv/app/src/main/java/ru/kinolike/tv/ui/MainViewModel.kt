@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -11,18 +13,40 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import ru.kinolike.tv.data.ContinuePosition
+import ru.kinolike.tv.data.FeedbackRequest
 import ru.kinolike.tv.data.HomeContent
+import ru.kinolike.tv.data.HomeRow
 import ru.kinolike.tv.data.KinoRepository
+import ru.kinolike.tv.data.ListItemDto
 import ru.kinolike.tv.data.MediaItem
 import ru.kinolike.tv.data.PhantomEpisode
 import ru.kinolike.tv.data.PhantomPlayback
 import ru.kinolike.tv.data.PhantomVoice
 import ru.kinolike.tv.data.ProgressConflictException
+import ru.kinolike.tv.data.RecommendedItem
 import ru.kinolike.tv.data.SaveProgressRequest
+import ru.kinolike.tv.data.WatchedStats
 import ru.kinolike.tv.data.User
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 
 private val onlineSources = setOf("videohub", "rezka", "rutube")
+
+enum class MainTab(val title: String) {
+    HOME("Главная"),
+    PREMIERES("Новинки"),
+    MOVIES("Фильмы"),
+    SERIES("Сериалы"),
+    RECOMMENDATIONS("Для вас"),
+    SEARCH("Поиск"),
+    WANT("Хочу посмотреть"),
+    WATCHED("Просмотрено"),
+    PROFILE("Профиль"),
+}
 
 sealed interface ScreenState {
     data object Starting : ScreenState
@@ -34,13 +58,67 @@ sealed interface ScreenState {
         val busy: Boolean = true,
         val error: String? = null,
     ) : ScreenState
+    data class Premieres(
+        val user: User,
+        val rows: List<HomeRow> = emptyList(),
+        val busy: Boolean = true,
+        val error: String? = null,
+    ) : ScreenState
+    data class Catalog(
+        val user: User,
+        val mediaType: String,
+        val collection: String,
+        val genre: String? = null,
+        val title: String = "",
+        val items: List<MediaItem> = emptyList(),
+        val page: Int = 1,
+        val totalPages: Int = 0,
+        val total: Int = 0,
+        val busy: Boolean = true,
+        val loadingMore: Boolean = false,
+        val error: String? = null,
+    ) : ScreenState
+    data class Search(
+        val user: User,
+        val query: String = "",
+        val type: String = "multi",
+        val items: List<MediaItem> = emptyList(),
+        val page: Int = 1,
+        val totalPages: Int = 0,
+        val busy: Boolean = false,
+        val error: String? = null,
+    ) : ScreenState
+    data class Recommendations(
+        val user: User,
+        val items: List<RecommendedItem> = emptyList(),
+        val prompt: String = "",
+        val asked: Boolean = false,
+        val busy: Boolean = true,
+        val asking: Boolean = false,
+        val error: String? = null,
+        val notice: String? = null,
+    ) : ScreenState
+    data class Lists(
+        val user: User,
+        val status: String,
+        val items: List<ListItemDto> = emptyList(),
+        val busy: Boolean = true,
+        val error: String? = null,
+    ) : ScreenState
+    data class Profile(
+        val user: User,
+        val stats: WatchedStats? = null,
+        val busy: Boolean = true,
+        val error: String? = null,
+    ) : ScreenState
     data class Details(
         val user: User,
         val initial: MediaItem,
         val item: MediaItem? = null,
+        val listItem: ListItemDto? = null,
+        val similar: List<MediaItem> = emptyList(),
         val busy: Boolean = true,
         val error: String? = null,
-        val starting: Boolean = false,
         val playbackError: String? = null,
     ) : ScreenState
     data class Episodes(
@@ -94,6 +172,12 @@ private class ProgressSession(
     var revision: Int,
     var eventSequence: Int,
 )
+
+private fun nowIso(): String {
+    val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+    format.timeZone = TimeZone.getTimeZone("UTC")
+    return format.format(Date())
+}
 
 class MainViewModel(private val repository: KinoRepository) : ViewModel() {
     private val _state = MutableStateFlow<ScreenState>(ScreenState.Starting)
@@ -150,6 +234,21 @@ class MainViewModel(private val repository: KinoRepository) : ViewModel() {
         }
     }
 
+    fun openTab(tab: MainTab) {
+        val user = currentUser ?: return
+        when (tab) {
+            MainTab.HOME -> showHome(user)
+            MainTab.PREMIERES -> showPremieres(user)
+            MainTab.MOVIES -> showCatalog(user, "movie", "popular")
+            MainTab.SERIES -> showCatalog(user, "tv", "tv")
+            MainTab.RECOMMENDATIONS -> showRecommendations(user)
+            MainTab.SEARCH -> _state.value = ScreenState.Search(user)
+            MainTab.WANT -> showList(user, "want_to_watch")
+            MainTab.WATCHED -> showList(user, "watched")
+            MainTab.PROFILE -> showProfile(user)
+        }
+    }
+
     private fun showHome(user: User) {
         _state.value = ScreenState.Home(user, busy = true)
         viewModelScope.launch {
@@ -163,16 +262,323 @@ class MainViewModel(private val repository: KinoRepository) : ViewModel() {
 
     fun retryHome() { currentUser?.let(::showHome) }
 
+    private fun showPremieres(user: User) {
+        _state.value = ScreenState.Premieres(user, busy = true)
+        viewModelScope.launch {
+            try {
+                val titles = listOf("movies" to "Новые фильмы", "series" to "Новые сериалы", "russian" to "Российские новинки", "upcoming" to "Скоро выйдут")
+                val rows = coroutineScope {
+                    titles.map { (id, title) ->
+                        async {
+                            try {
+                                HomeRow(title, repository.premieres(id))
+                            } catch (_: Throwable) {
+                                HomeRow(title, emptyList())
+                            }
+                        }
+                    }.map { it.await() }
+                }.filter { it.items.isNotEmpty() }
+                val current = _state.value as? ScreenState.Premieres ?: return@launch
+                if (current.user.id == user.id) {
+                    _state.value = current.copy(rows = rows, busy = false, error = if (rows.isEmpty()) "Новинки временно недоступны" else null)
+                }
+            } catch (error: Throwable) {
+                val current = _state.value as? ScreenState.Premieres ?: return@launch
+                _state.value = current.copy(busy = false, error = KinoRepository.readableError(error))
+            }
+        }
+    }
+
+    fun retryPremieres() { currentUser?.let(::showPremieres) }
+
+    private fun showCatalog(user: User, mediaType: String, collection: String, genre: String? = null) {
+        val title = when {
+            !genre.isNullOrBlank() -> "Подборка по жанру"
+            collection == "popular" -> "Популярное сейчас"
+            collection == "cinema" -> "Сейчас в кино"
+            collection == "upcoming" -> "Скоро выйдут"
+            collection == "top" -> "Фильмы с высоким рейтингом"
+            collection == "tv" -> "Сериалы в тренде"
+            else -> if (mediaType == "tv") "Сериалы" else "Фильмы"
+        }
+        _state.value = ScreenState.Catalog(user, mediaType, collection, genre, title, busy = true)
+        viewModelScope.launch {
+            try {
+                val page = repository.catalog(mediaType, collection, genre, 1)
+                val items = page.results.map { it.copy(mediaType = mediaType) }
+                val current = _state.value as? ScreenState.Catalog ?: return@launch
+                if (current.user.id == user.id && current.mediaType == mediaType && current.collection == collection && current.genre == genre) {
+                    _state.value = current.copy(items = items, page = 1, totalPages = page.totalPages, total = page.totalPages * 20, busy = false, error = null)
+                }
+            } catch (error: Throwable) {
+                val current = _state.value as? ScreenState.Catalog ?: return@launch
+                _state.value = current.copy(busy = false, error = KinoRepository.readableError(error))
+            }
+        }
+    }
+
+    fun openCatalog(mediaType: String, collection: String, genre: String? = null) {
+        currentUser?.let { showCatalog(it, mediaType, collection, genre) }
+    }
+
+    fun retryCatalog() {
+        val state = _state.value as? ScreenState.Catalog ?: return
+        showCatalog(state.user, state.mediaType, state.collection, state.genre)
+    }
+
+    fun loadMoreCatalog() {
+        val state = _state.value as? ScreenState.Catalog ?: return
+        if (state.busy || state.loadingMore || state.page >= state.totalPages) return
+        _state.value = state.copy(loadingMore = true)
+        viewModelScope.launch {
+            try {
+                val nextPage = state.page + 1
+                val page = repository.catalog(state.mediaType, state.collection, state.genre, nextPage)
+                val current = _state.value as? ScreenState.Catalog ?: return@launch
+                val added = page.results.map { it.copy(mediaType = state.mediaType) }
+                val merged = (current.items + added).distinctBy { "${it.resolvedType()}:${it.id}" }
+                _state.value = current.copy(items = merged, page = nextPage, totalPages = page.totalPages, loadingMore = false)
+            } catch (error: Throwable) {
+                val current = _state.value as? ScreenState.Catalog ?: return@launch
+                _state.value = current.copy(loadingMore = false, error = KinoRepository.readableError(error))
+            }
+        }
+    }
+
+    fun search(query: String, type: String = "multi") {
+        val user = currentUser ?: return
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            _state.value = ScreenState.Search(user, query = trimmed, type = type, error = "Введите хотя бы два символа")
+            return
+        }
+        _state.value = ScreenState.Search(user, query = trimmed, type = type, busy = true)
+        viewModelScope.launch {
+            try {
+                val page = repository.search(trimmed, type, 1)
+                val items = page.results
+                    .filter { it.mediaType == "movie" || it.mediaType == "tv" }
+                    .map { it.copy(mediaType = it.mediaType) }
+                val current = _state.value as? ScreenState.Search ?: return@launch
+                if (current.query == trimmed && current.type == type) {
+                    _state.value = current.copy(items = items, page = 1, totalPages = page.totalPages, busy = false, error = null)
+                }
+            } catch (error: Throwable) {
+                val current = _state.value as? ScreenState.Search ?: return@launch
+                _state.value = current.copy(busy = false, error = KinoRepository.readableError(error))
+            }
+        }
+    }
+
+    fun retrySearch() {
+        val state = _state.value as? ScreenState.Search ?: return
+        search(state.query, state.type)
+    }
+
+    private fun showRecommendations(user: User) {
+        _state.value = ScreenState.Recommendations(user, busy = true)
+        viewModelScope.launch {
+            try {
+                val items = repository.loadRecommendations()
+                val current = _state.value as? ScreenState.Recommendations ?: return@launch
+                if (current.user.id == user.id) {
+                    _state.value = current.copy(items = items, busy = false, error = null)
+                }
+            } catch (error: Throwable) {
+                val current = _state.value as? ScreenState.Recommendations ?: return@launch
+                _state.value = current.copy(busy = false, error = KinoRepository.readableError(error))
+            }
+        }
+    }
+
+    fun retryRecommendations() { currentUser?.let(::showRecommendations) }
+
+    fun askRecommendations(query: String) {
+        val state = _state.value as? ScreenState.Recommendations ?: return
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            _state.value = state.copy(prompt = trimmed, notice = "Опишите, что хочется посмотреть")
+            return
+        }
+        _state.value = state.copy(prompt = trimmed, asking = true, asked = true, error = null, notice = null)
+        viewModelScope.launch {
+            try {
+                val items = repository.askRecommendations(trimmed)
+                val current = _state.value as? ScreenState.Recommendations ?: return@launch
+                _state.value = current.copy(items = items, asking = false, error = null, notice = if (items.isEmpty()) "Подходящих тайтлов не найдено" else null)
+            } catch (error: Throwable) {
+                val current = _state.value as? ScreenState.Recommendations ?: return@launch
+                _state.value = current.copy(asking = false, error = KinoRepository.readableError(error))
+            }
+        }
+    }
+
+    fun recommendationFeedback(item: RecommendedItem, action: String, reason: String? = null, rating: Int? = null, notes: String? = null) {
+        val state = _state.value as? ScreenState.Recommendations ?: return
+        val media = item.media
+        viewModelScope.launch {
+            try {
+                repository.feedback(
+                    FeedbackRequest(
+                        tmdbId = media.id,
+                        mediaType = media.resolvedType(),
+                        recommendationId = item.recommendationId,
+                        action = action,
+                        reason = reason,
+                        rating = rating,
+                        notes = notes,
+                    ),
+                )
+                val current = _state.value as? ScreenState.Recommendations ?: return@launch
+                val remove = action == "watched" || action == "not_interested" || action == "hide"
+                _state.value = current.copy(
+                    items = if (remove) current.items.filterNot { it.media.id == media.id && it.media.resolvedType() == media.resolvedType() } else current.items,
+                    notice = if (action == "want_to_watch") "Добавлено в «Хочу посмотреть»" else null,
+                )
+            } catch (error: Throwable) {
+                val current = _state.value as? ScreenState.Recommendations ?: return@launch
+                _state.value = current.copy(notice = KinoRepository.readableError(error))
+            }
+        }
+    }
+
+    private fun showList(user: User, status: String) {
+        _state.value = ScreenState.Lists(user, status, busy = true)
+        viewModelScope.launch {
+            try {
+                val items = repository.list(status)
+                val current = _state.value as? ScreenState.Lists ?: return@launch
+                if (current.user.id == user.id && current.status == status) {
+                    _state.value = current.copy(items = items, busy = false, error = null)
+                }
+            } catch (error: Throwable) {
+                val current = _state.value as? ScreenState.Lists ?: return@launch
+                _state.value = current.copy(busy = false, error = KinoRepository.readableError(error))
+            }
+        }
+    }
+
+    fun openList(status: String) { currentUser?.let { showList(it, status) } }
+
+    fun retryList() {
+        val state = _state.value as? ScreenState.Lists ?: return
+        showList(state.user, state.status)
+    }
+
+    suspend fun markListWatched(id: Long, rating: Int, notes: String) {
+        val updated = repository.updateList(id, status = "watched", rating = rating, notes = notes, watchedAt = nowIso())
+        val current = _state.value as? ScreenState.Lists ?: return
+        _state.value = current.copy(items = current.items.filterNot { it.id == id })
+        if (updated != null) {
+            // list disappeared from want_to_watch; nothing else to update
+        }
+    }
+
+    suspend fun removeListItem(id: Long) {
+        repository.removeFromList(id)
+        val current = _state.value as? ScreenState.Lists ?: return
+        _state.value = current.copy(items = current.items.filterNot { it.id == id })
+    }
+
+    suspend fun addToWant(media: MediaItem) {
+        repository.addToList(media, "want_to_watch")
+    }
+
+    private fun showProfile(user: User) {
+        _state.value = ScreenState.Profile(user, busy = true)
+        viewModelScope.launch {
+            try {
+                val stats = repository.stats()
+                val current = _state.value as? ScreenState.Profile ?: return@launch
+                if (current.user.id == user.id) _state.value = current.copy(stats = stats, busy = false, error = null)
+            } catch (error: Throwable) {
+                val current = _state.value as? ScreenState.Profile ?: return@launch
+                _state.value = current.copy(busy = false, error = KinoRepository.readableError(error))
+            }
+        }
+    }
+
+    fun retryProfile() { currentUser?.let(::showProfile) }
+
+    fun logout() {
+        viewModelScope.launch {
+            progressSession = null
+            playbackRequest = null
+            repository.logout()
+            currentUser = null
+            _state.value = ScreenState.Server(repository.savedServer().orEmpty())
+        }
+    }
+
+    fun changeServer() {
+        logout()
+    }
+
     fun openDetails(item: MediaItem) {
         val user = currentUser ?: return
         _state.value = ScreenState.Details(user, initial = item)
         viewModelScope.launch {
             try {
-                _state.value = ScreenState.Details(user, item, repository.details(item), busy = false)
+                val details = repository.details(item)
+                val listItem = repository.listItem(details)
+                val similar = repository.similar(details)
+                val current = _state.value as? ScreenState.Details ?: return@launch
+                if (current.initial.id == item.id && current.initial.resolvedType() == item.resolvedType()) {
+                    _state.value = current.copy(item = details, listItem = listItem, similar = similar, busy = false, error = null)
+                }
             } catch (error: Throwable) {
-                _state.value = ScreenState.Details(user, item, busy = false, error = KinoRepository.readableError(error))
+                val current = _state.value as? ScreenState.Details ?: return@launch
+                _state.value = current.copy(busy = false, error = KinoRepository.readableError(error))
             }
         }
+    }
+
+    fun retryDetails() {
+        val state = _state.value as? ScreenState.Details ?: return
+        _state.value = state.copy(busy = true, error = null)
+        viewModelScope.launch {
+            try {
+                val details = repository.details(state.initial)
+                val listItem = repository.listItem(details)
+                val similar = repository.similar(details)
+                val current = _state.value as? ScreenState.Details ?: return@launch
+                _state.value = current.copy(item = details, listItem = listItem, similar = similar, busy = false, error = null)
+            } catch (error: Throwable) {
+                val current = _state.value as? ScreenState.Details ?: return@launch
+                _state.value = current.copy(busy = false, error = KinoRepository.readableError(error))
+            }
+        }
+    }
+
+    suspend fun setDetailsStatus(media: MediaItem, status: String) {
+        val state = _state.value as? ScreenState.Details ?: return
+        if (state.listItem?.status == status && status != "watched") {
+            val id = state.listItem?.id ?: return
+            repository.removeFromList(id)
+            val current = _state.value as? ScreenState.Details ?: return
+            _state.value = current.copy(listItem = null)
+            return
+        }
+        val existing = state.listItem
+        val updated = if (existing != null && existing.id > 0) {
+            repository.updateList(existing.id, status = status, watchedAt = if (status == "watched") nowIso() else null)
+        } else {
+            repository.addToList(media, status)
+        }
+        val current = _state.value as? ScreenState.Details ?: return
+        _state.value = current.copy(listItem = updated)
+    }
+
+    suspend fun saveDetailsWatched(media: MediaItem, rating: Int, notes: String) {
+        val state = _state.value as? ScreenState.Details ?: return
+        val existing = state.listItem
+        val updated = if (existing != null && existing.id > 0) {
+            repository.updateList(existing.id, status = "watched", rating = rating, notes = notes, watchedAt = nowIso())
+        } else {
+            repository.addToList(media, "watched", rating = rating, notes = notes)
+        }
+        val current = _state.value as? ScreenState.Details ?: return
+        _state.value = current.copy(listItem = updated)
     }
 
     fun backToHome() { currentUser?.let(::showHome) }
@@ -190,18 +596,7 @@ class MainViewModel(private val repository: KinoRepository) : ViewModel() {
         _state.value = ScreenState.Details(user, initial = media, item = media, busy = false)
     }
 
-    fun changeServer() {
-        viewModelScope.launch {
-            progressSession = null
-            playbackRequest = null
-            repository.logout()
-            currentUser = null
-            _state.value = ScreenState.Server(repository.savedServer().orEmpty())
-        }
-    }
-
     fun imageUrl(path: String?, size: String = "w500") = repository.imageUrl(path, size)
-
     fun createDataSourceFactory() = repository.createDataSourceFactory()
 
     fun startMovie(item: MediaItem) {
@@ -283,11 +678,11 @@ class MainViewModel(private val repository: KinoRepository) : ViewModel() {
         )
     }
 
-    fun resumeFromContinue(progress: ru.kinolike.tv.data.ContinuePosition, media: MediaItem) {
+    fun resumeFromContinue(progress: ContinuePosition, media: MediaItem) {
         val user = currentUser ?: return
         val source = progress.source?.takeIf { it in onlineSources }
         if (media.resolvedType() == "movie") {
-            startMovie(media)
+            startPlayback(PlaybackRequest(user = user, media = media, source = source))
             return
         }
         val season = progress.season ?: 1
@@ -306,6 +701,23 @@ class MainViewModel(private val repository: KinoRepository) : ViewModel() {
             )
         } else {
             openEpisodes(media, season)
+        }
+    }
+
+    fun removeContinue(progress: ContinuePosition) {
+        val state = _state.value as? ScreenState.Home ?: return
+        viewModelScope.launch {
+            runCatching { repository.removeContinue(progress) }
+            val current = _state.value as? ScreenState.Home ?: return@launch
+            val content = current.content ?: return@launch
+            _state.value = current.copy(
+                content = content.copy(
+                    continueWatching = content.continueWatching.filterNot {
+                        it.progress.tmdbId == progress.tmdbId && it.progress.mediaType == progress.mediaType &&
+                            it.progress.season == progress.season && it.progress.episode == progress.episode
+                    },
+                ),
+            )
         }
     }
 
