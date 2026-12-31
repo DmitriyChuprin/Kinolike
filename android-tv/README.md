@@ -33,11 +33,11 @@
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-APK появится в `app/build/outputs/apk/debug/app-debug.apk`.
+APK появится в `app/build/outputs/apk/debug/app-debug.apk`. Для установки через `apps.sber.ru/my` нужен release APK: `./gradlew assembleRelease` → `app/build/outputs/apk/release/app-release.apk`.
 
 ## Сборка APK в GitHub Actions
 
-Workflow **KinoLike TV APK** собирает debug APK в облаке. Он запускается
+Workflow **KinoLike TV APK** собирает подписанный release APK в облаке. Он запускается
 автоматически при push в `main`, если изменились файлы в `android-tv/` или
 `.github/workflows/android-tv.yml`. Его также можно запустить вручную:
 
@@ -45,8 +45,8 @@ Workflow **KinoLike TV APK** собирает debug APK в облаке. Он з
 2. Выберите workflow **KinoLike TV APK**.
 3. Нажмите **Run workflow**, выберите ветку и подтвердите запуск.
 4. После успешной сборки откройте этот запуск и в разделе **Artifacts**
-   скачайте `KinoLike-TV-debug`. В архиве находится
-   `app-debug.apk`.
+   скачайте `KinoLike-TV-release`. В архиве находится
+   `app-release.apk`.
 
 Артефакт хранится 30 дней. Workflow использует JDK 17, Android SDK Platform
 37.0 и Build Tools 36.0.0/37.0.0; секреты для сборки не требуются и в
